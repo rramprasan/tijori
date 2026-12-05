@@ -19,10 +19,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -61,7 +60,10 @@ import com.docvault.core.util.Money
 import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.ui.CategoryFieldLabels
+import com.docvault.feature.documents.ui.components.AddFilesTile
 import com.docvault.feature.documents.ui.components.AttachmentThumbnail
+import com.docvault.feature.documents.ui.components.FileTileHeight
+import com.docvault.feature.documents.ui.components.FileTileWidth
 import com.docvault.feature.reminders.domain.Reminder
 import com.docvault.feature.reminders.domain.ReminderType
 import com.docvault.feature.reminders.ui.ReminderIconTile
@@ -69,8 +71,8 @@ import com.docvault.feature.reminders.ui.ReminderRow
 import com.docvault.feature.reminders.ui.automaticRemindersSummary
 import java.time.LocalDate
 
-private val PreviewWidth = 120.dp
-private val PreviewHeight = 160.dp
+private val PreviewWidth = FileTileWidth
+private val PreviewHeight = FileTileHeight
 
 /** Font scale from which the key facts use one column instead of two (same threshold as D54). */
 private const val ONE_COLUMN_FONT_SCALE = 1.3f
@@ -149,35 +151,6 @@ private fun AttachmentPreview(attachment: Attachment, onClick: () -> Unit) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-private fun AddFilesTile(onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .pressScale(interaction)
-            .size(width = PreviewWidth, height = PreviewHeight)
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
-            .padding(Dimens.space8),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
-            Icon(
-                Icons.Filled.Add,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(28.dp),
-            )
-            Text(
-                text = stringResource(R.string.edit_add_files),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 
@@ -313,7 +286,7 @@ internal fun AutomaticRemindersSummary(
             )
             .semantics { stateDescription = stateText },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { ReminderIconTile(Icons.Filled.Notifications) },
+        leadingContent = { ReminderIconTile(Icons.Outlined.Notifications) },
         headlineContent = { Text(stringResource(R.string.reminder_automatic)) },
         supportingContent = {
             Column {

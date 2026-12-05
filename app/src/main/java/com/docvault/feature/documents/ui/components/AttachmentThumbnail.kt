@@ -51,13 +51,15 @@ fun AttachmentThumbnail(
 fun PendingFileThumbnail(
     pending: PendingFile,
     modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.small,
+    contentDescription: String? = pending.displayName,
 ) {
     FileThumbnail(
         model = pending,
         mimeType = pending.mimeType,
-        contentDescription = pending.displayName,
+        contentDescription = contentDescription,
         modifier = modifier,
-        shape = MaterialTheme.shapes.small,
+        shape = shape,
     )
 }
 

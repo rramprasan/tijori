@@ -1,8 +1,8 @@
 # Tijori (DocVault) — Progress
 
 **Last updated:** 2026-12-05
-**Current focus:** Section 11 — Signature look & motion. Session 1 done (Q1–Q4 answered; groups A signature foundation and C living Home). Install `apk/Tijori-preview.apk` (release build) to judge it. Still open: section 9 scanner on a real phone; from v1.0: real-device run-through, TalkBack pass, release keystore
-**Next up:** Section 11 session 2 — groups B (unify the untouched screens) and F (craft details)
+**Current focus:** Section 11 — Signature look & motion. Sessions 1 (A, C) and 2 (B, F) done. Install `apk/Tijori-preview.apk` (release build) to judge them. Still open: section 9 scanner on a real phone; from v1.0: real-device run-through, TalkBack pass, release keystore
+**Next up:** Section 11 session 3 — group D (the five signature moments)
 **Tests:** Skipped for now
 
 ## Status legend
@@ -23,13 +23,37 @@
 | 8 | [Settings, polish & release](sections/08-polish-release.md) | 🟨 | v1.0 | All code done; release build verified on API 36 emulator. Left: real-device run, TalkBack pass, release keystore |
 | 9 | [Document scanner](sections/09-document-scanner.md) | 🟨 | post-v1 | ML Kit chosen (D55). All code done; release build has no INTERNET / CAMERA. Left: a real 3-page scan on a phone with Play services (the emulator can't download the scanner module) |
 | 10 | [UI refresh](sections/10-ui-refresh.md) | 🟨 | post-v1 | "Quiet luxury" look. Groups A–G done (foundation, cards, Home, detail, list, reminders, lock screen). H (motion) and I (final check) moved to section 11 (D65). No new library, no schema change |
-| 11 | [Signature look & motion](sections/11-signature-ui-motion.md) | 🟨 | post-v1 | "Minimal, with moments". Q1–Q4 answered (D66, D67, D69, D70). Session 1: A (foundation) and C (living Home) done. Next: B + F, then D, then E + G |
+| 11 | [Signature look & motion](sections/11-signature-ui-motion.md) | 🟨 | post-v1 | "Minimal, with moments". Q1–Q4 answered (D66, D67, D69, D70). Session 1: A (foundation) and C (living Home) done. Session 2: B (untouched screens) and F (craft) done, except F's font-scale 2.0 audit and skeleton loading states. Next: D, then E + G |
 
 **MVP** = sections 1–5 done. **v1.0** = sections 1–8 done.
 
 ## Work log
 
 Newest first. One entry per session.
+
+### 2026-12-05 — Section 11, session 2 (groups B and F)
+- Done, shared components (D74): `core/designsystem/component/Groups.kt` (`GroupedSection` — rounded `surfaceContainerLow` group with an optional quiet title; `GroupRow` / `GroupSwitchRow` / `GroupInfoRow` — 40 dp tinted icon circle, title, current value, chevron or switch, ≥ 64 dp; `GroupNote`; `IconCircle`), `DocVaultSheet.kt` (`DocVaultBottomSheet` with drag handle and Fraunces title, `SheetOption` large rows, `SingleChoiceSheet`; picking slides the sheet away first, then acts), `DocVaultSnackbar.kt` (`DocVaultSnackbarHost`, `SnackbarKind` INFO / SUCCESS / UNDO / WARNING, `SnackbarHostState.showSnackbar(message, kind, …)`), `SystemBars.kt` (`LightSystemBarIcons`, `ImmersiveSystemBars`); `documents/ui/components/FileTiles.kt` (`AddFilesTile`, 120 × 160 tile size, shared by Detail and Edit) and `Highlight.kt` (search-term highlighting and match excerpts). Nine Material vector icons (Apache 2.0) in `res/drawable`: undo, schedule, dark_mode, palette, visibility_off, backup_restore, photo_camera, document_scanner, sort (unused for now).
+- Done, group B:
+  - **Add / Edit (D76):** a "What" group (56 dp category badge + borderless title in `headlineSmall`, category picker as a chip row with icons that starts scrolled to the selected one, provider), the files as Detail's 120 × 160 strip with remove buttons and an "Add files" tile, a "Dates" group with "+1 year" / "+6 months" chips (from the issue date, else today; TalkBack reads "Set Renewal date to 5 Dec 2027"), a "Details" group (number, amount + currency, notes, favorite with heart + switch). Save moved from the top bar to a sticky 56 dp bottom bar that rises above the keyboard. Same fields, validation and behaviour.
+  - **Settings (D75):** header card (app icon, "Tijori", "Offline · Encrypted · Version x"), then Appearance · Security · Reminders · Documents (currency + storage) · Backup · About as rounded groups; the encryption and offline notes sit under their groups. Theme and "Lock after" pickers are sheets.
+  - **Search:** the query field docked at the top as a `shapes.extraLarge` pill (auto-focused the first time); before typing: intro or recent searches as removable chips + "Browse by category" row (opens that category's list); results highlight the matched words on `primaryContainer` in title and subtitle, and show an excerpt when the match is only in the number or notes; "No results" echoes the query.
+  - **Viewer (D77):** true black in both themes (the outer scaffold turns black on the viewer route so the bars' strips match), white chrome on a soft gradient, `x / n` page pill in tabular figures (TalkBack: "Page x of n", polite live region). Chrome and system bars hide after 3 s and come back on a tap (single taps go through `ZoomableBox(onTap)`, double-tap zoom unchanged); with TalkBack on the chrome stays.
+  - **Categories (D80):** one rounded group, rows with the tinted badge, name, document count (tabular); tap edits, arrows reorder, delete only on the user's own categories (the edit icon is gone). **Backup:** one hero card — "Last backup", the days since in Fraunces numerals ("3 days ago", "Today", "No backup yet"), the date, the running job's progress, and Create / Restore as 56 dp buttons; the hints as notes below.
+  - **Sheets:** sort options (Documents), theme, lock timeout, "Add files" (Scan / Take photo / Choose files with hints), reminder add / edit (`ReminderDialog.kt` → `ReminderSheet.kt`, full-width Save), Detail's "Share which file?". Confirm dialogs stay dialogs; the category editor, reminder-days, time and currency pickers stay dialogs.
+  - **Snackbars:** every screen uses `DocVaultSnackbarHost` (inverse surface, `shapes.large`, kind icon, `inversePrimary` action, rises 16 dp on entry in the graphics layer, snaps with "Remove animations").
+  - **Icons (D79):** action icons outlined (delete, edit, date field, the reminders summary bell); filled stays for selected states and for urgency glyphs inside badges.
+- Done, group F:
+  - Status / navigation bar icons: only the viewer puts dark content under the bars in light theme; it switches them to light icons while shown and restores them after. Everything else sits on the theme's own surfaces (the outer scaffold keeps content out from under the bars).
+  - Empty / error states, by screen: Home (empty vault hero), Documents (empty, nothing for the filter), Reminders (empty, notifications-off banner), Search (intro / recent, no results), Detail and Edit (not found), Viewer (not found, unreadable PDF), Categories (never empty — defaults can't be deleted), Settings (storage "Measuring…"), Backup (no backup yet, errors as dialogs). Loading is still a spinner on Detail, Edit, Viewer, Categories, Reminders and Documents → group E skeletons.
+  - Document card titles wrap to 2 lines; counts, progress percent and the page pill use tabular figures.
+  - Ripples: every new clickable clips to its shape first; the existing ones already did (checked all `.clickable` uses).
+  - Edge spacing: Settings, Backup, Categories, Search and Edit content start at 16 dp (`Dimens.screenPadding`), sheets at 24 dp.
+  - Haptics map (D78): Confirm on save (Edit) and unlock; Reject on a failed unlock; ToggleOn / Off on favorite (Detail now also ToggleOff), every switch row and the Edit favorite; LongPress on copy (unchanged); SegmentTick on sort, filter chips and the repeat chips. Removed the Confirm haptic from document delete and reminder delete.
+- Not done: the font-scale 2.0 / wallpaper-colors audit (F, last item) — left for G. Loading skeletons are group E.
+- Files: new `core/designsystem/component/{Groups,DocVaultSheet,DocVaultSnackbar,SystemBars}.kt`, `feature/documents/ui/components/{FileTiles,Highlight}.kt`, `feature/reminders/ui/ReminderSheet.kt` (was `ReminderDialog.kt`), 9 drawables; changed `core/designsystem/component/{DateField,ZoomableBox}.kt`, `feature/documents/ui/edit/DocumentEditScreen.kt`, `feature/documents/ui/components/{DocumentCard,AttachmentThumbnail}.kt`, `feature/documents/ui/detail/{DocumentDetailScreen,DetailSections}.kt`, `feature/documents/ui/list/DocumentListScreen.kt`, `feature/documents/ui/viewer/ViewerScreen.kt`, `feature/search/ui/SearchScreen.kt`, `feature/settings/ui/{SettingsScreen,SettingsDialogs}.kt` (removed `SingleChoiceDialog`), `feature/categories/ui/CategoriesScreen.kt`, `feature/backup/ui/BackupScreen.kt`, `feature/reminders/ui/{RemindersScreen,ReminderRow}.kt`, `feature/security/ui/LockScreen.kt`, `navigation/DocVaultNavHost.kt`, `res/values/strings.xml` (new: `action_dismiss`, edit sheet / section / quick-date strings, `settings_header_summary`, `search_browse_categories`, `viewer_page_pill`, `backup_last_today`, `backup_days_ago`; removed unused `settings_version`, `edit_scan_document_description`); `apk/Tijori-preview.apk`.
+- Verified: `./gradlew assembleDebug assembleRelease` succeeds with no Kotlin or Gradle warnings; release APK copied to `apk/Tijori-preview.apk`. On the API 36 emulator (debug build, light and dark): Settings groups and theme sheet, Backup hero, Search (start state, highlighted results), Add document with the "Add files" sheet, Choose files → a 2-page PDF → save → Detail → Viewer (black, `1 / 2` pill, chrome and system bars hide after 3 s), delete + Undo snackbar. No crashes in the crash log.
+- Not verified: scanner and camera from the new sheet (no Play services scanner / camera on the emulator), font scale 2.0, wallpaper colors, TalkBack, smoothness on a real phone (release build), Android < 12.
+- No new library, no schema change.
 
 ### 2026-12-05 — Section 11, session 1 (Q1–Q4, groups A and C)
 - Decisions (asked at the start): **Q1 A** — the brand palette is the default for everyone, new installs and updates (D66); **Q2 A** — tuned brass (D67); **Q3 A** — the signature spring with a tiny overshoot, only for the five group D moments (D69); **Q4 B** — the opening moment plays only on the first launch after an install or update (D70, built in session 3).
@@ -383,6 +407,13 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 | D71 | 2026-12-05 | Type: Fraunces semibold also for `titleLarge` (collapsed top bar titles); numerals as `Typography.numeralLarge` (Fraunces 400, 40/44 sp, tnum) and `numeralMedium` (Fraunces 600, 28/32 sp, tnum) extension properties (M3 has no numeral slots). Body, labels and smaller titles stay on the system font. |
 | D72 | 2026-12-05 | `DocVaultTopBar` = `LargeTopAppBar` + `exitUntilCollapsedScrollBehavior`, `surface` → `surfaceContainer` when content is under it, for every secondary screen and the Documents / Reminders / Settings tabs. Detail keeps its own 2-line large bar (D62); Search keeps a small bar with the field as title until group B. |
 | D73 | 2026-12-05 | Home: the hero's ink is `primary` in light and `primaryContainer` in dark (deep teal with light text in both, and it follows wallpaper colors when those are on), not `onPrimary` text in dark as the section file said (dark `primary` is a light teal). The collapsing header is an overlay bar that appears only when ≥ 60 % of the hero has scrolled away (so it is always on `surfaceContainer` and never blocks touches when hidden). The FAB is a plain FAB with an icon and a fading label (`animateContentSize` with Motion tokens) instead of `ExtendedFloatingActionButton`'s built-in animation. The days-left ring is full at 30 days, empty on the day. |
+| D74 | 2026-12-05 | Shared building blocks for section 11 B: `GroupedSection` + `GroupRow` family (rows with a 40 dp `secondaryContainer` icon circle), `DocVaultBottomSheet` (`surfaceContainerLow`, skip partially expanded, content acts only after the sheet has slid away via `closeThen`), `DocVaultSnackbarHost` with a `SnackbarKind` per message (plain `SnackbarVisuals` get the info icon). Sheets inherit `FLAG_SECURE` from the activity window. |
+| D75 | 2026-12-05 | Settings order: header card, Appearance, Security, Reminders, Documents (default currency + storage, merged), Backup, About. The version moved into the header card; "Lock after" and Theme are sheets, the multi-select / time / currency pickers stay dialogs. |
+| D76 | 2026-12-05 | Add / Edit: Save is a sticky full-width bottom bar (no longer in the top bar). The expiry quick chips count from the issue date when set, else from today. The category picker is a chip row (the dropdown is gone). "Add files" choices are a sheet behind an "Add files" tile at the end of the file strip. |
+| D77 | 2026-12-05 | Viewer: black is set on the outer scaffold for the viewer route (instead of drawing outside the screen's bounds), chrome auto-hides after 3 s together with the system bars (immersive, swipe to peek), never while touch exploration (TalkBack) is on. |
+| D78 | 2026-12-05 | The F haptics map is the complete list: deleting (documents, reminders) no longer vibrates; unlock confirms / rejects; un-favoriting is ToggleOff. |
+| D79 | 2026-12-05 | Icon style: outlined for actions and unselected states, filled for selected states (tabs, favorite) and for small status glyphs in urgency badges / the Home hero, where outlines are too thin at 14–16 dp. Missing icons come as Material vector drawables, not the extended icons library. |
+| D80 | 2026-12-05 | Categories screen: the whole row edits (TalkBack: "Edit Bills"), so the pencil button is gone; reorder arrows stay; delete only shows for the user's own categories. Search's "Browse by category" opens the existing `DocumentListRoute(categoryId)`. |
 
 ## Open questions
 
@@ -390,6 +421,9 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 - [x] Section 11 Q2: brass gold accent value (tuned brass / icon's exact #F9A825 / no gold)? → **A**, tuned brass (D67).
 - [x] Section 11 Q3: allow a tiny overshoot spring for the five signature moments only? → **A**, yes, only those five (D69).
 - [x] Section 11 Q4: opening animation on every cold start, or only after install/update? → **B**, only the first launch after an install or update (D70).
+- [ ] Section 11 B: the expiry quick chips ("+1 year", "+6 months") count from the issue date, else today. For renewals, would counting from the current expiry date be more useful?
+- [ ] Section 11 B: the viewer hides the system bars along with its chrome (true immersive). Keep, or hide only the app's chrome?
+- [ ] Section 11 B: the category editor, reminder-days, reminder-time and currency pickers are still dialogs (not on the sheet list). Move any of them to sheets?
 - [ ] Section 11: the Home greeting's part of day is read when Home is composed (it doesn't flip from "morning" to "afternoon" while Home stays open). Fine, or refresh on resume?
 
 - [x] Section 10: bundled display font for the wordmark and headlines → **Fraunces** (D59).
@@ -447,6 +481,7 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 
 _None yet._
 
+- [ ] Section 11 B: when the viewer's chrome hides, the system bars go too and the pages move up by the status bar's height (the outer scaffold's padding shrinks). Smooth it in group E, or keep the bars' space reserved.
 - [ ] Section 7: PBKDF2 uses 310,000 iterations (OWASP 2021 level; 2023 guidance is 600,000). Fast on the emulator; check the "Checking the backup…" time on a low-end phone before raising it.
 - [ ] Section 7: backups are password-protected by default (switch on in the dialog). Keep that default, or default to no password (simpler, but the file is then readable by anyone who gets it)?
 - [ ] Section 7: the monthly backup reminder is off by default. Turn it on by default for new installs?

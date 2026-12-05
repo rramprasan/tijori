@@ -18,7 +18,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -41,6 +40,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.BuildConfig
 import com.docvault.R
+import com.docvault.core.designsystem.component.DocVaultSnackbarHost
+import com.docvault.core.designsystem.component.SnackbarKind
+import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.component.DocVaultTopBar
 import com.docvault.core.designsystem.component.EmptyState
@@ -67,6 +69,7 @@ fun RemindersScreen(
                 is RemindersEvent.Deleted -> launch {
                     val result = snackbarHostState.showSnackbar(
                         message = resources.getString(R.string.reminder_deleted),
+                        kind = SnackbarKind.UNDO,
                         actionLabel = resources.getString(R.string.action_undo),
                         duration = SnackbarDuration.Short,
                     )
@@ -76,7 +79,7 @@ fun RemindersScreen(
                     val message = event.posted?.let {
                         resources.getQuantityString(R.plurals.reminder_check_done, it, it)
                     } ?: resources.getString(R.string.reminder_check_failed)
-                    snackbarHostState.showSnackbar(message)
+                    snackbarHostState.showSnackbar(message, if (event.posted != null) SnackbarKind.SUCCESS else SnackbarKind.WARNING)
                 }
             }
         }
@@ -85,7 +88,7 @@ fun RemindersScreen(
     val scrollBehavior = rememberDocVaultTopBarScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
         topBar = {
             DocVaultTopBar(
                 title = stringResource(R.string.reminders_title),

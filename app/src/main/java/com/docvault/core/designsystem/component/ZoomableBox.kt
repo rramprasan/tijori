@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -24,7 +25,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 
 /**
- * Pinch-to-zoom, pan and double-tap zoom for its content.
+ * Pinch-to-zoom, pan and double-tap zoom for its content. [onTap] gets single taps (after the
+ * double-tap timeout), e.g. to show / hide the viewer's chrome.
  *
  * At 1x a single-finger drag is not consumed, so a surrounding scrollable (e.g. the PDF page
  * list) still scrolls. Two fingers, or any drag while zoomed in, is handled here.
@@ -34,8 +36,10 @@ fun ZoomableBox(
     modifier: Modifier = Modifier,
     maxScale: Float = 5f,
     doubleTapScale: Float = 2.5f,
+    onTap: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val currentOnTap by rememberUpdatedState(onTap)
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -52,6 +56,7 @@ fun ZoomableBox(
             .onSizeChanged { size = it }
             .pointerInput(Unit) {
                 detectTapGestures(
+                    onTap = { currentOnTap?.invoke() },
                     onDoubleTap = { tap ->
                         if (scale > 1f) {
                             scale = 1f

@@ -36,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.colorResource
@@ -79,6 +81,7 @@ fun LockScreen(
     var prompting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var noScreenLock by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
 
     fun prompt() {
         if (activity == null || prompting) return
@@ -88,10 +91,15 @@ fun LockScreen(
         BiometricAuth.authenticate(activity, title, subtitle) { result ->
             prompting = false
             onAuthenticationFinished(result == AuthResult.Success)
+            // Haptics map (section 11 F): Confirm on unlock, Reject on a failed attempt.
             when (result) {
-                AuthResult.Success, AuthResult.Cancelled -> Unit
+                AuthResult.Success -> haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                AuthResult.Cancelled -> Unit
                 AuthResult.Unavailable -> noScreenLock = true
-                is AuthResult.Error -> error = result.message.ifBlank { defaultError }
+                is AuthResult.Error -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                    error = result.message.ifBlank { defaultError }
+                }
             }
         }
     }

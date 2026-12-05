@@ -9,50 +9,56 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,9 +70,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -77,22 +88,43 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
+import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.PreviewSurface
+import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.component.ConfirmDialog
 import com.docvault.core.designsystem.component.DateField
+import com.docvault.core.designsystem.component.DocVaultBottomSheet
+import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.DocVaultTopBar
 import com.docvault.core.designsystem.component.EmptyState
+import com.docvault.core.designsystem.component.GroupedSection
+import com.docvault.core.designsystem.component.SheetOption
+import com.docvault.core.designsystem.component.SnackbarKind
 import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
+import com.docvault.core.designsystem.component.showSnackbar
+import com.docvault.core.designsystem.pressScale
 import com.docvault.core.files.MimeTypes
+import com.docvault.core.util.DateFormatting
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.categories.ui.CategoryBadge
+import com.docvault.feature.categories.ui.CategoryColors
+import com.docvault.feature.categories.ui.CategoryIcons
 import com.docvault.feature.documents.ui.CategoryFieldLabels
+import com.docvault.feature.documents.ui.components.AddFilesTile
 import com.docvault.feature.documents.ui.components.AttachmentThumbnail
+import com.docvault.feature.documents.ui.components.FileTileHeight
+import com.docvault.feature.documents.ui.components.FileTileWidth
 import com.docvault.feature.documents.ui.components.PendingFileThumbnail
 import com.docvault.feature.documents.ui.components.summaryFor
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /**
- * Add / edit a document.
+ * Add / edit a document (section 11, group B): a header with the category's icon and a large
+ * title field, the category as a chip row, the files as the same strip as Detail, the other fields
+ * in "Dates" and "Details" groups, and a Save bar that stays above the keyboard.
+ * Same fields and behaviour as before — layout only.
+ *
  * @param onSaved called after a successful save with the document id and whether it was new.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,9 +138,11 @@ fun DocumentEditScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    var showAddFiles by rememberSaveable { mutableStateOf(false) }
     var scanStarting by remember { mutableStateOf(false) }
 
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
@@ -154,6 +188,7 @@ fun DocumentEditScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is DocumentEditEvent.Saved -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     // The screen closes right away, so file problems are reported with a toast.
                     context.resources.summaryFor(event.failures)?.let {
                         Toast.makeText(context, it, Toast.LENGTH_LONG).show()
@@ -161,12 +196,15 @@ fun DocumentEditScreen(
                     onSaved(event.documentId, event.isNew)
                 }
                 is DocumentEditEvent.FileErrors ->
-                    context.resources.summaryFor(event.failures)?.let { snackbarHostState.showSnackbar(it) }
+                    context.resources.summaryFor(event.failures)?.let {
+                        snackbarHostState.showSnackbar(it, SnackbarKind.WARNING)
+                    }
                 DocumentEditEvent.CameraUnavailable ->
-                    snackbarHostState.showSnackbar(context.getString(R.string.camera_unavailable))
+                    snackbarHostState.showSnackbar(context.getString(R.string.camera_unavailable), SnackbarKind.WARNING)
                 DocumentEditEvent.ScannerFailed -> {
                     val result = snackbarHostState.showSnackbar(
                         message = context.getString(R.string.scanner_failed),
+                        kind = SnackbarKind.WARNING,
                         actionLabel = context.getString(R.string.edit_take_photo),
                         withDismissAction = true,
                     )
@@ -181,26 +219,19 @@ fun DocumentEditScreen(
     BackHandler(enabled = state.hasChanges && !state.isSaving) { confirmDiscard = true }
 
     val scrollBehavior = rememberDocVaultTopBarScrollBehavior()
+    val showForm = !state.notFound && !state.isLoading
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
         topBar = {
             DocVaultTopBar(
                 title = stringResource(if (state.isNew) R.string.edit_title_add else R.string.edit_title_edit),
                 scrollBehavior = scrollBehavior,
                 onBack = requestBack,
-                actions = {
-                    if (!state.notFound) {
-                        Button(
-                            onClick = viewModel::save,
-                            enabled = !state.isLoading && !state.isSaving,
-                            modifier = Modifier.padding(end = 8.dp),
-                        ) {
-                            Text(stringResource(R.string.action_save))
-                        }
-                    }
-                },
             )
+        },
+        bottomBar = {
+            if (showForm) SaveBar(enabled = !state.isSaving, onSave = viewModel::save)
         },
     ) { padding ->
         when {
@@ -210,18 +241,27 @@ fun DocumentEditScreen(
                 body = stringResource(R.string.detail_not_found_body),
                 modifier = Modifier.padding(padding).padding(top = 48.dp),
             )
+            // TODO(section-11): group E replaces this spinner with a skeleton of the form.
             state.isLoading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
             else -> EditForm(
                 state = state,
                 viewModel = viewModel,
-                onPickFiles = { pickFiles.launch(MimeTypes.PICKER_TYPES) },
-                onTakePhoto = launchTakePhoto,
-                onScan = launchScanner,
+                onAddFiles = { showAddFiles = true },
                 modifier = Modifier.padding(padding),
             )
         }
+    }
+
+    if (showAddFiles) {
+        AddFilesSheet(
+            scannerAvailable = state.scannerAvailable,
+            onScan = launchScanner,
+            onTakePhoto = launchTakePhoto,
+            onPickFiles = { pickFiles.launch(MimeTypes.PICKER_TYPES) },
+            onDismiss = { showAddFiles = false },
+        )
     }
 
     if (confirmDiscard) {
@@ -240,128 +280,121 @@ fun DocumentEditScreen(
     }
 }
 
+/** The sticky bottom bar: a full-width 56 dp Save button, lifted above the keyboard. */
+@Composable
+private fun SaveBar(enabled: Boolean, onSave: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Button(
+            onClick = onSave,
+            enabled = enabled,
+            modifier = Modifier
+                .navigationBarsPadding()
+                .imePadding()
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.screenPadding, vertical = Dimens.space12)
+                .heightIn(min = 56.dp),
+        ) {
+            Text(stringResource(R.string.action_save), style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
 @Composable
 private fun EditForm(
     state: DocumentEditUiState,
     viewModel: DocumentEditViewModel,
-    onPickFiles: () -> Unit,
-    onTakePhoto: () -> Unit,
-    onScan: () -> Unit,
+    onAddFiles: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val form = state.form
     val labels = CategoryFieldLabels.forCategory(form.categoryId)
     val fieldModifier = Modifier.fillMaxWidth()
+    val category = state.categories.firstOrNull { it.id == form.categoryId }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(vertical = Dimens.space8),
+        verticalArrangement = Arrangement.spacedBy(Dimens.sectionGap),
     ) {
-        FilesSection(state, viewModel, onPickFiles, onTakePhoto, onScan)
-
-        OutlinedTextField(
-            value = form.title,
-            onValueChange = { value -> viewModel.updateForm { it.copy(title = value) } },
-            label = { Text(stringResource(R.string.field_title_required)) },
-            isError = state.errors.titleMissing,
-            supportingText = if (state.errors.titleMissing) {
-                { Text(stringResource(R.string.edit_error_title)) }
-            } else {
-                null
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-            modifier = fieldModifier,
-        )
-
-        CategoryDropdown(
-            categories = state.categories,
-            selectedId = form.categoryId,
-            isError = state.errors.categoryMissing,
-            onSelect = { id -> viewModel.updateForm { it.copy(categoryId = id) } },
-        )
-
-        OutlinedTextField(
-            value = form.provider,
-            onValueChange = { value -> viewModel.updateForm { it.copy(provider = value) } },
-            label = { Text(stringResource(labels.provider)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-            modifier = fieldModifier,
-        )
-        OutlinedTextField(
-            value = form.referenceNumber,
-            onValueChange = { value -> viewModel.updateForm { it.copy(referenceNumber = value) } },
-            label = { Text(stringResource(labels.reference)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
-            modifier = fieldModifier,
-        )
-        DateField(
-            label = stringResource(labels.issueDate),
-            date = form.issueDate,
-            onDateChange = { date -> viewModel.updateForm { it.copy(issueDate = date) } },
-            modifier = fieldModifier,
-        )
-        DateField(
-            label = stringResource(labels.expiryDate),
-            date = form.expiryDate,
-            onDateChange = { date -> viewModel.updateForm { it.copy(expiryDate = date) } },
-            modifier = fieldModifier,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = form.amount,
-                onValueChange = { value -> viewModel.updateForm { it.copy(amount = value) } },
-                label = { Text(stringResource(labels.amount)) },
-                isError = state.errors.amountInvalid,
-                supportingText = if (state.errors.amountInvalid) {
-                    { Text(stringResource(R.string.edit_error_amount)) }
-                } else {
-                    null
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                modifier = Modifier.weight(1f),
+        // What: category icon + large title, the category chips, the provider.
+        GroupedSection(padded = true, modifier = Modifier.padding(horizontal = Dimens.screenPadding)) {
+            TitleHeader(
+                category = category,
+                title = form.title,
+                titleMissing = state.errors.titleMissing,
+                onTitleChange = { value -> viewModel.updateForm { it.copy(title = value) } },
+            )
+            CategoryChipRow(
+                categories = state.categories,
+                selectedId = form.categoryId,
+                isError = state.errors.categoryMissing,
+                onSelect = { id -> viewModel.updateForm { it.copy(categoryId = id) } },
             )
             OutlinedTextField(
-                value = form.currency,
-                onValueChange = { value ->
-                    viewModel.updateForm { it.copy(currency = value.filter(Char::isLetter).take(3).uppercase()) }
-                },
-                label = { Text(stringResource(R.string.field_currency)) },
-                isError = state.errors.currencyInvalid,
-                supportingText = if (state.errors.currencyInvalid) {
-                    { Text(stringResource(R.string.edit_error_currency)) }
-                } else {
-                    null
-                },
+                value = form.provider,
+                onValueChange = { value -> viewModel.updateForm { it.copy(provider = value) } },
+                label = { Text(stringResource(labels.provider)) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
-                modifier = Modifier.width(112.dp),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                colors = groupFieldColors(),
+                modifier = fieldModifier,
             )
         }
-        OutlinedTextField(
-            value = form.notes,
-            onValueChange = { value -> viewModel.updateForm { it.copy(notes = value) } },
-            label = { Text(stringResource(R.string.field_notes)) },
-            minLines = 3,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = fieldModifier,
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { viewModel.updateForm { it.copy(isFavorite = !it.isFavorite) } }
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+
+        FilesSection(state, viewModel, onAddFiles)
+
+        GroupedSection(
+            title = stringResource(R.string.edit_section_dates),
+            padded = true,
+            modifier = Modifier.padding(horizontal = Dimens.screenPadding),
         ) {
-            Text(stringResource(R.string.field_favorite), modifier = Modifier.weight(1f))
-            Switch(
+            DateField(
+                label = stringResource(labels.issueDate),
+                date = form.issueDate,
+                onDateChange = { date -> viewModel.updateForm { it.copy(issueDate = date) } },
+                modifier = fieldModifier,
+            )
+            val expiryLabel = stringResource(labels.expiryDate)
+            DateField(
+                label = expiryLabel,
+                date = form.expiryDate,
+                onDateChange = { date -> viewModel.updateForm { it.copy(expiryDate = date) } },
+                modifier = fieldModifier,
+            )
+            ExpiryQuickChips(
+                fieldLabel = expiryLabel,
+                from = form.issueDate ?: LocalDate.now(),
+                onPick = { date -> viewModel.updateForm { it.copy(expiryDate = date) } },
+            )
+        }
+
+        GroupedSection(
+            title = stringResource(R.string.edit_section_details),
+            padded = true,
+            modifier = Modifier.padding(horizontal = Dimens.screenPadding),
+        ) {
+            OutlinedTextField(
+                value = form.referenceNumber,
+                onValueChange = { value -> viewModel.updateForm { it.copy(referenceNumber = value) } },
+                label = { Text(stringResource(labels.reference)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                colors = groupFieldColors(),
+                modifier = fieldModifier,
+            )
+            AmountRow(state = state, amountLabel = stringResource(labels.amount), viewModel = viewModel)
+            OutlinedTextField(
+                value = form.notes,
+                onValueChange = { value -> viewModel.updateForm { it.copy(notes = value) } },
+                label = { Text(stringResource(R.string.field_notes)) },
+                minLines = 3,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                colors = groupFieldColors(),
+                modifier = fieldModifier,
+            )
+            FavoriteRow(
                 checked = form.isFavorite,
                 onCheckedChange = { checked -> viewModel.updateForm { it.copy(isFavorite = checked) } },
             )
@@ -369,68 +402,252 @@ private fun EditForm(
     }
 }
 
+/** Outlined fields inside a filled group: a quieter outline until focused. */
+@Composable
+private fun groupFieldColors() = OutlinedTextFieldDefaults.colors(
+    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+)
+
+/** The category as a big tinted icon next to the borderless, large title field. */
+@Composable
+private fun TitleHeader(
+    category: Category?,
+    title: String,
+    titleMissing: Boolean,
+    onTitleChange: (String) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CategoryBadge(
+            iconKey = category?.iconKey ?: CategoryIcons.FALLBACK_KEY,
+            colorHex = category?.colorHex ?: "#757575",
+            size = 56.dp,
+            shape = MaterialTheme.shapes.medium,
+        )
+        Spacer(Modifier.width(Dimens.space12))
+        TextField(
+            value = title,
+            onValueChange = onTitleChange,
+            label = { Text(stringResource(R.string.field_title_required)) },
+            isError = titleMissing,
+            supportingText = if (titleMissing) {
+                { Text(stringResource(R.string.edit_error_title)) }
+            } else {
+                null
+            },
+            textStyle = MaterialTheme.typography.headlineSmall,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                errorContainerColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** The category picker: a horizontal row of chips with the category icons, the selected one in view. */
+@Composable
+private fun CategoryChipRow(
+    categories: List<Category>,
+    selectedId: Long?,
+    isError: Boolean,
+    onSelect: (Long) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+        Text(
+            text = stringResource(R.string.field_category_required),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val listState = rememberLazyListState(
+            initialFirstVisibleItemIndex = categories.indexOfFirst { it.id == selectedId }.coerceAtLeast(0),
+        )
+        LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+            items(categories, key = { it.id }) { category ->
+                val selected = category.id == selectedId
+                val interaction = remember { MutableInteractionSource() }
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelect(category.id) },
+                    interactionSource = interaction,
+                    label = { Text(category.name) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = CategoryIcons.icon(category.iconKey),
+                            contentDescription = null,
+                            tint = CategoryColors.parse(category.colorHex),
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    },
+                    modifier = Modifier
+                        .pressScale(interaction)
+                        .heightIn(min = Dimens.minTouchTarget),
+                )
+            }
+        }
+        if (isError) {
+            Text(
+                text = stringResource(R.string.edit_error_category),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+/** "+1 year" / "+6 months": sets the expiry from the issue date (or today when there is none). */
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExpiryQuickChips(fieldLabel: String, from: LocalDate, onPick: (LocalDate) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+        listOf(
+            R.string.edit_expiry_plus_year to from.plusYears(1),
+            R.string.edit_expiry_plus_6_months to from.plusMonths(6),
+        ).forEach { (labelRes, date) ->
+            val description = stringResource(R.string.edit_expiry_quick_cd, fieldLabel, DateFormatting.format(date))
+            val interaction = remember { MutableInteractionSource() }
+            AssistChip(
+                onClick = { onPick(date) },
+                interactionSource = interaction,
+                label = { Text(stringResource(labelRes)) },
+                modifier = Modifier
+                    .pressScale(interaction)
+                    .semantics { contentDescription = description },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AmountRow(state: DocumentEditUiState, amountLabel: String, viewModel: DocumentEditViewModel) {
+    val form = state.form
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+        OutlinedTextField(
+            value = form.amount,
+            onValueChange = { value -> viewModel.updateForm { it.copy(amount = value) } },
+            label = { Text(amountLabel) },
+            isError = state.errors.amountInvalid,
+            supportingText = if (state.errors.amountInvalid) {
+                { Text(stringResource(R.string.edit_error_amount)) }
+            } else {
+                null
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+            colors = groupFieldColors(),
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedTextField(
+            value = form.currency,
+            onValueChange = { value ->
+                viewModel.updateForm { it.copy(currency = value.filter(Char::isLetter).take(3).uppercase()) }
+            },
+            label = { Text(stringResource(R.string.field_currency)) },
+            isError = state.errors.currencyInvalid,
+            supportingText = if (state.errors.currencyInvalid) {
+                { Text(stringResource(R.string.edit_error_currency)) }
+            } else {
+                null
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+            colors = groupFieldColors(),
+            modifier = Modifier.width(112.dp),
+        )
+    }
+}
+
+@Composable
+private fun FavoriteRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = Dimens.minTouchTarget)
+            .clip(MaterialTheme.shapes.small)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = { on ->
+                    haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                    onCheckedChange(on)
+                },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (checked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            contentDescription = null,
+            tint = if (checked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = Dimens.space12),
+        )
+        Text(stringResource(R.string.field_favorite), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** The same 120 × 160 strip as Detail: files with a remove button, then the "Add files" tile. */
 @Composable
 private fun FilesSection(
     state: DocumentEditUiState,
     viewModel: DocumentEditViewModel,
-    onPickFiles: () -> Unit,
-    onTakePhoto: () -> Unit,
-    onScan: () -> Unit,
+    onAddFiles: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.edit_files), style = MaterialTheme.typography.titleSmall)
-        if (state.existingFiles.isNotEmpty() || state.newFiles.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.existingFiles, key = { "a" + it.id }) { attachment ->
-                    RemovableFile(
-                        name = attachment.displayName,
-                        onRemove = { viewModel.removeExistingFile(attachment) },
-                    ) { AttachmentThumbnail(attachment, Modifier.size(88.dp)) }
-                }
-                items(state.newFiles, key = { "p" + it.id }) { file ->
-                    RemovableFile(
-                        name = file.displayName,
-                        onRemove = { viewModel.removeNewFile(file) },
-                    ) { PendingFileThumbnail(file, Modifier.size(88.dp)) }
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+        Text(
+            text = stringResource(R.string.edit_files),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Dimens.screenPadding + Dimens.space4),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = Dimens.screenPadding),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space12),
+        ) {
+            items(state.existingFiles, key = { "a" + it.id }) { attachment ->
+                RemovableFile(
+                    name = attachment.displayName,
+                    onRemove = { viewModel.removeExistingFile(attachment) },
+                ) {
+                    AttachmentThumbnail(
+                        attachment = attachment,
+                        modifier = Modifier.size(width = FileTileWidth, height = FileTileHeight),
+                        shape = MaterialTheme.shapes.medium,
+                        contentDescription = null,
+                    )
                 }
             }
-        } else {
+            items(state.newFiles, key = { "p" + it.id }) { file ->
+                RemovableFile(
+                    name = file.displayName,
+                    onRemove = { viewModel.removeNewFile(file) },
+                ) {
+                    PendingFileThumbnail(
+                        pending = file,
+                        modifier = Modifier.size(width = FileTileWidth, height = FileTileHeight),
+                        shape = MaterialTheme.shapes.medium,
+                        contentDescription = null,
+                    )
+                }
+            }
+            item(key = "add_files") { AddFilesTile(onClick = onAddFiles) }
+        }
+        if (state.existingFiles.isEmpty() && state.newFiles.isEmpty()) {
             Text(
                 text = stringResource(R.string.edit_no_files),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Dimens.screenPadding + Dimens.space4),
             )
-        }
-        // Wraps at large font sizes now that there can be three actions.
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            OutlinedButton(onClick = onPickFiles) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.edit_add_files), modifier = Modifier.padding(start = 4.dp))
-            }
-            if (state.scannerAvailable) {
-                // Scan first: it finds the page edges, straightens and cleans up; "Take photo" stays for
-                // anything that isn't a flat page and as the fallback when the scanner fails.
-                val scanDescription = stringResource(R.string.edit_scan_document_description)
-                FilledTonalButton(onClick = onScan) {
-                    // TalkBack reads the longer description instead of the short label (not both).
-                    Text(
-                        text = stringResource(R.string.edit_scan_document),
-                        modifier = Modifier.semantics { contentDescription = scanDescription },
-                    )
-                }
-                OutlinedButton(onClick = onTakePhoto) { Text(stringResource(R.string.edit_take_photo)) }
-            } else {
-                FilledTonalButton(onClick = onTakePhoto) { Text(stringResource(R.string.edit_take_photo)) }
-            }
         }
         if (state.canCombineImages) {
             Row(
                 modifier = Modifier
+                    .padding(horizontal = Dimens.screenPadding)
                     .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
                     .clickable { viewModel.setCombineImagesAsPdf(!state.combineImagesAsPdf) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -450,7 +667,7 @@ private fun RemovableFile(
     onRemove: () -> Unit,
     thumbnail: @Composable () -> Unit,
 ) {
-    Column(Modifier.width(88.dp)) {
+    Column(Modifier.width(FileTileWidth), verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
         Box {
             thumbnail()
             IconButton(
@@ -458,62 +675,127 @@ private fun RemovableFile(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(2.dp)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                    .size(Dimens.minTouchTarget),
             ) {
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.edit_remove_file, name),
-                    modifier = Modifier.size(18.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.edit_remove_file, name),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
-        Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * "Add files" choices as a sheet: Scan document first when the scanner is available (it finds the
+ * page edges, straightens and cleans up), then Take photo, then Choose files.
+ */
 @Composable
-private fun CategoryDropdown(
-    categories: List<Category>,
-    selectedId: Long?,
-    isError: Boolean,
-    onSelect: (Long) -> Unit,
+private fun AddFilesSheet(
+    scannerAvailable: Boolean,
+    onScan: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickFiles: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val selected = categories.firstOrNull { it.id == selectedId }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = selected?.name.orEmpty(),
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text(stringResource(R.string.field_category_required)) },
-            leadingIcon = selected?.let { { CategoryBadge(it.iconKey, it.colorHex, size = 28.dp) } },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            isError = isError,
-            supportingText = if (isError) {
-                { Text(stringResource(R.string.edit_error_category)) }
-            } else {
-                null
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+    DocVaultBottomSheet(onDismiss = onDismiss, title = stringResource(R.string.edit_add_files)) {
+        AddFilesOptions(
+            scannerAvailable = scannerAvailable,
+            onScan = { closeThen(onScan) },
+            onTakePhoto = { closeThen(onTakePhoto) },
+            onPickFiles = { closeThen(onPickFiles) },
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            categories.forEach { category ->
-                DropdownMenuItem(
-                    text = { Text(category.name) },
-                    leadingIcon = { CategoryBadge(category.iconKey, category.colorHex, size = 28.dp) },
-                    onClick = {
-                        onSelect(category.id)
-                        expanded = false
-                    },
-                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+    }
+}
+
+@Composable
+private fun AddFilesOptions(
+    scannerAvailable: Boolean,
+    onScan: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickFiles: () -> Unit,
+) {
+    Column {
+        if (scannerAvailable) {
+            SheetOption(
+                text = stringResource(R.string.edit_scan_document),
+                supportingText = stringResource(R.string.edit_scan_document_hint),
+                icon = painterResource(R.drawable.ic_document_scanner),
+                onClick = onScan,
+            )
+        }
+        SheetOption(
+            text = stringResource(R.string.edit_take_photo),
+            supportingText = stringResource(R.string.edit_take_photo_hint),
+            icon = painterResource(R.drawable.ic_photo_camera),
+            onClick = onTakePhoto,
+        )
+        SheetOption(
+            text = stringResource(R.string.edit_choose_files),
+            supportingText = stringResource(R.string.edit_choose_files_hint),
+            icon = painterResource(R.drawable.ic_folder_outlined),
+            onClick = onPickFiles,
+        )
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun TitleHeaderPreview() {
+    PreviewSurface {
+        Column(Modifier.padding(Dimens.screenPadding), verticalArrangement = Arrangement.spacedBy(Dimens.sectionGap)) {
+            GroupedSection(padded = true) {
+                TitleHeader(
+                    category = Category(id = 2, name = "Insurance", iconKey = "shield", colorHex = "#1E88E5"),
+                    title = "Car insurance",
+                    titleMissing = false,
+                    onTitleChange = {},
                 )
+                CategoryChipRow(
+                    categories = listOf(
+                        Category(id = 1, name = "Bills", iconKey = "receipt", colorHex = "#E53935"),
+                        Category(id = 2, name = "Insurance", iconKey = "shield", colorHex = "#1E88E5"),
+                        Category(id = 3, name = "Vehicle", iconKey = "car", colorHex = "#43A047"),
+                    ),
+                    selectedId = 2,
+                    isError = false,
+                    onSelect = {},
+                )
+            }
+            GroupedSection(title = "Dates", padded = true) {
+                ExpiryQuickChips(fieldLabel = "Renewal date", from = LocalDate.of(2026, 12, 5), onPick = {})
+                FavoriteRow(checked = true, onCheckedChange = {})
             }
         }
     }
+}
+
+@ThemePreviews
+@Composable
+private fun AddFilesOptionsPreview() {
+    PreviewSurface {
+        AddFilesOptions(scannerAvailable = true, onScan = {}, onTakePhoto = {}, onPickFiles = {})
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun SaveBarPreview() {
+    PreviewSurface { SaveBar(enabled = true, onSave = {}) }
 }

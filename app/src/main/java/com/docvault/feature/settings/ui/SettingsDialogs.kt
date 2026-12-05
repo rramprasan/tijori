@@ -76,45 +76,6 @@ internal fun daysBeforeSummary(days: Set<Int>): String {
     return stringResource(R.string.settings_reminder_days_summary, parts.joinToString(", "))
 }
 
-/** One of a few choices with radio buttons; picking one closes the dialog. */
-@Composable
-internal fun <T> SingleChoiceDialog(
-    title: String,
-    options: List<T>,
-    selected: T,
-    label: @Composable (T) -> String,
-    onSelect: (T) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                options.forEach { option ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(
-                                selected = option == selected,
-                                role = Role.RadioButton,
-                                onClick = { onSelect(option) },
-                            ),
-                    ) {
-                        RadioButton(selected = option == selected, onClick = null)
-                        Text(text = label(option), modifier = Modifier.padding(start = 16.dp))
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
-}
-
 /** Multi-select of the "days before" choices (60, 30, 14, 7, 3, 1). */
 @Composable
 internal fun ReminderDaysDialog(

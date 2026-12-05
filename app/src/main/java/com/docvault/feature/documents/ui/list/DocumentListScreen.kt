@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -26,8 +25,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -45,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
+import com.docvault.core.designsystem.component.SingleChoiceSheet
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
@@ -187,6 +187,7 @@ private fun ChipRow(
     modifier: Modifier = Modifier,
 ) {
     var sortMenuOpen by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .horizontalScroll(rememberScrollState())
@@ -205,25 +206,18 @@ private fun ChipRow(
                     Icon(Icons.Filled.ArrowDropDown, contentDescription = null, Modifier.size(AssistChipDefaults.IconSize))
                 },
             )
-            DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
-                Text(
-                    text = stringResource(R.string.documents_sort),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            if (sortMenuOpen) {
+                SingleChoiceSheet(
+                    title = stringResource(R.string.documents_sort),
+                    options = DocumentSort.entries,
+                    selected = sort,
+                    label = { stringResource(it.labelRes()) },
+                    onSelect = { option ->
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onSort(option)
+                    },
+                    onDismiss = { sortMenuOpen = false },
                 )
-                DocumentSort.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(option.labelRes())) },
-                        onClick = {
-                            onSort(option)
-                            sortMenuOpen = false
-                        },
-                        trailingIcon = {
-                            if (option == sort) Icon(Icons.Filled.Check, contentDescription = null)
-                        },
-                    )
-                }
             }
         }
         DocumentFilter.entries
@@ -233,7 +227,10 @@ private fun ChipRow(
                 val interaction = remember(filter) { MutableInteractionSource() }
                 FilterChip(
                     selected = selected,
-                    onClick = { onToggleFilter(filter) },
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onToggleFilter(filter)
+                    },
                     interactionSource = interaction,
                     modifier = Modifier.pressScale(interaction),
                     label = { Text(stringResource(filter.labelRes())) },

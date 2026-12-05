@@ -68,14 +68,14 @@ Answer these at the start of session 1 (the session should ask). Recommendation 
 - [x] **"Optimised" build for judging the look (W6).** *(Install `apk/Tijori-preview.apk` = `app/build/outputs/apk/release/app-release.apk`, copied after every session.)* Document `./gradlew assembleRelease` (already debug-signed without a keystore) as the build to install on the phone for every check in this section; rename the output in `apk/` to `Tijori-preview.apk`. No new build type unless needed.
 
 ### B. Unify the untouched screens (W3)
-- [ ] **Add / Edit document.** Grouped form: a header with the category as a big tinted icon + Fraunces title field (borderless, large); fields in 2–3 filled groups (`surfaceContainerLow`, `shapes.large`) — *What* (title, category, provider) · *Dates* (issue, expiry with quick chips "+1 year", "+6 months") · *Details* (number, amount, notes). Category picker as a horizontal chip row with icons. Files as the same strip as Detail. A sticky bottom bar with the Save button (full width, 56 dp) that lifts above the keyboard. Same fields and behaviour as today — layout only.
-- [ ] **Settings.** Grouped rounded sections (Appearance · Security · Reminders · Backup · About), each row with a 40 dp tinted icon circle, title + current value, chevron or switch; no dividers. A small header card at the top: app icon + "Tijori" + "Offline · Encrypted · Version x" in quiet text.
-- [ ] **Search.** Search field docked at the top, auto-focused, `shapes.extraLarge`; before typing: recent searches as chips + "Browse by category" icon row; results as `DocumentCard`s with the **matched text highlighted** (brand-tinted background, not bold only); "No results" empty state with the query echoed.
-- [ ] **Viewer.** Immersive: true black behind pages in both themes, chrome (top bar + page pill) fades out after 3 s / on tap and back on tap, page indicator pill `x / n` in tabular figures.
-- [ ] **Categories & Backup.** Same shared top bar, grouped rows, tinted icon circles; Backup's status as one hero card ("Last backup 3 days ago" in Fraunces numerals + button) instead of several cards.
-- [ ] **Dialogs → sheets where it reads better.** Sort options, reminder add/edit, theme picker and "Add files" choices become `ModalBottomSheet`s with a drag handle and large rows; confirm dialogs stay dialogs (Fraunces title, already).
-- [ ] **One snackbar style.** App-wide `DocVaultSnackbar`: inverse surface, `shapes.large`, leading icon (check / undo / warning), slides up 16 dp + fades; action text in `inversePrimary`.
-- [ ] **Icon consistency.** One style: outlined for unselected / filled for selected, 24 dp, same stroke. Replace any icon that clashes with a drawable vector in the same style (no extended icons library).
+- [x] **Add / Edit document.** Grouped form: a header with the category as a big tinted icon + Fraunces title field (borderless, large); fields in 2–3 filled groups (`surfaceContainerLow`, `shapes.large`) — *What* (title, category, provider) · *Dates* (issue, expiry with quick chips "+1 year", "+6 months") · *Details* (number, amount, notes). Category picker as a horizontal chip row with icons. Files as the same strip as Detail. A sticky bottom bar with the Save button (full width, 56 dp) that lifts above the keyboard. Same fields and behaviour as today — layout only.
+- [x] **Settings.** Grouped rounded sections (Appearance · Security · Reminders · Backup · About), each row with a 40 dp tinted icon circle, title + current value, chevron or switch; no dividers. A small header card at the top: app icon + "Tijori" + "Offline · Encrypted · Version x" in quiet text.
+- [x] **Search.** Search field docked at the top, auto-focused, `shapes.extraLarge`; before typing: recent searches as chips + "Browse by category" icon row; results as `DocumentCard`s with the **matched text highlighted** (brand-tinted background, not bold only); "No results" empty state with the query echoed.
+- [x] **Viewer.** Immersive: true black behind pages in both themes, chrome (top bar + page pill) fades out after 3 s / on tap and back on tap, page indicator pill `x / n` in tabular figures.
+- [x] **Categories & Backup.** Same shared top bar, grouped rows, tinted icon circles; Backup's status as one hero card ("Last backup 3 days ago" in Fraunces numerals + button) instead of several cards.
+- [x] **Dialogs → sheets where it reads better.** Sort options, reminder add/edit, theme picker and "Add files" choices become `ModalBottomSheet`s with a drag handle and large rows; confirm dialogs stay dialogs (Fraunces title, already).
+- [x] **One snackbar style.** App-wide `DocVaultSnackbar`: inverse surface, `shapes.large`, leading icon (check / undo / warning), slides up 16 dp + fades; action text in `inversePrimary`.
+- [x] **Icon consistency.** One style: outlined for unselected / filled for selected, 24 dp, same stroke. Replace any icon that clashes with a drawable vector in the same style (no extended icons library).
 
 ### C. Living Home
 - [x] **Hero header 2.0.** Deep teal card (`primary` → slightly darker teal, two close tones) with `onPrimary` text in light *and* dark; the "Tijori" wordmark in Fraunces display with a short **brass hairline** under it; the stats as big Fraunces numerals ("12" documents · "2" expiring · "1" expired) with small labels, still tappable (D58). A very soft radial light in the top corner (static `Brush.radialGradient`, ≤ 8 % alpha) for depth.
@@ -104,13 +104,13 @@ Answer these at the start of session 1 (the session should ask). Recommendation 
 - [ ] **Reduced motion.** With "Remove animations" on, every item in C, D and E snaps; the splash AVD shows its end frame. Check with `adb shell settings put global animator_duration_scale 0`.
 
 ### F. Craft details (the "completed" feel)
-- [ ] Status / navigation bar icons always contrast with what's under them (light icons over the hero header and the viewer, dark elsewhere in light theme).
-- [ ] Every screen has a designed empty, loading and error state (list them in PROGRESS.md as checked).
-- [ ] Text never truncates mid-word where a 2nd line is possible (titles, chips); numbers use tabular figures everywhere.
-- [ ] Ripples tinted with the content color (default M3), never grey boxes on colored surfaces; no visible focus/ripple overflow outside rounded shapes (`clip` before `clickable`).
-- [ ] Consistent edge spacing: every screen's content starts at the same 16 dp (24 dp for hero headers), titles align with content.
-- [ ] Haptics map: Confirm (save, unlock), Reject (unlock fail), ToggleOn/Off (favorite, switches), LongPress (copy), SegmentTick (sort/filter chip). Nothing else vibrates.
-- [ ] App-wide audit at font scale 2.0, light/dark, wallpaper colors on/off.
+- [x] Status / navigation bar icons always contrast with what's under them (light icons over the hero header and the viewer, dark elsewhere in light theme).
+- [ ] Every screen has a designed empty, loading and error state (list them in PROGRESS.md as checked). — *Session 2: empty and error states done for every screen (list in PROGRESS.md, 2026-12-05 work log); loading states are still spinners until E's skeletons.*
+- [x] Text never truncates mid-word where a 2nd line is possible (titles, chips); numbers use tabular figures everywhere.
+- [x] Ripples tinted with the content color (default M3), never grey boxes on colored surfaces; no visible focus/ripple overflow outside rounded shapes (`clip` before `clickable`).
+- [x] Consistent edge spacing: every screen's content starts at the same 16 dp (24 dp for hero headers), titles align with content.
+- [x] Haptics map: Confirm (save, unlock), Reject (unlock fail), ToggleOn/Off (favorite, switches), LongPress (copy), SegmentTick (sort/filter chip). Nothing else vibrates.
+- [ ] App-wide audit at font scale 2.0, light/dark, wallpaper colors on/off. — *Not done yet: session 2 checked light/dark on the emulator only; font scale 2.0 and wallpaper colors still to do (G).*
 
 ### G. Check
 - [ ] `./gradlew assembleDebug assembleRelease` with no new warnings; release APK copied to `apk/Tijori-preview.apk`.

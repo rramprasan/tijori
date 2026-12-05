@@ -4,7 +4,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,7 +64,7 @@ fun DateField(
                 }
             } else {
                 IconButton(onClick = { showPicker = true }) {
-                    Icon(Icons.Filled.DateRange, contentDescription = stringResource(R.string.date_field_pick, label))
+                    Icon(Icons.Outlined.DateRange, contentDescription = stringResource(R.string.date_field_pick, label))
                 }
             }
         },

@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,11 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
@@ -35,19 +38,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
+import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.designsystem.component.ConfirmDialog
 import com.docvault.core.designsystem.component.DocVaultTopBar
 import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
@@ -96,17 +100,27 @@ fun CategoriesScreen(
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 88.dp),
+            contentPadding = PaddingValues(
+                start = Dimens.screenPadding,
+                end = Dimens.screenPadding,
+                top = Dimens.space8,
+                bottom = 88.dp,
+            ),
         ) {
+            // One rounded group: each row draws its slice of the group's background and corners.
+            val last = state.categories.lastIndex
             itemsIndexed(state.categories, key = { _, category -> category.id }) { index, category ->
                 CategoryRow(
                     category = category,
                     canMoveUp = index > 0,
-                    canMoveDown = index < state.categories.lastIndex,
+                    canMoveDown = index < last,
                     onMoveUp = { viewModel.move(category, -1) },
                     onMoveDown = { viewModel.move(category, +1) },
                     onEdit = { viewModel.startEdit(category) },
                     onDelete = { viewModel.requestDelete(category) },
+                    modifier = Modifier
+                        .clip(groupSliceShape(first = index == 0, last = index == last))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 )
             }
         }
@@ -137,6 +151,23 @@ fun CategoriesScreen(
     }
 }
 
+/**
+ * A slice of one rounded group: the large corners only on the first / last row, so a lazy list of
+ * rows reads as a single [com.docvault.core.designsystem.component.GroupedSection].
+ */
+@Composable
+private fun groupSliceShape(first: Boolean, last: Boolean): Shape {
+    val corner = (MaterialTheme.shapes.large as RoundedCornerShape)
+    val none = CornerSize(0.dp)
+    return corner.copy(
+        topStart = if (first) corner.topStart else none,
+        topEnd = if (first) corner.topEnd else none,
+        bottomStart = if (last) corner.bottomStart else none,
+        bottomEnd = if (last) corner.bottomEnd else none,
+    )
+}
+
+/** Tap the row to edit; reorder arrows, and delete for the user's own categories. */
 @Composable
 private fun CategoryRow(
     category: Category,
@@ -146,33 +177,39 @@ private fun CategoryRow(
     onMoveDown: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    ListItem(
-        leadingContent = { CategoryBadge(category.iconKey, category.colorHex) },
-        headlineContent = { Text(category.name) },
-        supportingContent = {
-            Text(pluralStringResource(R.plurals.document_count, category.documentCount, category.documentCount))
-        },
-        trailingContent = {
-            Row {
-                IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.categories_move_up, category.name))
-                }
-                IconButton(onClick = onMoveDown, enabled = canMoveDown) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.categories_move_down, category.name))
-                }
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.categories_edit, category.name))
-                }
-                if (!category.isDefault) {
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.categories_delete, category.name))
-                    }
-                }
+    val editLabel = stringResource(R.string.categories_edit, category.name)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = editLabel, role = Role.Button, onClick = onEdit)
+            .heightIn(min = 64.dp)
+            .padding(start = Dimens.cardPadding, end = Dimens.space4, top = Dimens.space8, bottom = Dimens.space8),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryBadge(category.iconKey, category.colorHex)
+        Spacer(Modifier.width(Dimens.space16))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(category.name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = pluralStringResource(R.plurals.document_count, category.documentCount, category.documentCount),
+                style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.categories_move_up, category.name))
+        }
+        IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.categories_move_down, category.name))
+        }
+        if (!category.isDefault) {
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.categories_delete, category.name))
             }
-        },
-        modifier = Modifier.clickable(onClick = onEdit),
-    )
+        }
+    }
 }
 
 @Composable

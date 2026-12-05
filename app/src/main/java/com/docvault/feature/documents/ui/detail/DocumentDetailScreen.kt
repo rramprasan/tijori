@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,14 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,12 +37,10 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -75,6 +75,11 @@ import androidx.compose.ui.unit.max
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
+import com.docvault.core.designsystem.component.DocVaultBottomSheet
+import com.docvault.core.designsystem.component.DocVaultSnackbarHost
+import com.docvault.core.designsystem.component.SheetPadding
+import com.docvault.core.designsystem.component.SnackbarKind
+import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.util.DateFormatting
@@ -89,7 +94,7 @@ import com.docvault.feature.reminders.domain.Reminder
 import com.docvault.feature.reminders.ui.AskNotificationPermissionOnce
 import com.docvault.feature.reminders.ui.NotificationAccess
 import com.docvault.feature.reminders.ui.NotificationsOffBanner
-import com.docvault.feature.reminders.ui.ReminderDialog
+import com.docvault.feature.reminders.ui.ReminderSheet
 import com.docvault.feature.reminders.ui.rememberNotificationAccess
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -136,6 +141,7 @@ fun DocumentDetailScreen(
                 is DocumentDetailEvent.ReminderDeleted -> launch {
                     val result = snackbarHostState.showSnackbar(
                         message = context.getString(R.string.reminder_deleted),
+                        kind = SnackbarKind.UNDO,
                         actionLabel = context.getString(R.string.action_undo),
                         duration = SnackbarDuration.Short,
                     )
@@ -159,7 +165,7 @@ fun DocumentDetailScreen(
                 !context.sendAttachment(uri, attachment.mimeType, view = false) -> R.string.viewer_no_app
                 else -> null
             }
-            if (error != null) snackbarHostState.showSnackbar(context.getString(error))
+            if (error != null) snackbarHostState.showSnackbar(context.getString(error), SnackbarKind.WARNING)
         }
     }
 
@@ -167,13 +173,13 @@ fun DocumentDetailScreen(
         context.copySensitiveText(label, value)
         // Android 13+ confirms copies itself; a snackbar there would say it twice.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.detail_copied)) }
+            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.detail_copied), SnackbarKind.SUCCESS) }
         }
     }
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
         topBar = {
             DetailTopBar(
                 title = details?.document?.title.orEmpty(),
@@ -184,7 +190,7 @@ fun DocumentDetailScreen(
                         val favorite = details.document.isFavorite
                         IconButton(
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
+                                haptics.performHapticFeedback(if (favorite) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                                 viewModel.toggleFavorite()
                             },
                         ) {
@@ -213,11 +219,10 @@ fun DocumentDetailScreen(
                                 }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.action_delete)) },
-                                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
                                     onClick = {
                                         menuOpen = false
                                         // No confirm dialog: the app offers Undo after closing (D50).
-                                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                         viewModel.delete()
                                     },
                                 )
@@ -231,7 +236,7 @@ fun DocumentDetailScreen(
             if (details != null) {
                 // TODO(section-10): group H collapses this with scroll and animates it.
                 FloatingActionButton(onClick = { onEdit(details.document.id) }) {
-                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_edit))
+                    Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.action_edit))
                 }
             }
         },
@@ -265,7 +270,7 @@ fun DocumentDetailScreen(
     if (reminderDialog != null && details != null) {
         val editing = details.reminders.firstOrNull { it.id == reminderDialog }
         if (reminderDialog == NEW_REMINDER || editing != null) {
-            ReminderDialog(
+            ReminderSheet(
                 initial = editing,
                 today = LocalDate.now(),
                 onSave = { date, message, repeat ->
@@ -281,30 +286,31 @@ fun DocumentDetailScreen(
     }
 
     if (chooseShare && details != null) {
-        AlertDialog(
-            onDismissRequest = { chooseShare = false },
-            title = { Text(stringResource(R.string.detail_share_choose)) },
-            text = {
-                Column {
-                    details.attachments.forEach { attachment ->
-                        ListItem(
-                            headlineContent = { Text(attachment.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingContent = {
-                                AttachmentThumbnail(attachment, Modifier.size(40.dp), contentDescription = null)
-                            },
-                            modifier = Modifier.clickable {
-                                chooseShare = false
-                                share(attachment)
-                            },
-                        )
-                    }
+        DocVaultBottomSheet(
+            onDismiss = { chooseShare = false },
+            title = stringResource(R.string.detail_share_choose),
+        ) {
+            val sheet = this
+            details.attachments.forEach { attachment ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { sheet.closeThen { share(attachment) } }
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = SheetPadding, vertical = Dimens.space8),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.space16),
+                ) {
+                    AttachmentThumbnail(attachment, Modifier.size(40.dp), contentDescription = null)
+                    Text(
+                        text = attachment.displayName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { chooseShare = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
+            }
+        }
     }
 }
 

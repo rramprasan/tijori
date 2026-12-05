@@ -51,6 +51,9 @@ private val UrgencyStripWidth = 4.dp
  * provider (else the category name) and expiry badge, with a heart for favorites.
  * A filled card on `surfaceContainerLow` (no outline, D57). Expired documents and ones due within
  * 7 days get a thin urgency strip on the leading edge (the badge carries the text and icon).
+ *
+ * @param highlight a search query: its words are highlighted in the title and subtitle, and a short
+ *  excerpt is added when the match is only in the reference number or notes (Search, section 11 B).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -61,7 +64,9 @@ fun DocumentCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(),
+    highlight: String? = null,
 ) {
+    val terms = remember(highlight) { searchTerms(highlight) }
     val urgency = document.expiryStatus(today)?.urgency
     val stripColor = when (urgency) {
         ExpiryUrgency.EXPIRED, ExpiryUrgency.WITHIN_7_DAYS -> urgencyColors(urgency).accent
@@ -94,9 +99,9 @@ fun DocumentCard(
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
                 Text(
-                    text = document.title,
+                    text = highlighted(document.title, terms),
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val subtitle = document.provider ?: category?.name
@@ -110,7 +115,7 @@ fun DocumentCard(
                     ) {
                         if (subtitle != null) {
                             Text(
-                                text = subtitle,
+                                text = highlighted(subtitle, terms),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -119,6 +124,18 @@ fun DocumentCard(
                         }
                         if (expiry != null) ExpiryBadge(expiry, today = today)
                     }
+                }
+                val snippet = remember(document, terms, subtitle) {
+                    matchSnippet(document, terms, shownTexts = listOfNotNull(document.title, subtitle))
+                }
+                if (snippet != null) {
+                    Text(
+                        text = highlighted(snippet, terms),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (document.isFavorite) {

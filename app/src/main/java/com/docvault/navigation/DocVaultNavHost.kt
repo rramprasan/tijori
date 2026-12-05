@@ -2,8 +2,8 @@ package com.docvault.navigation
 
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -13,16 +13,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.docvault.R
 import com.docvault.ShareResult
+import com.docvault.core.designsystem.component.DocVaultSnackbarHost
+import com.docvault.core.designsystem.component.SnackbarKind
+import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.notifications.NotificationTarget
 import com.docvault.feature.backup.ui.BackupScreen
 import com.docvault.feature.categories.ui.CategoriesScreen
@@ -66,7 +71,7 @@ fun DocVaultNavHost(
 
     LaunchedEffect(deletedDocuments) {
         deletedDocuments.undoFailed.collect {
-            snackbarHostState.showSnackbar(resources.getString(R.string.document_delete_undo_failed))
+            snackbarHostState.showSnackbar(resources.getString(R.string.document_delete_undo_failed), SnackbarKind.WARNING)
         }
     }
 
@@ -76,13 +81,14 @@ fun DocVaultNavHost(
         scope.launch {
             val message = resources.getString(R.string.document_deleted, result.title)
             if (!result.undoable) {
-                snackbarHostState.showSnackbar(message)
+                snackbarHostState.showSnackbar(message, SnackbarKind.INFO)
                 return@launch
             }
             var undone = false
             try {
                 val action = snackbarHostState.showSnackbar(
                     message = message,
+                    kind = SnackbarKind.UNDO,
                     actionLabel = resources.getString(R.string.action_undo),
                     duration = SnackbarDuration.Long,
                 )
@@ -104,7 +110,7 @@ fun DocVaultNavHost(
                 navController.navigate(DocumentEditRoute(pendingFileIds = result.stagedIds))
             }
             resources.summaryFor(result.failures)?.let { message ->
-                launch { snackbarHostState.showSnackbar(message) }
+                launch { snackbarHostState.showSnackbar(message, SnackbarKind.WARNING) }
             }
         }
     }
@@ -128,9 +134,12 @@ fun DocVaultNavHost(
     val addDocument: (Long?) -> Unit = { categoryId -> navController.navigate(DocumentEditRoute(categoryId = categoryId)) }
     val openSearch: () -> Unit = { navController.navigate(SearchRoute) { launchSingleTop = true } }
 
+    // The viewer is true black edge to edge (section 11 B): the strips under the system bars too.
+    val onViewer = currentDestination?.hasRoute<ViewerRoute>() == true
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = if (onViewer) Color.Black else MaterialTheme.colorScheme.background,
+        snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
         bottomBar = {
             if (onTopLevel) {
                 DocVaultBottomBar(
@@ -218,6 +227,7 @@ fun DocVaultNavHost(
                 SearchScreen(
                     onBack = { navController.popBackStack() },
                     onOpenDocument = openDocument,
+                    onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
                 )
             }
             composable<CategoriesRoute> {

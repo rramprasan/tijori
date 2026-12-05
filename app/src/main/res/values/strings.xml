@@ -64,6 +64,7 @@
     <string name="action_favorite">Add to favorites</string>
     <string name="action_unfavorite">Remove from favorites</string>
     <string name="action_undo">Undo</string>
+    <string name="action_dismiss">Dismiss</string>
 
     <!-- Files: import errors and results (section 3) -->
     <string name="file_error_too_large">“%1$s” is larger than %2$d MB and was not added.</string>
@@ -86,6 +87,7 @@
     <string name="viewer_not_found">This file no longer exists.</string>
     <string name="viewer_pdf_unreadable">This PDF can’t be shown here. It may be password-protected or damaged. You can still share it or open it with another app.</string>
     <string name="viewer_page_counter">Page %1$d of %2$d</string>
+    <string name="viewer_page_pill">%1$d / %2$d</string>
     <string name="viewer_page_cd">Page %1$d</string>
 
     <!-- Home -->
@@ -273,7 +275,15 @@
     <string name="edit_add_files">Add files</string>
     <string name="edit_take_photo">Take photo</string>
     <string name="edit_scan_document">Scan document</string>
-    <string name="edit_scan_document_description">Scan document: finds the page edges, straightens and cleans up, several pages at once</string>
+    <string name="edit_scan_document_hint">Finds the page edges, straightens and cleans up, several pages at once</string>
+    <string name="edit_take_photo_hint">Anything that isn’t a flat page</string>
+    <string name="edit_choose_files">Choose files</string>
+    <string name="edit_choose_files_hint">PDFs or images already on this phone</string>
+    <string name="edit_section_dates">Dates</string>
+    <string name="edit_section_details">Details</string>
+    <string name="edit_expiry_plus_year">+1 year</string>
+    <string name="edit_expiry_plus_6_months">+6 months</string>
+    <string name="edit_expiry_quick_cd">Set %1$s to %2$s</string>
     <string name="edit_remove_file">Remove %1$s</string>
     <string name="edit_combine_pdf">Save photos as one PDF</string>
     <string name="edit_error_title">Enter a title</string>
@@ -332,6 +342,7 @@
     <string name="search_clear">Clear search</string>
     <string name="search_intro">Find documents by title, provider, reference number or notes.</string>
     <string name="search_recent">Recent searches</string>
+    <string name="search_browse_categories">Browse by category</string>
     <string name="search_clear_recent">Clear</string>
     <string name="search_remove_recent">Remove “%1$s” from recent searches</string>
     <string name="search_no_results_title">No results</string>
@@ -365,7 +376,11 @@
     <string name="backup_title">Backup &amp; restore</string>
     <string name="backup_intro">Save all your documents, files, categories and reminders in one backup file. Keep it on a computer, SD card or USB drive to move to a new phone or as a safe copy. Nothing is uploaded.</string>
     <string name="backup_last_label">Last backup</string>
-    <string name="backup_last_never">Never</string>
+    <string name="backup_last_today">Today</string>
+    <plurals name="backup_days_ago">
+        <item quantity="one">day ago</item>
+        <item quantity="other">days ago</item>
+    </plurals>
     <string name="backup_create">Create backup</string>
     <string name="backup_restore">Restore from backup</string>
     <string name="backup_hint_contents">You choose where the file is saved, such as Downloads, an SD card or a USB drive. From Downloads you can copy it to a computer.</string>
@@ -485,7 +500,7 @@
     <string name="settings_clear_thumbnails_summary">Previews are made again when you next see them</string>
     <string name="settings_thumbnails_cleared">Thumbnail cache cleared</string>
     <string name="settings_section_about">About</string>
-    <string name="settings_version">Version %1$s</string>
+    <string name="settings_header_summary">Offline · Encrypted · Version %1$s</string>
     <string name="settings_offline_promise">This app works fully offline and never uses the internet. It has no internet permission, no accounts, no ads and no tracking.</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="privacy_policy_text">Tijori does not collect, share or sell any data.
