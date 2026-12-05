@@ -141,6 +141,17 @@ object Motion {
      */
     fun <T> containerTransform(reducedMotion: Boolean): FiniteAnimationSpec<T> =
         tween(reducedMotion, DURATION_LONG, Emphasized)
+
+    /**
+     * The screen under a container transform, leaving: stays in place and fades slowly (over the
+     * whole transform) so the growing container never floats over an empty background.
+     */
+    fun containerHoldExit(reducedMotion: Boolean): ExitTransition =
+        if (reducedMotion) ExitTransition.None else fadeOut(tween(DURATION_LONG, easing = EmphasizedAccelerate))
+
+    /** The screen under a container transform, coming back (the container shrinks into it). */
+    fun containerHoldEnter(reducedMotion: Boolean): EnterTransition =
+        if (reducedMotion) EnterTransition.None else fadeIn(tween(DURATION_MEDIUM, easing = EmphasizedDecelerate))
 }
 
 /**

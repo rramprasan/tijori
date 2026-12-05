@@ -1,5 +1,7 @@
 package com.docvault.feature.documents.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,9 +33,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.LocalReducedMotion
+import com.docvault.core.designsystem.Motion
+import com.docvault.core.designsystem.SharedKeys
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.pressScale
+import com.docvault.core.designsystem.sharedContainer
+import com.docvault.core.designsystem.sharedPart
 import com.docvault.core.designsystem.urgencyColors
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.categories.ui.CategoryBadge
@@ -46,6 +54,13 @@ import java.time.LocalDate
 private val ThumbnailSize = 56.dp
 private val UrgencyStripWidth = 4.dp
 
+/** `shapes.medium` (D57): the corner radius the document page grows out of (D3). */
+internal val DocumentCardCorner = 16.dp
+
+/** The "just saved" highlight (section 11, D5): soft teal that fades out over 1.2 s. */
+internal const val SAVED_HIGHLIGHT_MS = 1_200
+private const val SAVED_HIGHLIGHT_ALPHA = 0.16f
+
 /**
  * One document in a list: thumbnail (first attachment, else the category icon), title,
  * provider (else the category name) and expiry badge, with a heart for favorites.
@@ -54,6 +69,9 @@ private val UrgencyStripWidth = 4.dp
  *
  * @param highlight a search query: its words are highlighted in the title and subtitle, and a short
  *  excerpt is added when the match is only in the reference number or notes (Search, section 11 B).
+ * @param sharedElements the card grows into the document's page (container transform, D3). Only
+ *  one card per document on a screen may have it.
+ * @param justSaved plays the soft "saved" highlight once (D5).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -65,6 +83,8 @@ fun DocumentCard(
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(),
     highlight: String? = null,
+    sharedElements: Boolean = true,
+    justSaved: Boolean = false,
 ) {
     val terms = remember(highlight) { searchTerms(highlight) }
     val urgency = document.expiryStatus(today)?.urgency
@@ -78,17 +98,27 @@ fun DocumentCard(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         interactionSource = interaction,
-        modifier = modifier.pressScale(interaction).fillMaxWidth(),
+        modifier = modifier
+            .sharedContainer(SharedKeys.documentCard(document.id), cornerRadius = DocumentCardCorner, enabled = sharedElements)
+            .pressScale(interaction)
+            .fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
+                .savedHighlight(justSaved)
                 .urgencyStrip(stripColor)
                 .padding(horizontal = Dimens.cardPadding, vertical = Dimens.space12),
             horizontalArrangement = Arrangement.spacedBy(Dimens.space16),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (cover != null) {
-                AttachmentThumbnail(cover, Modifier.size(ThumbnailSize), shape = MaterialTheme.shapes.medium)
+                AttachmentThumbnail(
+                    attachment = cover,
+                    modifier = Modifier
+                        .sharedPart(SharedKeys.documentThumb(document.id), enabled = sharedElements)
+                        .size(ThumbnailSize),
+                    shape = MaterialTheme.shapes.medium,
+                )
             } else {
                 CategoryBadge(
                     iconKey = category?.iconKey ?: CategoryIcons.FALLBACK_KEY,
@@ -103,6 +133,7 @@ fun DocumentCard(
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.sharedPart(SharedKeys.documentTitle(document.id), enabled = sharedElements),
                 )
                 val subtitle = document.provider ?: category?.name
                 val expiry = document.expiryDate
@@ -147,6 +178,30 @@ fun DocumentCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * A soft `primary` wash behind the card's content that fades out over [SAVED_HIGHLIGHT_MS] when
+ * [active] becomes true (the card of a document that was just saved, D5). Read in the draw phase,
+ * so the fade never recomposes; nothing is shown when animations are off.
+ */
+@Composable
+private fun Modifier.savedHighlight(active: Boolean): Modifier {
+    val reduced = LocalReducedMotion.current
+    val level = remember { Animatable(0f) }
+    LaunchedEffect(active, reduced) {
+        if (active && !reduced) {
+            level.snapTo(1f)
+            level.animateTo(0f, tween(SAVED_HIGHLIGHT_MS, easing = Motion.EmphasizedAccelerate))
+        } else {
+            level.snapTo(0f)
+        }
+    }
+    val color = MaterialTheme.colorScheme.primary
+    return drawBehind {
+        val alpha = level.value * SAVED_HIGHLIGHT_ALPHA
+        if (alpha > 0f) drawRect(color.copy(alpha = alpha))
     }
 }
 

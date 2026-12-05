@@ -71,6 +71,8 @@ import coil3.compose.AsyncImage
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.LocalReducedMotion
+import com.docvault.core.designsystem.SharedKeys
+import com.docvault.core.designsystem.sharedContainer
 import com.docvault.core.designsystem.Motion
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
@@ -93,6 +95,9 @@ private const val CHROME_TIMEOUT_MS = 3_000L
 /** The viewer's own colors: true black behind the pages in both themes, light chrome on it. */
 private val ViewerBackground = Color.Black
 private val ViewerOnBackground = Color.White
+
+/** Corner radius of the attachment previews the viewer grows out of. */
+private val PreviewCorner = 16.dp
 
 /**
  * Full-screen, in-app viewer for one attachment (section 11, group B): zoomable image, or PDF
@@ -144,6 +149,8 @@ fun ViewerScreen(
     val pdfListState = rememberLazyListState()
     Box(
         modifier = modifier
+            // Grows out of the attachment preview on the document page (section 11, D3).
+            .sharedContainer(SharedKeys.attachment(viewModel.attachmentId), cornerRadius = 0.dp, otherCornerRadius = PreviewCorner)
             .fillMaxSize()
             .background(ViewerBackground)
             .pointerInput(Unit) { detectTapGestures(onTap = { toggleChrome() }) },

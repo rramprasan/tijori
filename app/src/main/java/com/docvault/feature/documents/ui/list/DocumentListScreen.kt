@@ -36,6 +36,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,18 +59,25 @@ import com.docvault.core.designsystem.component.SingleChoiceSheet
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
+import com.docvault.core.designsystem.FabCornerRadius
+import com.docvault.core.designsystem.SharedKeys
+import com.docvault.core.designsystem.animateListItem
+import com.docvault.core.designsystem.sharedContainer
 import com.docvault.core.designsystem.component.DocVaultTopBar
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.designsystem.component.ScrollToStartOnChange
 import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
 import com.docvault.core.designsystem.pressScale
 import com.docvault.feature.documents.ui.components.DocumentCard
+import com.docvault.feature.documents.ui.components.SAVED_HIGHLIGHT_MS
+import kotlinx.coroutines.delay
 
 /**
  * A list of documents with a sort chip and filter chips. Sorted by expiry date, the list is split
  * under sticky headers (Expired · This week · This month · Later · No expiry date).
  * @param onBack null on the Documents tab (no back arrow there).
  * @param onAddDocument receives the category to preselect (the list's category, if any).
+ * @param highlightedDocumentId a document that was just saved: its card glows softly once (D5).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -79,9 +87,17 @@ fun DocumentListScreen(
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    highlightedDocumentId: Long? = null,
+    onHighlightShown: () -> Unit = {},
     viewModel: DocumentListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(highlightedDocumentId, state.isLoading) {
+        if (highlightedDocumentId != null && !state.isLoading) {
+            delay(SAVED_HIGHLIGHT_MS.toLong())
+            onHighlightShown()
+        }
+    }
     val listState = rememberLazyListState()
     ScrollToStartOnChange(listState, key = state.sort.name + state.filters.sorted().joinToString())
 
@@ -107,7 +123,11 @@ fun DocumentListScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { onAddDocument(state.categoryId) }) {
+            // Add document grows out of it (D4).
+            FloatingActionButton(
+                onClick = { onAddDocument(state.categoryId) },
+                modifier = Modifier.sharedContainer(SharedKeys.ADD_DOCUMENT, cornerRadius = FabCornerRadius),
+            ) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.action_add_document))
             }
         },
@@ -167,6 +187,8 @@ fun DocumentListScreen(
                                 cover = state.covers[document.id],
                                 onClick = { onOpenDocument(document.id) },
                                 today = state.today,
+                                justSaved = document.id == highlightedDocumentId,
+                                modifier = animateListItem(),
                             )
                         }
                     }

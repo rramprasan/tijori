@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +36,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -81,11 +81,13 @@ import com.docvault.core.designsystem.component.SheetPadding
 import com.docvault.core.designsystem.component.SnackbarKind
 import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.SharedKeys
+import com.docvault.core.designsystem.sharedContainer
+import com.docvault.core.designsystem.sharedPart
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.util.DateFormatting
 import com.docvault.feature.categories.ui.CategoryChip
 import com.docvault.feature.documents.domain.Attachment
-import com.docvault.feature.documents.domain.DeleteResult
 import com.docvault.feature.documents.domain.DocumentDetails
 import com.docvault.feature.documents.ui.components.AttachmentThumbnail
 import com.docvault.feature.documents.ui.components.ExpiryBadge
@@ -105,16 +107,27 @@ private val FabClearance = 88.dp
 /** Bottom padding of the large title inside [LargeTopAppBar] (Material spec). */
 private val LargeTitleBottomPadding = 28.dp
 
+/** Corner radius of the document cards this page grows out of (`shapes.medium`, D57). */
+private val CardCorner = 16.dp
+
+/** The bar counts as expanded (content not scrolled) below this collapsed fraction. */
+private const val AT_TOP_FRACTION = 0.05f
+
 /**
  * A document's page: a large collapsing title (up to 2 lines), category + expiry badge, the
  * attachments strip, the key facts card and the reminders. Edit is the FAB; Share and Delete
  * live in the overflow menu (Delete offers Undo, D50).
+ *
+ * The whole page is the other end of the document card's container transform (D3), with the
+ * title and the first attachment travelling on their own; attachments grow into the viewer.
+ *
+ * @param onDelete closes the page and deletes the document (the NavHost offers Undo, D5).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentDetailScreen(
     onBack: () -> Unit,
-    onDeleted: (DeleteResult) -> Unit,
+    onDelete: (documentId: Long) -> Unit,
     onEdit: (documentId: Long) -> Unit,
     onOpenAttachment: (attachmentId: Long) -> Unit,
     onOpenCategory: (categoryId: Long) -> Unit,
@@ -133,11 +146,13 @@ fun DocumentDetailScreen(
     val permissionAsked by viewModel.notificationPermissionAsked.collectAsStateWithLifecycle()
     val notificationAccess = rememberNotificationAccess(permissionAsked, viewModel::onNotificationPermissionAsked)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // The title and first attachment travel to / from the card only while they are in their
+    // resting place (not scrolled under the bar).
+    val atTop by remember(scrollBehavior) { derivedStateOf { scrollBehavior.state.collapsedFraction < AT_TOP_FRACTION } }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is DocumentDetailEvent.Deleted -> onDeleted(event.result)
                 is DocumentDetailEvent.ReminderDeleted -> launch {
                     val result = snackbarHostState.showSnackbar(
                         message = context.getString(R.string.reminder_deleted),
@@ -178,11 +193,14 @@ fun DocumentDetailScreen(
     }
 
     Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier
+            .sharedContainer(SharedKeys.documentCard(viewModel.documentId), cornerRadius = 0.dp, otherCornerRadius = CardCorner)
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
         topBar = {
             DetailTopBar(
                 title = details?.document?.title.orEmpty(),
+                sharedTitleKey = SharedKeys.documentTitle(viewModel.documentId).takeIf { atTop },
                 scrollBehavior = scrollBehavior,
                 onBack = onBack,
                 actions = {
@@ -223,7 +241,7 @@ fun DocumentDetailScreen(
                                     onClick = {
                                         menuOpen = false
                                         // No confirm dialog: the app offers Undo after closing (D50).
-                                        viewModel.delete()
+                                        onDelete(details.document.id)
                                     },
                                 )
                             }
@@ -242,9 +260,9 @@ fun DocumentDetailScreen(
         },
     ) { padding ->
         when (val current = state) {
-            DocumentDetailUiState.Loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            // Usually a few ms, often while the card grows into this page (D3): show nothing rather
+            // than a spinner flash (group E adds a delayed skeleton for slow loads).
+            DocumentDetailUiState.Loading -> Box(Modifier.fillMaxSize().padding(padding))
             DocumentDetailUiState.NotFound -> EmptyState(
                 icon = Icons.Outlined.Info,
                 title = stringResource(R.string.detail_not_found_title),
@@ -263,6 +281,7 @@ fun DocumentDetailScreen(
                 onToggleReminder = viewModel::setReminderEnabled,
                 onDeleteReminder = viewModel::deleteReminder,
                 contentPadding = padding,
+                shareFirstAttachment = atTop,
             )
         }
     }
@@ -322,6 +341,7 @@ fun DocumentDetailScreen(
 @Composable
 private fun DetailTopBar(
     title: String,
+    sharedTitleKey: String?,
     scrollBehavior: TopAppBarScrollBehavior,
     onBack: () -> Unit,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
@@ -329,7 +349,14 @@ private fun DetailTopBar(
     val collapsed by remember(scrollBehavior) { derivedStateOf { scrollBehavior.state.collapsedFraction > 0.5f } }
     LargeTopAppBar(
         title = {
-            Text(title, maxLines = if (collapsed) 1 else 2, overflow = TextOverflow.Ellipsis)
+            // The bar composes the title twice (large and small); only the large one travels (D3).
+            val large = LocalTextStyle.current.fontSize == MaterialTheme.typography.headlineMedium.fontSize
+            Text(
+                text = title,
+                maxLines = if (collapsed) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (sharedTitleKey != null && large) Modifier.sharedPart(sharedTitleKey) else Modifier,
+            )
         },
         navigationIcon = {
             IconButton(onClick = onBack) {
@@ -383,6 +410,7 @@ private fun DetailContent(
     onToggleReminder: (Reminder, Boolean) -> Unit,
     onDeleteReminder: (Reminder) -> Unit,
     contentPadding: PaddingValues,
+    shareFirstAttachment: Boolean,
 ) {
     val document = details.document
     val today = LocalDate.now()
@@ -424,6 +452,7 @@ private fun DetailContent(
                     attachments = details.attachments,
                     onOpen = { onOpenAttachment(it.id) },
                     onAddFiles = onAddFiles,
+                    firstThumbKey = SharedKeys.documentThumb(document.id).takeIf { shareFirstAttachment },
                 )
             }
         }

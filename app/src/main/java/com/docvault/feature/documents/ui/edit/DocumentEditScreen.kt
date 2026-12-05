@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -92,6 +93,11 @@ import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.component.ConfirmDialog
+import com.docvault.core.designsystem.component.SavedSeal
+import com.docvault.core.designsystem.FabCornerRadius
+import com.docvault.core.designsystem.LocalReducedMotion
+import com.docvault.core.designsystem.SharedKeys
+import com.docvault.core.designsystem.sharedContainer
 import com.docvault.core.designsystem.component.DateField
 import com.docvault.core.designsystem.component.DocVaultBottomSheet
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
@@ -125,7 +131,10 @@ import java.time.LocalDate
  * in "Dates" and "Details" groups, and a Save bar that stays above the keyboard.
  * Same fields and behaviour as before — layout only.
  *
- * @param onSaved called after a successful save with the document id and whether it was new.
+ * When adding, the screen grows out of the "Add document" FAB and shrinks back into it on cancel
+ * (section 11, D4). A successful save shows the brass "saved" seal before closing (D5).
+ *
+ * @param onSaved called after a successful save (and the seal) with the document id and whether it was new.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,6 +153,11 @@ fun DocumentEditScreen(
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var showAddFiles by rememberSaveable { mutableStateOf(false) }
     var scanStarting by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
+    val focusManager = LocalFocusManager.current
+    // Saved: the seal plays, then the screen closes (D5). Saveable, so rotating meanwhile still closes.
+    var savedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var savedIsNew by rememberSaveable { mutableStateOf(false) }
 
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         viewModel.onFilesPicked(it)
@@ -193,7 +207,13 @@ fun DocumentEditScreen(
                     context.resources.summaryFor(event.failures)?.let {
                         Toast.makeText(context, it, Toast.LENGTH_LONG).show()
                     }
-                    onSaved(event.documentId, event.isNew)
+                    if (reducedMotion) {
+                        onSaved(event.documentId, event.isNew)
+                    } else {
+                        focusManager.clearFocus(force = true)
+                        savedIsNew = event.isNew
+                        savedId = event.documentId
+                    }
                 }
                 is DocumentEditEvent.FileErrors ->
                     context.resources.summaryFor(event.failures)?.let {
@@ -217,41 +237,50 @@ fun DocumentEditScreen(
 
     val requestBack = { if (state.hasChanges) confirmDiscard = true else onBack() }
     BackHandler(enabled = state.hasChanges && !state.isSaving) { confirmDiscard = true }
+    // The seal is short; Back waits for it instead of asking to discard what was just saved.
+    BackHandler(enabled = savedId != null) {}
 
     val scrollBehavior = rememberDocVaultTopBarScrollBehavior()
     val showForm = !state.notFound && !state.isLoading
-    Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
-        topBar = {
-            DocVaultTopBar(
-                title = stringResource(if (state.isNew) R.string.edit_title_add else R.string.edit_title_edit),
-                scrollBehavior = scrollBehavior,
-                onBack = requestBack,
-            )
-        },
-        bottomBar = {
-            if (showForm) SaveBar(enabled = !state.isSaving, onSave = viewModel::save)
-        },
-    ) { padding ->
-        when {
-            state.notFound -> EmptyState(
-                icon = Icons.Outlined.Info,
-                title = stringResource(R.string.detail_not_found_title),
-                body = stringResource(R.string.detail_not_found_body),
-                modifier = Modifier.padding(padding).padding(top = 48.dp),
-            )
-            // TODO(section-11): group E replaces this spinner with a skeleton of the form.
-            state.isLoading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+    Box(
+        modifier = modifier
+            .sharedContainer(SharedKeys.ADD_DOCUMENT, cornerRadius = 0.dp, otherCornerRadius = FabCornerRadius, enabled = state.isNew)
+            .fillMaxSize(),
+    ) {
+        Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
+            topBar = {
+                DocVaultTopBar(
+                    title = stringResource(if (state.isNew) R.string.edit_title_add else R.string.edit_title_edit),
+                    scrollBehavior = scrollBehavior,
+                    onBack = requestBack,
+                )
+            },
+            bottomBar = {
+                if (showForm) SaveBar(enabled = !state.isSaving, onSave = viewModel::save)
+            },
+        ) { padding ->
+            when {
+                state.notFound -> EmptyState(
+                    icon = Icons.Outlined.Info,
+                    title = stringResource(R.string.detail_not_found_title),
+                    body = stringResource(R.string.detail_not_found_body),
+                    modifier = Modifier.padding(padding).padding(top = 48.dp),
+                )
+                // TODO(section-11): group E replaces this spinner with a skeleton of the form.
+                state.isLoading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                else -> EditForm(
+                    state = state,
+                    viewModel = viewModel,
+                    onAddFiles = { showAddFiles = true },
+                    modifier = Modifier.padding(padding),
+                )
             }
-            else -> EditForm(
-                state = state,
-                viewModel = viewModel,
-                onAddFiles = { showAddFiles = true },
-                modifier = Modifier.padding(padding),
-            )
         }
+        savedId?.let { id -> SavedSeal(onFinished = { onSaved(id, savedIsNew) }) }
     }
 
     if (showAddFiles) {

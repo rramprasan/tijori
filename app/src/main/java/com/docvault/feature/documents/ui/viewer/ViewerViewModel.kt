@@ -39,7 +39,7 @@ class ViewerViewModel @Inject constructor(
     private val documentRepository: DocumentRepository,
 ) : ViewModel() {
 
-    private val attachmentId = savedStateHandle.toRoute<ViewerRoute>().attachmentId
+    val attachmentId: Long = savedStateHandle.toRoute<ViewerRoute>().attachmentId
 
     private val _uiState = MutableStateFlow<ViewerUiState>(ViewerUiState.Loading)
     val uiState: StateFlow<ViewerUiState> = _uiState.asStateFlow()

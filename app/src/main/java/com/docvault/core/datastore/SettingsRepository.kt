@@ -25,6 +25,14 @@ interface SettingsRepository {
 
     suspend fun setOnboardingCompleted()
 
+    /**
+     * The app version (versionCode) that last played the opening moment (section 11, D1 / D70);
+     * 0 if it never played. It plays again after the next update.
+     */
+    val openingPlayedVersion: Flow<Int>
+
+    suspend fun setOpeningPlayedVersion(versionCode: Int)
+
     /** The currency for new documents: the setting, else the phone's currency (else INR). */
     suspend fun defaultCurrencyCode(): String
 }

@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -52,8 +52,11 @@ import androidx.compose.ui.unit.dp
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.PreviewSurface
+import com.docvault.core.designsystem.SharedKeys
 import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.pressScale
+import com.docvault.core.designsystem.sharedContainer
+import com.docvault.core.designsystem.sharedPart
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.util.DateFormatting
 import com.docvault.core.util.Money
@@ -74,6 +77,9 @@ import java.time.LocalDate
 private val PreviewWidth = FileTileWidth
 private val PreviewHeight = FileTileHeight
 
+/** `shapes.medium` of the previews: the viewer grows out of it (D3). */
+private val PreviewCorner = 16.dp
+
 /** Font scale from which the key facts use one column instead of two (same threshold as D54). */
 private const val ONE_COLUMN_FONT_SCALE = 1.3f
 
@@ -90,6 +96,8 @@ internal fun DetailSectionTitle(text: String, modifier: Modifier = Modifier) {
 /**
  * Horizontal strip of large previews (120×160 dp) with a page-count badge on PDFs, and an
  * "Add files" tile at the end. Edge to edge: the strip's own padding lines it up with the screen.
+ * Each preview grows into the viewer (D3); the first one's image is the other end of the card
+ * thumbnail ([firstThumbKey], null = don't travel).
  */
 @Composable
 internal fun AttachmentStrip(
@@ -97,24 +105,30 @@ internal fun AttachmentStrip(
     onOpen: (Attachment) -> Unit,
     onAddFiles: () -> Unit,
     modifier: Modifier = Modifier,
+    firstThumbKey: String? = null,
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = Dimens.screenPadding),
         horizontalArrangement = Arrangement.spacedBy(Dimens.space12),
     ) {
-        items(attachments, key = { it.id }) { attachment ->
-            AttachmentPreview(attachment, onClick = { onOpen(attachment) })
+        itemsIndexed(attachments, key = { _, it -> it.id }) { index, attachment ->
+            AttachmentPreview(
+                attachment = attachment,
+                onClick = { onOpen(attachment) },
+                thumbKey = firstThumbKey.takeIf { index == 0 },
+            )
         }
         item(key = "add_files") { AddFilesTile(onClick = onAddFiles) }
     }
 }
 
 @Composable
-private fun AttachmentPreview(attachment: Attachment, onClick: () -> Unit) {
+private fun AttachmentPreview(attachment: Attachment, onClick: () -> Unit, thumbKey: String?) {
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = Modifier
+            .sharedContainer(SharedKeys.attachment(attachment.id), cornerRadius = PreviewCorner)
             .pressScale(interaction)
             .width(PreviewWidth)
             .clip(MaterialTheme.shapes.medium)
@@ -125,7 +139,9 @@ private fun AttachmentPreview(attachment: Attachment, onClick: () -> Unit) {
             // The name is shown (and read) below, so the image itself is not announced again.
             AttachmentThumbnail(
                 attachment = attachment,
-                modifier = Modifier.size(width = PreviewWidth, height = PreviewHeight),
+                modifier = Modifier
+                    .then(if (thumbKey != null) Modifier.sharedPart(thumbKey) else Modifier)
+                    .size(width = PreviewWidth, height = PreviewHeight),
                 shape = MaterialTheme.shapes.medium,
                 contentDescription = null,
             )

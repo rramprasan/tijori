@@ -5,8 +5,12 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -21,10 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -33,13 +34,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -55,8 +61,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.LocalBrandColors
+import com.docvault.core.designsystem.LocalReducedMotion
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
+import kotlinx.coroutines.launch
 
 /**
  * Covers the whole app while it is locked (the screens stay composed underneath, so the user
@@ -65,6 +74,11 @@ import com.docvault.core.designsystem.ThemePreviews
  *
  * If the phone has no screen lock any more there is nothing to check: the user can continue,
  * which turns the app lock off ([onContinueWithoutLock]).
+ *
+ * Section 11, D2: a failed attempt shakes the icon and text (3 × 6 dp, 300 ms) with the Reject
+ * haptic; the badge's brass keyhole turns by [keyholeTurn] degrees ([AppLockGate] drives it).
+ *
+ * @param interactive false while the screen fades out after unlocking: no prompt, Back is the app's.
  */
 @Composable
 fun LockScreen(
@@ -72,6 +86,8 @@ fun LockScreen(
     onAuthenticationFinished: (success: Boolean) -> Unit,
     onContinueWithoutLock: () -> Unit,
     modifier: Modifier = Modifier,
+    keyholeTurn: () -> Float = { 0f },
+    interactive: Boolean = true,
 ) {
     val activity = LocalActivity.current as? FragmentActivity
     val context = LocalContext.current
@@ -82,9 +98,13 @@ fun LockScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var noScreenLock by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val reducedMotion = LocalReducedMotion.current
+    // Horizontal offset in dp of the icon and text: one short shake on a failed attempt.
+    val shake = remember { Animatable(0f) }
 
     fun prompt() {
-        if (activity == null || prompting) return
+        if (activity == null || prompting || !interactive) return
         prompting = true
         error = null
         onAuthenticationStarted()
@@ -99,6 +119,19 @@ fun LockScreen(
                 is AuthResult.Error -> {
                     haptics.performHapticFeedback(HapticFeedbackType.Reject)
                     error = result.message.ifBlank { defaultError }
+                    if (!reducedMotion) {
+                        scope.launch {
+                            shake.snapTo(0f)
+                            shake.animateTo(0f, keyframes {
+                                durationMillis = SHAKE_MS
+                                SHAKE_DP at 50
+                                -SHAKE_DP at 100
+                                SHAKE_DP at 150
+                                -SHAKE_DP at 200
+                                SHAKE_DP at 250
+                            })
+                        }
+                    }
                 }
             }
         }
@@ -110,9 +143,11 @@ fun LockScreen(
         if (noScreenLock && !BiometricAuth.hasNoScreenLock(context)) noScreenLock = false
         if (!noScreenLock) prompt()
     }
-    BackHandler { activity?.moveTaskToBack(true) }
+    BackHandler(enabled = interactive) { activity?.moveTaskToBack(true) }
 
     LockScreenContent(
+        keyholeTurn = keyholeTurn,
+        shakeDp = { shake.value },
         noScreenLock = noScreenLock,
         error = error,
         prompting = prompting,
@@ -136,6 +171,8 @@ fun LockScreen(
  */
 @Composable
 private fun LockScreenContent(
+    keyholeTurn: () -> Float,
+    shakeDp: () -> Float,
     noScreenLock: Boolean,
     error: String?,
     prompting: Boolean,
@@ -158,10 +195,12 @@ private fun LockScreenContent(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .graphicsLayer { translationX = shakeDp() * density }
+                        .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    LockedAppIcon()
+                    LockedAppIcon(keyholeTurn = keyholeTurn)
                     Spacer(Modifier.height(Dimens.space24))
                     Text(
                         text = stringResource(R.string.lock_title),
@@ -210,22 +249,29 @@ private fun LockScreenContent(
 
 private val IconCircleSize = 96.dp
 private val LockBadgeSize = 32.dp
+private val LockBadgeRing = 2.dp
+private val KeyholeSize = 18.dp
 private val BigButtonHeight = 56.dp
+
+/** The failed-attempt shake (D2): 3 × 6 dp in 300 ms. */
+private const val SHAKE_MS = 300
+private const val SHAKE_DP = 6f
 
 /**
  * The adaptive icon's foreground on its teal background, cut to a [IconCircleSize] circle the way
  * a round launcher mask shows it (the 108 dp layer at 144 dp shows its 72 dp visible part at 96 dp),
- * with a small lock badge at the bottom end. Decorative.
+ * with a lock badge at the bottom end: a brass keyhole on the ink, turned by [keyholeTurn] degrees
+ * (section 11, D2; the screen's one brass element). Decorative.
  */
 @Composable
-private fun LockedAppIcon(modifier: Modifier = Modifier) {
-    // TODO(section-10): group H cross-fades the badge to an open lock on unlock.
+private fun LockedAppIcon(keyholeTurn: () -> Float, modifier: Modifier = Modifier) {
+    val ink = colorResource(R.color.ic_launcher_background)
     Box(modifier.size(IconCircleSize)) {
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .clip(CircleShape)
-                .background(colorResource(R.color.ic_launcher_background)),
+                .background(ink),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -238,17 +284,36 @@ private fun LockedAppIcon(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .size(LockBadgeSize)
+                .border(LockBadgeRing, MaterialTheme.colorScheme.surface, CircleShape)
+                .padding(LockBadgeRing)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
+                .background(ink),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Filled.Lock,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(18.dp),
+            Keyhole(
+                color = LocalBrandColors.current.brassOnInk,
+                modifier = Modifier
+                    .size(KeyholeSize)
+                    .graphicsLayer { rotationZ = keyholeTurn() },
             )
         }
+    }
+}
+
+/** A keyhole glyph (round head, tapered stem), centered so a turn spins it in place. */
+@Composable
+private fun Keyhole(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val unit = size.minDimension / 24f
+        drawCircle(color = color, radius = 4f * unit, center = Offset(12f * unit, 9.5f * unit))
+        val stem = Path().apply {
+            moveTo(10.4f * unit, 11.5f * unit)
+            lineTo(9.2f * unit, 19f * unit)
+            lineTo(14.8f * unit, 19f * unit)
+            lineTo(13.6f * unit, 11.5f * unit)
+            close()
+        }
+        drawPath(stem, color)
     }
 }
 
@@ -257,6 +322,8 @@ private fun LockedAppIcon(modifier: Modifier = Modifier) {
 private fun LockScreenPreview() {
     PreviewSurface {
         LockScreenContent(
+            keyholeTurn = { 0f },
+            shakeDp = { 0f },
             noScreenLock = false,
             error = null,
             prompting = false,
@@ -272,6 +339,8 @@ private fun LockScreenPreview() {
 private fun LockScreenNoScreenLockPreview() {
     PreviewSurface {
         LockScreenContent(
+            keyholeTurn = { 45f },
+            shakeDp = { 0f },
             noScreenLock = true,
             error = "Couldn’t confirm it’s you. Try again.",
             prompting = false,

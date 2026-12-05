@@ -1,5 +1,6 @@
 package com.docvault
 
+import android.animation.ValueAnimator
 import android.app.UiModeManager
 import android.content.Intent
 import android.graphics.Color
@@ -7,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.window.SplashScreenView
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalFocusManager
@@ -28,13 +32,18 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.docvault.core.datastore.ThemeMode
 import com.docvault.core.designsystem.DocVaultTheme
+import com.docvault.core.designsystem.Motion
 import com.docvault.core.designsystem.isDarkTheme
 import com.docvault.core.notifications.NotificationTarget
 import com.docvault.feature.onboarding.ui.OnboardingScreen
+import com.docvault.feature.onboarding.ui.VaultOpening
 import com.docvault.feature.security.data.LockState
+import com.docvault.feature.security.ui.AppLockGate
 import com.docvault.feature.security.ui.LockScreen
 import com.docvault.navigation.DocVaultNavHost
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -42,12 +51,20 @@ import kotlinx.coroutines.launch
  *
  * A [FragmentActivity] because `BiometricPrompt` needs one. While the app is locked the
  * [LockScreen] covers the screens (they stay composed underneath and are hidden from
- * accessibility services), and "Hide in recent apps" sets `FLAG_SECURE`.
+ * accessibility services), and "Hide in recent apps" sets `FLAG_SECURE`. [AppLockGate] animates
+ * unlocking and locking (section 11, D2); [VaultOpening] continues the splash once (D1).
  */
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+
+    /** The opening overlay (D1) is showing; [splashView] is the system splash it replaces. */
+    private var openingOverlay by mutableStateOf(false)
+    private var splashView: SplashScreenView? = null
+
+    /** Home plays its entrance (D1) the next time it shows. */
+    private var homeEntrance by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +83,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        if (savedInstanceState == null) setUpOpening()
         setContent {
             val lockState by viewModel.lockState.collectAsStateWithLifecycle()
             val settings by viewModel.appSettings.collectAsStateWithLifecycle()
@@ -84,29 +102,93 @@ class MainActivity : FragmentActivity() {
                         // Keys must not reach the covered screens: drop focus (and the keyboard)
                         // when locking, and refuse focus into them while locked.
                         LaunchedEffect(locked) { if (locked) focusManager.clearFocus(force = true) }
-                        Box(if (locked) Modifier.hiddenWhileLocked() else Modifier) {
-                            if (onboardingCompleted == true) {
-                                DocVaultNavHost(
-                                    shareResults = viewModel.shareResults,
-                                    notificationTargets = viewModel.notificationTargets,
+                        // Unlock / lock motion (section 11, D2).
+                        AppLockGate(
+                            locked = locked,
+                            lockScreen = { keyholeTurn, interactive ->
+                                LockScreen(
+                                    onAuthenticationStarted = viewModel::onAuthenticationStarted,
+                                    onAuthenticationFinished = viewModel::onAuthenticationFinished,
+                                    onContinueWithoutLock = viewModel::onContinueWithoutLock,
+                                    keyholeTurn = keyholeTurn,
+                                    interactive = interactive,
                                 )
-                            } else {
-                                // First launch (section 8). Shared files / notification taps wait
-                                // in their channels until the NavHost shows.
-                                OnboardingScreen()
+                            },
+                        ) {
+                            Box(if (locked) Modifier.hiddenWhileLocked() else Modifier) {
+                                if (onboardingCompleted == true) {
+                                    DocVaultNavHost(
+                                        shareResults = viewModel.shareResults,
+                                        notificationTargets = viewModel.notificationTargets,
+                                        playHomeEntrance = homeEntrance,
+                                        onHomeEntrancePlayed = { homeEntrance = false },
+                                    )
+                                } else {
+                                    // First launch (section 8). Shared files / notification taps wait
+                                    // in their channels until the NavHost shows; so does the Home
+                                    // entrance (D1), which plays when onboarding is done.
+                                    OnboardingScreen()
+                                }
                             }
                         }
-                        if (locked) {
-                            LockScreen(
-                                onAuthenticationStarted = viewModel::onAuthenticationStarted,
-                                onAuthenticationFinished = viewModel::onAuthenticationFinished,
-                                onContinueWithoutLock = viewModel::onContinueWithoutLock,
-                            )
-                        }
+                    }
+                    // The opening moment (D1) over everything, continuing the system splash.
+                    if (openingOverlay) {
+                        VaultOpening(
+                            onShown = ::removeSplash,
+                            onOpened = { homeEntrance = true },
+                            onFinished = { openingOverlay = false },
+                        )
                     }
                 }
             }
         }
+    }
+
+    /**
+     * The opening moment (section 11, D1), only on the first launch after an install or update (D70).
+     *
+     * Android 12+: the system splash (static icon) stays until it is decided; if the opening is
+     * due, [VaultOpening] takes over with the same picture and animates it, else the splash fades
+     * out quickly. Older Android has no icon splash: just Home's entrance. With "Remove animations"
+     * on, nothing extra plays (the opening still counts as played).
+     */
+    private fun setUpOpening() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { view ->
+                lifecycleScope.launch {
+                    val due = viewModel.openingDue.filterNotNull().first()
+                    val reduced = !ValueAnimator.areAnimatorsEnabled()
+                    if (due) viewModel.onOpeningPlayed()
+                    if (due && !reduced && view.iconView != null) {
+                        splashView = view
+                        openingOverlay = true // removes the splash once its first frame is drawn
+                    } else {
+                        if (due) homeEntrance = true
+                        if (reduced) {
+                            view.remove()
+                        } else {
+                            view.animate()
+                                .alpha(0f)
+                                .setDuration(Motion.DURATION_SHORT.toLong())
+                                .withEndAction { view.remove() }
+                        }
+                    }
+                }
+            }
+        } else {
+            lifecycleScope.launch {
+                if (viewModel.openingDue.filterNotNull().first()) {
+                    viewModel.onOpeningPlayed()
+                    homeEntrance = true
+                }
+            }
+        }
+    }
+
+    private fun removeSplash() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashView?.remove()
+        splashView = null
     }
 
     /**

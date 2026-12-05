@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.Stable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -96,12 +97,16 @@ import com.docvault.core.designsystem.LocalBrandColors
 import com.docvault.core.designsystem.LocalReducedMotion
 import com.docvault.core.designsystem.Motion
 import com.docvault.core.designsystem.PreviewSurface
+import com.docvault.core.designsystem.FabCornerRadius
+import com.docvault.core.designsystem.SharedKeys
+import com.docvault.core.designsystem.animateListItem
 import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.designsystem.component.ScrollToStartOnChange
 import com.docvault.core.designsystem.numeralLarge
 import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.pressScale
+import com.docvault.core.designsystem.sharedContainer
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.designsystem.urgencyAccentOnInk
 import com.docvault.core.designsystem.urgencyColors
@@ -113,11 +118,16 @@ import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.ExpiryStatus
 import com.docvault.feature.documents.domain.ExpiryUrgency
 import com.docvault.feature.documents.ui.components.DocumentCard
+import com.docvault.feature.documents.ui.components.DocumentCardCorner
+import com.docvault.feature.documents.ui.components.SAVED_HIGHLIGHT_MS
 import com.docvault.feature.documents.ui.components.PreviewSamples
 import com.docvault.feature.documents.ui.components.urgencyIcon
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val CATEGORY_COLUMNS = 3
 
@@ -143,6 +153,18 @@ private const val HERO_COLLAPSED_AT = 0.6f
 
 /** The hero shrinks to 94 % while it scrolls away (and fades out). */
 private const val HERO_MIN_SCALE = 0.94f
+
+/** Opening entrance (D1): the hero grows from this scale, the sections below rise this far. */
+private const val ENTRANCE_HERO_SCALE = 0.94f
+private val EntranceRise = 12.dp
+
+/**
+ * The sections a document card can be in. A document can be in several at once; only the card in
+ * the section the user tapped grows into the document's page (shared keys must be unique, D3).
+ */
+private const val SECTION_EXPIRING = "expiring"
+private const val SECTION_FAVORITES = "favorites"
+private const val SECTION_RECENT = "recent"
 
 /** Scroll distance per event (px) that counts as a direction change for the FAB. */
 private const val FAB_SCROLL_THRESHOLD = 1f
@@ -175,11 +197,32 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onManageCategories: () -> Unit,
     modifier: Modifier = Modifier,
+    highlightedDocumentId: Long? = null,
+    onHighlightShown: () -> Unit = {},
+    playEntrance: Boolean = false,
+    onEntrancePlayed: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val reduced = LocalReducedMotion.current
+    val entrance = remember { HomeEntrance(hidden = playEntrance && !reduced) }
+    LaunchedEffect(playEntrance, state.isLoading) {
+        if (playEntrance && !state.isLoading) {
+            entrance.play(reduced)
+            onEntrancePlayed()
+        }
+    }
+    // The just-saved highlight plays once, on the first list that is shown after saving (D5).
+    LaunchedEffect(highlightedDocumentId, state.isLoading) {
+        if (highlightedDocumentId != null && !state.isLoading) {
+            delay(SAVED_HIGHLIGHT_MS.toLong())
+            onHighlightShown()
+        }
+    }
     HomeContent(
         state = state,
+        entrance = entrance,
+        highlightedDocumentId = highlightedDocumentId,
         actions = HomeActions(
             onOpenDocument = onOpenDocument,
             onOpenCategory = onOpenCategory,
@@ -193,6 +236,38 @@ fun HomeScreen(
         ),
         modifier = modifier,
     )
+}
+
+/**
+ * Home's opening entrance (section 11, D1): the hero scales up from [ENTRANCE_HERO_SCALE] and
+ * fades in while the sections below rise [EntranceRise], staggered (step 0 = greeting + hero,
+ * then one step per section, at most [Motion.STAGGER_MAX]). Every step uses the signature spring.
+ * Values are read in graphics layers only. Fully shown unless [hidden] / [play] say otherwise.
+ */
+@Stable
+private class HomeEntrance(hidden: Boolean) {
+    private val steps = List(Motion.STAGGER_MAX) { Animatable(if (hidden) 0f else 1f) }
+
+    /** 0 = hidden, 1 = in place (may overshoot 1 slightly). */
+    fun progress(step: Int): Float = steps[step.coerceIn(0, steps.lastIndex)].value
+
+    suspend fun play(reducedMotion: Boolean) = coroutineScope {
+        steps.forEach { it.snapTo(if (reducedMotion) 1f else 0f) }
+        if (reducedMotion) return@coroutineScope
+        steps.forEachIndexed { index, step ->
+            launch {
+                delay(Motion.stagger(index).toLong())
+                step.animateTo(1f, Motion.signatureSpring())
+            }
+        }
+    }
+}
+
+/** The section rises into place during the opening entrance ([HomeEntrance], step [step] ≥ 1). */
+private fun Modifier.entranceRise(entrance: HomeEntrance, step: Int): Modifier = graphicsLayer {
+    val progress = entrance.progress(step)
+    alpha = progress.coerceIn(0f, 1f)
+    translationY = (1f - progress) * EntranceRise.toPx()
 }
 
 /** Everything Home can open; one object so the stateless content and previews stay short. */
@@ -213,6 +288,8 @@ private fun HomeContent(
     state: HomeUiState,
     actions: HomeActions,
     modifier: Modifier = Modifier,
+    entrance: HomeEntrance = remember { HomeEntrance(hidden = false) },
+    highlightedDocumentId: Long? = null,
 ) {
     val listState = rememberLazyListState()
     // FAB: collapses to its icon while scrolling down, expands again on scroll up.
@@ -256,6 +333,8 @@ private fun HomeContent(
                 state = state,
                 actions = actions,
                 listState = listState,
+                entrance = entrance,
+                highlightedDocumentId = highlightedDocumentId,
                 modifier = Modifier.fillMaxSize().padding(top = topInset),
             )
             // The small bar exists only while content is under it, so it is always on surfaceContainer.
@@ -276,8 +355,16 @@ private fun HomeList(
     state: HomeUiState,
     actions: HomeActions,
     listState: LazyListState,
+    entrance: HomeEntrance,
+    highlightedDocumentId: Long?,
     modifier: Modifier = Modifier,
 ) {
+    // The section of the card that was tapped (kept when coming back, so the page shrinks into it).
+    var sharedSection by rememberSaveable { mutableStateOf<String?>(null) }
+    val openFrom: (String, Long) -> Unit = { section, id ->
+        sharedSection = section
+        actions.onOpenDocument(id)
+    }
     val categoryColumns =
         if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) CATEGORY_COLUMNS_LARGE_TEXT else CATEGORY_COLUMNS
     LazyColumn(
@@ -291,7 +378,12 @@ private fun HomeList(
         ),
         verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
     ) {
-        item(key = KEY_GREETING) { Greeting(today = state.today) }
+        item(key = KEY_GREETING) {
+            Greeting(
+                today = state.today,
+                modifier = Modifier.graphicsLayer { alpha = entrance.progress(0).coerceIn(0f, 1f) },
+            )
+        }
         item(key = KEY_HERO) {
             VaultHero(
                 documentCount = state.documentCount,
@@ -301,17 +393,23 @@ private fun HomeList(
                 onOpenExpiring = actions.onOpenExpiring,
                 onOpenExpired = actions.onOpenExpired,
                 // Shrinks and fades while it scrolls away; read in the layer, so no recomposition.
+                // The opening entrance (D1) grows it from 0.94 the same way.
                 modifier = Modifier.graphicsLayer {
                     val collapse = listState.heroCollapse()
-                    alpha = 1f - collapse
-                    val scale = 1f - (1f - HERO_MIN_SCALE) * collapse
+                    val entered = entrance.progress(0)
+                    alpha = (1f - collapse) * entered.coerceIn(0f, 1f)
+                    val scale = (1f - (1f - HERO_MIN_SCALE) * collapse) *
+                        (ENTRANCE_HERO_SCALE + (1f - ENTRANCE_HERO_SCALE) * entered)
                     scaleX = scale
                     scaleY = scale
                 },
             )
         }
         item(key = "search") {
-            SearchPill(onClick = actions.onSearch, modifier = Modifier.padding(top = Dimens.space4))
+            SearchPill(
+                onClick = actions.onSearch,
+                modifier = Modifier.entranceRise(entrance, step = 1).padding(top = Dimens.space4),
+            )
         }
 
         if (state.documentCount == 0) {
@@ -323,23 +421,29 @@ private fun HomeList(
                     actionLabel = stringResource(R.string.action_add_document),
                     onAction = actions.onAddDocument,
                     hero = true,
+                    modifier = Modifier.entranceRise(entrance, step = 2),
                 )
             }
         }
 
         if (state.expiringSoon.isNotEmpty()) {
-            item(key = "expiring_header") { SectionHeader(stringResource(R.string.home_expiring_soon)) }
+            item(key = "expiring_header") {
+                SectionHeader(stringResource(R.string.home_expiring_soon), modifier = Modifier.entranceRise(entrance, step = 2))
+            }
             item(key = "expiring_row") {
                 LazyRow(
                     state = rememberRowStartingAtFirst(state.expiringSoon.first().id),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                    modifier = Modifier.entranceRise(entrance, step = 3),
                 ) {
                     items(state.expiringSoon, key = { it.id }) { document ->
                         ExpiringCard(
                             document = document,
                             category = state.categoriesById[document.categoryId],
                             today = state.today,
-                            onClick = { actions.onOpenDocument(document.id) },
+                            onClick = { openFrom(SECTION_EXPIRING, document.id) },
+                            sharedElements = sharedSection == SECTION_EXPIRING,
+                            modifier = animateListItem(),
                         )
                     }
                 }
@@ -351,10 +455,14 @@ private fun HomeList(
                 title = stringResource(R.string.home_categories),
                 actionLabel = stringResource(R.string.action_manage),
                 onAction = actions.onManageCategories,
+                modifier = Modifier.entranceRise(entrance, step = 4),
             )
         }
         items(state.categories.chunked(categoryColumns), key = { row -> "cat_" + row.first().id }) { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                modifier = Modifier.entranceRise(entrance, step = 5),
+            ) {
                 row.forEach { category ->
                     CategoryTile(
                         category = category,
@@ -372,21 +480,25 @@ private fun HomeList(
                     title = stringResource(R.string.home_favorites),
                     actionLabel = stringResource(R.string.action_see_all),
                     onAction = actions.onOpenFavorites,
+                    modifier = Modifier.entranceRise(entrance, step = 5),
                 )
             }
             item(key = "favorites_row") {
                 LazyRow(
                     state = rememberRowStartingAtFirst(state.favorites.first().id),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                    modifier = Modifier.entranceRise(entrance, step = 5),
                 ) {
                     items(state.favorites, key = { it.id }) { document ->
                         DocumentCard(
                             document = document,
                             category = state.categoriesById[document.categoryId],
                             cover = state.covers[document.id],
-                            onClick = { actions.onOpenDocument(document.id) },
+                            onClick = { openFrom(SECTION_FAVORITES, document.id) },
                             today = state.today,
-                            modifier = Modifier.width(FavoriteCardWidth),
+                            sharedElements = sharedSection == SECTION_FAVORITES,
+                            justSaved = document.id == highlightedDocumentId,
+                            modifier = animateListItem(Modifier.width(FavoriteCardWidth)),
                         )
                     }
                 }
@@ -399,6 +511,7 @@ private fun HomeList(
                     title = stringResource(R.string.home_recent),
                     actionLabel = stringResource(R.string.action_see_all),
                     onAction = actions.onOpenAllDocuments,
+                    modifier = Modifier.entranceRise(entrance, step = 5),
                 )
             }
             items(state.recent, key = { "recent_" + it.id }) { document ->
@@ -406,14 +519,17 @@ private fun HomeList(
                     document = document,
                     category = state.categoriesById[document.categoryId],
                     cover = state.covers[document.id],
-                    onClick = { actions.onOpenDocument(document.id) },
+                    onClick = { openFrom(SECTION_RECENT, document.id) },
                     today = state.today,
+                    sharedElements = sharedSection == SECTION_RECENT,
+                    justSaved = document.id == highlightedDocumentId,
+                    modifier = animateListItem(Modifier.entranceRise(entrance, step = 5)),
                 )
             }
         }
 
         item(key = "offline") {
-            OfflineNote(Modifier.fillMaxWidth().padding(top = Dimens.sectionGap))
+            OfflineNote(Modifier.entranceRise(entrance, step = 5).fillMaxWidth().padding(top = Dimens.sectionGap))
         }
     }
 }
@@ -624,7 +740,8 @@ private fun CollapsedHomeBar(topInset: Dp, onSearch: () -> Unit) {
 private fun AddDocumentFab(expanded: Boolean, onClick: () -> Unit) {
     val reduced = LocalReducedMotion.current
     val label = stringResource(R.string.action_add_document)
-    FloatingActionButton(onClick = onClick) {
+    // Add document grows out of it and shrinks back into it (D4).
+    FloatingActionButton(onClick = onClick, modifier = Modifier.sharedContainer(SharedKeys.ADD_DOCUMENT, cornerRadius = FabCornerRadius)) {
         Row(
             modifier = Modifier
                 .animateContentSize(Motion.tween(reduced, Motion.DURATION_MEDIUM))
@@ -669,10 +786,11 @@ private fun SectionHeader(
     title: String,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         // itemGap (8) + 16 = the 24 dp section gap.
-        modifier = Modifier.fillMaxWidth().padding(top = Dimens.space16).heightIn(min = Dimens.minTouchTarget),
+        modifier = modifier.fillMaxWidth().padding(top = Dimens.space16).heightIn(min = Dimens.minTouchTarget),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -698,6 +816,8 @@ private fun ExpiringCard(
     category: Category?,
     today: LocalDate,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    sharedElements: Boolean = false,
 ) {
     val expiry = document.expiryDate ?: return
     val status = ExpiryStatus.of(expiry, today)
@@ -710,7 +830,11 @@ private fun ExpiringCard(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = colors.container, contentColor = colors.content),
         interactionSource = interaction,
-        modifier = Modifier.pressScale(interaction).width(ExpiringCardWidth),
+        // Grows into the document's page (D3) when it is the card that was tapped.
+        modifier = modifier
+            .sharedContainer(SharedKeys.documentCard(document.id), cornerRadius = DocumentCardCorner, enabled = sharedElements)
+            .pressScale(interaction)
+            .width(ExpiringCardWidth),
     ) {
         Column(Modifier.padding(Dimens.cardPadding)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space12), verticalAlignment = Alignment.CenterVertically) {

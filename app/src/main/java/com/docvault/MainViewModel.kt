@@ -40,7 +40,7 @@ class MainViewModel @Inject constructor(
     private val notificationHelper: NotificationHelper,
     private val appLockManager: AppLockManager,
     private val securitySettings: SecuritySettingsRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     val lockState: StateFlow<LockState> = appLockManager.state
@@ -51,6 +51,14 @@ class MainViewModel @Inject constructor(
 
     /** Null until read; false = show the first-launch introduction. */
     val onboardingCompleted: StateFlow<Boolean?> = settingsRepository.onboardingCompleted
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * Null until read; true = the opening moment (section 11, D1) is due: the first launch after
+     * an install or update (D70). Call [onOpeningPlayed] when it starts.
+     */
+    val openingDue: StateFlow<Boolean?> = settingsRepository.openingPlayedVersion
+        .map { it != BuildConfig.VERSION_CODE }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** `FLAG_SECURE`: hide content in recent apps and block screenshots. */
@@ -73,6 +81,10 @@ class MainViewModel @Inject constructor(
             val result = pendingFilesRepository.stage(uris.distinct())
             _shareResults.send(ShareResult(stagedIds = result.staged.map { it.id }, failures = result.failures))
         }
+    }
+
+    fun onOpeningPlayed() {
+        viewModelScope.launch { settingsRepository.setOpeningPlayedVersion(BuildConfig.VERSION_CODE) }
     }
 
     fun onAuthenticationStarted() = appLockManager.onAuthenticationStarted()

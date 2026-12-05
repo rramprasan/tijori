@@ -270,6 +270,8 @@
     <!-- Add / edit document -->
     <string name="edit_title_add">Add document</string>
     <string name="edit_title_edit">Edit document</string>
+    <!-- Spoken by TalkBack while the "saved" seal shows (section 11, D5). -->
+    <string name="edit_saved">Saved</string>
     <string name="edit_files">Files</string>
     <string name="edit_no_files">No files yet. Add PDFs or images, or take a photo.</string>
     <string name="edit_add_files">Add files</string>

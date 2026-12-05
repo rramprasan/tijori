@@ -76,6 +76,13 @@ class SettingsRepositoryImpl @Inject constructor(
         dataStore.edit { it[KEY_ONBOARDING_DONE] = true }
     }
 
+    override val openingPlayedVersion: Flow<Int> =
+        dataStore.data.map { it[KEY_OPENING_PLAYED_VERSION] ?: 0 }.distinctUntilChanged()
+
+    override suspend fun setOpeningPlayedVersion(versionCode: Int) {
+        dataStore.edit { it[KEY_OPENING_PLAYED_VERSION] = versionCode }
+    }
+
     override suspend fun defaultCurrencyCode(): String =
         settings.first().defaultCurrency ?: Money.deviceCurrencyCode()
 
@@ -93,5 +100,6 @@ class SettingsRepositoryImpl @Inject constructor(
         val KEY_REMINDER_MINUTE = intPreferencesKey("reminder_time_minute_of_day")
         val KEY_CURRENCY = stringPreferencesKey("default_currency")
         val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
+        val KEY_OPENING_PLAYED_VERSION = intPreferencesKey("opening_played_version")
     }
 }

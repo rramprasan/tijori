@@ -1,6 +1,17 @@
 package com.docvault.navigation
 
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -8,14 +19,25 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -25,13 +47,16 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.docvault.R
 import com.docvault.ShareResult
+import com.docvault.core.designsystem.LocalNavAnimatedVisibilityScope
+import com.docvault.core.designsystem.LocalReducedMotion
+import com.docvault.core.designsystem.LocalSharedTransitionScope
+import com.docvault.core.designsystem.Motion
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.SnackbarKind
 import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.notifications.NotificationTarget
 import com.docvault.feature.backup.ui.BackupScreen
 import com.docvault.feature.categories.ui.CategoriesScreen
-import com.docvault.feature.documents.domain.DeleteResult
 import com.docvault.feature.documents.ui.DeletedDocumentViewModel
 import com.docvault.feature.documents.ui.components.summaryFor
 import com.docvault.feature.documents.ui.detail.DocumentDetailScreen
@@ -47,27 +72,52 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
+/** Height of the M3 `NavigationBar` above the navigation-bar inset. */
+private val BottomBarHeight = 80.dp
+
 /**
- * App shell: a Scaffold with the bottom bar and the NavHost for all destinations.
+ * A document is deleted this long after its page starts closing, so the user sees its card first
+ * (the page shrinks back into it, D3) and then sees the card collapse (D5).
+ */
+private const val DELETE_AFTER_CLOSE_MS = Motion.DURATION_LONG + Motion.DURATION_XSHORT
+
+/**
+ * App shell: a Scaffold with the bottom bar and the NavHost for all destinations, inside a
+ * `SharedTransitionLayout` for the container transforms (section 11, D3 / D4).
  *
  * Back behaviour: switching tabs pops back to Home (the start destination) while
  * saving each tab's state, so Back from any tab returns to Home and Back on Home exits.
  * The bottom bar is shown on the four tabs only (not on detail, edit, viewer and other full screens).
+ *
+ * Screen transitions (section 11): tabs fade through; pushed screens use shared axis X; the screen
+ * under a document, the viewer or Edit stays and fades slowly while the card / FAB grows into it.
+ *
+ * @param playHomeEntrance Home plays its opening entrance (D1) the next time it is shown.
  */
 @Composable
 fun DocVaultNavHost(
     modifier: Modifier = Modifier,
     shareResults: Flow<ShareResult> = emptyFlow(),
     notificationTargets: Flow<NotificationTarget> = emptyFlow(),
+    playHomeEntrance: Boolean = false,
+    onHomeEntrancePlayed: () -> Unit = {},
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val onTopLevel = TopLevelDestination.entries.any { currentDestination.isOnTab(it) }
+    val onTopLevel = currentDestination.isTopLevel()
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val deletedDocuments: DeletedDocumentViewModel = hiltViewModel()
+    val reducedMotion = LocalReducedMotion.current
+    val density = LocalDensity.current
+    // The graph builder below keeps its first lambdas, so changing values reach it through States.
+    val reducedMotionState = rememberUpdatedState(reducedMotion)
+    val homeEntrance = rememberUpdatedState(playHomeEntrance)
+    val homeEntrancePlayed = rememberUpdatedState(onHomeEntrancePlayed)
+    // Just saved in Edit: its card gets a soft highlight on the next list it appears in (D5).
+    val highlightedDocument = rememberSaveable { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(deletedDocuments) {
         deletedDocuments.undoFailed.collect {
@@ -75,32 +125,39 @@ fun DocVaultNavHost(
         }
     }
 
-    // A document was deleted on its page: close it and offer Undo here, on the screen below (D50).
-    val onDocumentDeleted: (DeleteResult) -> Unit = { result ->
-        navController.popBackStack()
-        scope.launch {
-            val message = resources.getString(R.string.document_deleted, result.title)
-            if (!result.undoable) {
-                snackbarHostState.showSnackbar(message, SnackbarKind.INFO)
-                return@launch
-            }
-            var undone = false
-            try {
-                val action = snackbarHostState.showSnackbar(
-                    message = message,
-                    kind = SnackbarKind.UNDO,
-                    actionLabel = resources.getString(R.string.action_undo),
-                    duration = SnackbarDuration.Long,
-                )
-                if (action == SnackbarResult.ActionPerformed) {
-                    undone = true
-                    deletedDocuments.undo(result.documentId)
+    // A document was deleted from its page: the page closed first, then the card collapsed;
+    // offer Undo here, on the screen below (D50). Undo brings the card back in place.
+    LaunchedEffect(deletedDocuments) {
+        deletedDocuments.deleted.collect { result ->
+            launch {
+                val message = resources.getString(R.string.document_deleted, result.title)
+                if (!result.undoable) {
+                    snackbarHostState.showSnackbar(message, SnackbarKind.INFO)
+                    return@launch
                 }
-            } finally {
-                // Dismissed, timed out, replaced by another snackbar or the activity went away.
-                if (!undone) deletedDocuments.finish(result.documentId)
+                var undone = false
+                try {
+                    val action = snackbarHostState.showSnackbar(
+                        message = message,
+                        kind = SnackbarKind.UNDO,
+                        actionLabel = resources.getString(R.string.action_undo),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (action == SnackbarResult.ActionPerformed) {
+                        undone = true
+                        deletedDocuments.undo(result.documentId)
+                    }
+                } finally {
+                    // Dismissed, timed out, replaced by another snackbar or the activity went away.
+                    if (!undone) deletedDocuments.finish(result.documentId)
+                }
             }
         }
+    }
+
+    val onDeleteDocument: (Long) -> Unit = { id ->
+        navController.popBackStack()
+        deletedDocuments.delete(id, afterMillis = if (reducedMotionState.value) 0L else DELETE_AFTER_CLOSE_MS.toLong())
     }
 
     // "Share to Tijori": open Add Document with the shared files attached.
@@ -133,6 +190,7 @@ fun DocVaultNavHost(
     val openDocument: (Long) -> Unit = { id -> navController.navigate(DocumentDetailRoute(id)) }
     val addDocument: (Long?) -> Unit = { categoryId -> navController.navigate(DocumentEditRoute(categoryId = categoryId)) }
     val openSearch: () -> Unit = { navController.navigate(SearchRoute) { launchSingleTop = true } }
+    val onHighlightShown: () -> Unit = { highlightedDocument.value = null }
 
     // The viewer is true black edge to edge (section 11 B): the strips under the system bars too.
     val onViewer = currentDestination?.hasRoute<ViewerRoute>() == true
@@ -153,92 +211,189 @@ fun DocVaultNavHost(
             }
         },
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = HomeRoute,
-            modifier = Modifier
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding),
-        ) {
-            composable<HomeRoute> {
-                HomeScreen(
-                    onOpenDocument = openDocument,
-                    onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
-                    onOpenAllDocuments = { navController.navigateToTopLevel(TopLevelDestination.DOCUMENTS) },
-                    onOpenFavorites = { navController.navigate(DocumentListRoute(favoritesOnly = true)) },
-                    onOpenExpiring = { navController.navigate(DocumentListRoute(sortByExpiry = true)) },
-                    onOpenExpired = { navController.navigate(DocumentListRoute(expiredOnly = true)) },
-                    onAddDocument = { addDocument(null) },
-                    onSearch = openSearch,
-                    onManageCategories = { navController.navigate(CategoriesRoute) { launchSingleTop = true } },
-                )
-            }
-            // The Documents tab: all documents, no back arrow.
-            composable<DocumentsRoute> {
-                DocumentListScreen(
-                    onOpenDocument = openDocument,
-                    onAddDocument = addDocument,
-                    onSearch = openSearch,
-                )
-            }
-            composable<RemindersRoute> { RemindersScreen(onOpenDocument = openDocument) }
-            composable<SettingsRoute> {
-                SettingsScreen(
-                    onOpenBackup = { navController.navigate(BackupRoute) { launchSingleTop = true } },
-                    onOpenLicenses = { navController.navigate(LicensesRoute) { launchSingleTop = true } },
-                )
-            }
-            composable<LicensesRoute> { LicensesScreen(onBack = { navController.popBackStack() }) }
-            composable<BackupRoute> { BackupScreen(onBack = { navController.popBackStack() }) }
+        val layoutDirection = LocalLayoutDirection.current
+        // Bottom padding is per screen (below): a tab keeps room for the bottom bar while it
+        // animates out under a full screen, so its FAB and cards don't jump when the bar goes.
+        val hostPadding = PaddingValues(
+            start = innerPadding.calculateStartPadding(layoutDirection),
+            top = innerPadding.calculateTopPadding(),
+            end = innerPadding.calculateEndPadding(layoutDirection),
+        )
+        // From the insets, not innerPadding: that is only updated in layout, so in composition it
+        // still holds the last frame's value (with or without the bar) and the FAB would jump.
+        val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val tabBottom = rememberUpdatedState(navigationBar + BottomBarHeight)
+        val screenBottom = rememberUpdatedState(navigationBar)
 
-            composable<DocumentListRoute> {
-                DocumentListScreen(
-                    onOpenDocument = openDocument,
-                    onAddDocument = addDocument,
-                    onSearch = openSearch,
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable<DocumentDetailRoute> {
-                DocumentDetailScreen(
-                    onBack = { navController.popBackStack() },
-                    onDeleted = onDocumentDeleted,
-                    onEdit = { id -> navController.navigate(DocumentEditRoute(documentId = id)) },
-                    onOpenAttachment = { id -> navController.navigate(ViewerRoute(id)) },
-                    onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
-                )
-            }
-            composable<DocumentEditRoute> {
-                DocumentEditScreen(
-                    onBack = { navController.popBackStack() },
-                    onSaved = { id, isNew ->
-                        if (isNew) {
-                            // Replace "Add document" with the new document's detail screen.
-                            navController.navigate(DocumentDetailRoute(id)) {
-                                popUpTo<DocumentEditRoute> { inclusive = true }
-                            }
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                NavHost(
+                    navController = navController,
+                    startDestination = HomeRoute,
+                    modifier = Modifier
+                        .padding(hostPadding)
+                        .consumeWindowInsets(hostPadding),
+                    enterTransition = {
+                        if (isTabSwitch()) {
+                            Motion.fadeThroughEnter(reducedMotion)
                         } else {
-                            navController.popBackStack()
+                            Motion.sharedAxisXEnter(density, forward = true, reducedMotion)
                         }
                     },
-                )
-            }
-            composable<SearchRoute> {
-                SearchScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenDocument = openDocument,
-                    onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
-                )
-            }
-            composable<CategoriesRoute> {
-                CategoriesScreen(onBack = { navController.popBackStack() })
-            }
-            composable<ViewerRoute> {
-                ViewerScreen(onBack = { navController.popBackStack() })
+                    exitTransition = {
+                        when {
+                            isTabSwitch() -> Motion.fadeThroughExit(reducedMotion)
+                            targetState.destination.isContainerScreen() -> Motion.containerHoldExit(reducedMotion)
+                            else -> Motion.sharedAxisXExit(density, forward = true, reducedMotion)
+                        }
+                    },
+                    popEnterTransition = {
+                        when {
+                            isTabSwitch() -> Motion.fadeThroughEnter(reducedMotion)
+                            initialState.destination.isContainerScreen() -> Motion.containerHoldEnter(reducedMotion)
+                            else -> Motion.sharedAxisXEnter(density, forward = false, reducedMotion)
+                        }
+                    },
+                    popExitTransition = {
+                        if (isTabSwitch()) {
+                            Motion.fadeThroughExit(reducedMotion)
+                        } else {
+                            Motion.sharedAxisXExit(density, forward = false, reducedMotion)
+                        }
+                    },
+                ) {
+                    composable<HomeRoute> {
+                        Destination(tabBottom) {
+                            HomeScreen(
+                                onOpenDocument = openDocument,
+                                onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
+                                onOpenAllDocuments = { navController.navigateToTopLevel(TopLevelDestination.DOCUMENTS) },
+                                onOpenFavorites = { navController.navigate(DocumentListRoute(favoritesOnly = true)) },
+                                onOpenExpiring = { navController.navigate(DocumentListRoute(sortByExpiry = true)) },
+                                onOpenExpired = { navController.navigate(DocumentListRoute(expiredOnly = true)) },
+                                onAddDocument = { addDocument(null) },
+                                onSearch = openSearch,
+                                onManageCategories = { navController.navigate(CategoriesRoute) { launchSingleTop = true } },
+                                highlightedDocumentId = highlightedDocument.value,
+                                onHighlightShown = onHighlightShown,
+                                playEntrance = homeEntrance.value,
+                                onEntrancePlayed = { homeEntrancePlayed.value() },
+                            )
+                        }
+                    }
+                    // The Documents tab: all documents, no back arrow.
+                    composable<DocumentsRoute> {
+                        Destination(tabBottom) {
+                            DocumentListScreen(
+                                onOpenDocument = openDocument,
+                                onAddDocument = addDocument,
+                                onSearch = openSearch,
+                                highlightedDocumentId = highlightedDocument.value,
+                                onHighlightShown = onHighlightShown,
+                            )
+                        }
+                    }
+                    composable<RemindersRoute> {
+                        Destination(tabBottom) { RemindersScreen(onOpenDocument = openDocument) }
+                    }
+                    composable<SettingsRoute> {
+                        Destination(tabBottom) {
+                            SettingsScreen(
+                                onOpenBackup = { navController.navigate(BackupRoute) { launchSingleTop = true } },
+                                onOpenLicenses = { navController.navigate(LicensesRoute) { launchSingleTop = true } },
+                            )
+                        }
+                    }
+                    composable<LicensesRoute> {
+                        Destination(screenBottom) { LicensesScreen(onBack = { navController.popBackStack() }) }
+                    }
+                    composable<BackupRoute> {
+                        Destination(screenBottom) { BackupScreen(onBack = { navController.popBackStack() }) }
+                    }
+
+                    composable<DocumentListRoute> {
+                        Destination(screenBottom) {
+                            DocumentListScreen(
+                                onOpenDocument = openDocument,
+                                onAddDocument = addDocument,
+                                onSearch = openSearch,
+                                onBack = { navController.popBackStack() },
+                                highlightedDocumentId = highlightedDocument.value,
+                                onHighlightShown = onHighlightShown,
+                            )
+                        }
+                    }
+                    composable<DocumentDetailRoute> {
+                        Destination(screenBottom) {
+                            DocumentDetailScreen(
+                                onBack = { navController.popBackStack() },
+                                onDelete = onDeleteDocument,
+                                onEdit = { id -> navController.navigate(DocumentEditRoute(documentId = id)) },
+                                onOpenAttachment = { id -> navController.navigate(ViewerRoute(id)) },
+                                onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
+                            )
+                        }
+                    }
+                    composable<DocumentEditRoute> {
+                        Destination(screenBottom) {
+                            DocumentEditScreen(
+                                onBack = { navController.popBackStack() },
+                                onSaved = { id, isNew ->
+                                    highlightedDocument.value = id
+                                    if (isNew) {
+                                        // Replace "Add document" with the new document's detail screen.
+                                        navController.navigate(DocumentDetailRoute(id)) {
+                                            popUpTo<DocumentEditRoute> { inclusive = true }
+                                        }
+                                    } else {
+                                        navController.popBackStack()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    composable<SearchRoute> {
+                        Destination(screenBottom) {
+                            SearchScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenDocument = openDocument,
+                                onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
+                            )
+                        }
+                    }
+                    composable<CategoriesRoute> {
+                        Destination(screenBottom) { CategoriesScreen(onBack = { navController.popBackStack() }) }
+                    }
+                    composable<ViewerRoute> {
+                        Destination(screenBottom) { ViewerScreen(onBack = { navController.popBackStack() }) }
+                    }
+                }
             }
         }
     }
 }
+
+/**
+ * One NavHost destination: provides its enter / exit scope for shared elements and pads it at the
+ * bottom by [bottomPadding] (the bottom bar for tabs, the navigation bar for other screens).
+ */
+@Composable
+private fun AnimatedContentScope.Destination(bottomPadding: State<Dp>, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
+        val padding = PaddingValues(bottom = bottomPadding.value)
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) { content() }
+    }
+}
+
+private fun NavDestination?.isTopLevel(): Boolean = TopLevelDestination.entries.any { isOnTab(it) }
+
+/** Both ends of the transition are tabs (the bottom bar switched). */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
+    initialState.destination.isTopLevel() && targetState.destination.isTopLevel()
+
+/** Screens a card, attachment or the FAB grows into (D3 / D4): the screen below holds still. */
+private fun NavDestination.isContainerScreen(): Boolean =
+    hasRoute<DocumentDetailRoute>() || hasRoute<ViewerRoute>() || hasRoute<DocumentEditRoute>()
 
 private fun NavHostController.navigateToTopLevel(destination: TopLevelDestination) {
     navigate(destination.route) {

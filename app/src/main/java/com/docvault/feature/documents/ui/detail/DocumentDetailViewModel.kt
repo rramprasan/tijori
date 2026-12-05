@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.docvault.feature.documents.domain.Attachment
-import com.docvault.feature.documents.domain.DeleteResult
 import com.docvault.feature.documents.domain.DocumentDetails
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.reminders.domain.Reminder
@@ -37,8 +36,6 @@ sealed interface DocumentDetailUiState {
 }
 
 sealed interface DocumentDetailEvent {
-    /** Deleted; the screen closes and the app offers Undo (section 8). */
-    data class Deleted(val result: DeleteResult) : DocumentDetailEvent
     data class ReminderDeleted(val reminder: Reminder) : DocumentDetailEvent
 }
 
@@ -52,18 +49,10 @@ class DocumentDetailViewModel @Inject constructor(
 
     val documentId: Long = savedStateHandle.toRoute<DocumentDetailRoute>().documentId
 
-    @Volatile
-    private var deleting = false
-    private var lastContent: DocumentDetailUiState.Content? = null
-
     val uiState: StateFlow<DocumentDetailUiState> = documentRepository.observeDetails(documentId)
         .map { details ->
-            when {
-                details != null -> DocumentDetailUiState.Content(details).also { lastContent = it }
-                // Just deleted here: keep showing it while the screen closes (no "not found" flash).
-                deleting -> lastContent ?: DocumentDetailUiState.NotFound
-                else -> DocumentDetailUiState.NotFound
-            }
+            // Deleting from this page closes it first (the NavHost deletes afterwards, D5).
+            if (details != null) DocumentDetailUiState.Content(details) else DocumentDetailUiState.NotFound
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DocumentDetailUiState.Loading)
 
@@ -79,15 +68,6 @@ class DocumentDetailViewModel @Inject constructor(
         val content = uiState.value as? DocumentDetailUiState.Content ?: return
         viewModelScope.launch {
             documentRepository.setFavorite(documentId, !content.details.document.isFavorite)
-        }
-    }
-
-    fun delete() {
-        if (deleting) return
-        deleting = true
-        viewModelScope.launch {
-            val result = documentRepository.deleteWithUndo(documentId)
-            if (result != null) _events.send(DocumentDetailEvent.Deleted(result))
         }
     }
 
