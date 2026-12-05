@@ -205,7 +205,8 @@ private fun GroupRowLayout(
         ) {
             Text(text = title, style = MaterialTheme.typography.bodyLarge)
             if (value != null) {
-                Text(
+                // Cross-fades when the value changes (a switch turned, a choice made; section 11 E).
+                FadingText(
                     text = value,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

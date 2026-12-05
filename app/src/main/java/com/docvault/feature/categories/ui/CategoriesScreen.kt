@@ -1,5 +1,6 @@
 package com.docvault.feature.categories.ui
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -44,7 +44,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +61,11 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.animateListItem
+import com.docvault.core.designsystem.rememberListEntrance
+import com.docvault.core.designsystem.riseIn
+import com.docvault.core.designsystem.component.LoadingContent
+import com.docvault.core.designsystem.component.RowsSkeleton
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.designsystem.component.ConfirmDialog
 import com.docvault.core.designsystem.component.DocVaultTopBar
@@ -94,34 +98,39 @@ fun CategoriesScreen(
             }
         },
     ) { padding ->
-        if (state.isLoading) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            return@Scaffold
-        }
-        LazyColumn(
+        val entrance = rememberListEntrance(ready = !state.isLoading)
+        // Nothing for 200 ms, then a grouped-rows skeleton; the list cross-fades in (section 11 E).
+        LoadingContent(
+            loading = state.isLoading,
+            skeleton = { RowsSkeleton(count = 8, grouped = true) },
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(
-                start = Dimens.screenPadding,
-                end = Dimens.screenPadding,
-                top = Dimens.space8,
-                bottom = 88.dp,
-            ),
         ) {
-            // One rounded group: each row draws its slice of the group's background and corners.
-            val last = state.categories.lastIndex
-            itemsIndexed(state.categories, key = { _, category -> category.id }) { index, category ->
-                CategoryRow(
-                    category = category,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < last,
-                    onMoveUp = { viewModel.move(category, -1) },
-                    onMoveDown = { viewModel.move(category, +1) },
-                    onEdit = { viewModel.startEdit(category) },
-                    onDelete = { viewModel.requestDelete(category) },
-                    modifier = Modifier
-                        .clip(groupSliceShape(first = index == 0, last = index == last))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = Dimens.screenPadding,
+                    end = Dimens.screenPadding,
+                    top = Dimens.space8,
+                    bottom = 88.dp,
+                ),
+            ) {
+                // One rounded group: each row draws its slice of the group's background and corners.
+                val last = state.categories.lastIndex
+                itemsIndexed(state.categories, key = { _, category -> category.id }) { index, category ->
+                    CategoryRow(
+                        category = category,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < last,
+                        onMoveUp = { viewModel.move(category, -1) },
+                        onMoveDown = { viewModel.move(category, +1) },
+                        onEdit = { viewModel.startEdit(category) },
+                        onDelete = { viewModel.requestDelete(category) },
+                        // Reordering slides the rows; a new or deleted category fades in / out.
+                        modifier = animateListItem(Modifier.riseIn(entrance, index))
+                            .clip(groupSliceShape(first = index == 0, last = index == last))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    )
+                }
             }
         }
     }

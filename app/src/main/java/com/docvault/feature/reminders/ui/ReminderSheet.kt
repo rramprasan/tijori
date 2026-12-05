@@ -1,5 +1,7 @@
 package com.docvault.feature.reminders.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,15 +13,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import com.docvault.core.designsystem.component.DocVaultFilterChip
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -106,13 +106,13 @@ private fun ReminderForm(
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
             ReminderRepeat.entries.forEach { option ->
-                FilterChip(
+                DocVaultFilterChip(
                     selected = repeat == option,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         repeat = option
                     },
-                    label = { Text(repeatOptionLabel(option)) },
+                    label = repeatOptionLabel(option),
                 )
             }
         }

@@ -1,13 +1,21 @@
 package com.docvault.navigation
 
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateDp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -22,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,9 +98,12 @@ private const val DELETE_AFTER_CLOSE_MS = Motion.DURATION_LONG + Motion.DURATION
  *
  * Screen transitions (section 11): tabs fade through; pushed screens use shared axis X; the screen
  * under a document, the viewer or Edit stays and fades slowly while the card / FAB grows into it.
+ * Popping a pushed screen also shrinks it to 0.9 with rounded corners ([Motion.popExit]); the
+ * predictive back gesture seeks that with the finger, showing the screen below.
  *
  * @param playHomeEntrance Home plays its opening entrance (D1) the next time it is shown.
  */
+@OptIn(ExperimentalLayoutApi::class) // the "ignoring visibility" insets (viewer)
 @Composable
 fun DocVaultNavHost(
     modifier: Modifier = Modifier,
@@ -197,6 +207,8 @@ fun DocVaultNavHost(
     Scaffold(
         modifier = modifier,
         containerColor = if (onViewer) Color.Black else MaterialTheme.colorScheme.background,
+        // The viewer hides the system bars with its chrome; keep their space so pages don't jump.
+        contentWindowInsets = if (onViewer) WindowInsets.systemBarsIgnoringVisibility else ScaffoldDefaults.contentWindowInsets,
         snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
         bottomBar = {
             if (onTopLevel) {
@@ -221,7 +233,8 @@ fun DocVaultNavHost(
         )
         // From the insets, not innerPadding: that is only updated in layout, so in composition it
         // still holds the last frame's value (with or without the bar) and the FAB would jump.
-        val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        // Ignoring visibility: the viewer hides the bars, and its pages must not move when it does.
+        val navigationBar = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
         val tabBottom = rememberUpdatedState(navigationBar + BottomBarHeight)
         val screenBottom = rememberUpdatedState(navigationBar)
 
@@ -254,11 +267,14 @@ fun DocVaultNavHost(
                             else -> Motion.sharedAxisXEnter(density, forward = false, reducedMotion)
                         }
                     },
+                    // Predictive back seeks these with the finger (Navigation's seekable transitions).
                     popExitTransition = {
-                        if (isTabSwitch()) {
-                            Motion.fadeThroughExit(reducedMotion)
-                        } else {
-                            Motion.sharedAxisXExit(density, forward = false, reducedMotion)
+                        when {
+                            isTabSwitch() -> Motion.fadeThroughExit(reducedMotion)
+                            // The page shrinks back into its card / FAB (D3 / D4), or shared axis.
+                            initialState.destination.isContainerScreen() ->
+                                Motion.sharedAxisXExit(density, forward = false, reducedMotion)
+                            else -> Motion.popExit(density, reducedMotion)
                         }
                     },
                 ) {
@@ -305,14 +321,14 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<LicensesRoute> {
-                        Destination(screenBottom) { LicensesScreen(onBack = { navController.popBackStack() }) }
+                        Destination(screenBottom, roundWhenLeaving = true) { LicensesScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable<BackupRoute> {
-                        Destination(screenBottom) { BackupScreen(onBack = { navController.popBackStack() }) }
+                        Destination(screenBottom, roundWhenLeaving = true) { BackupScreen(onBack = { navController.popBackStack() }) }
                     }
 
                     composable<DocumentListRoute> {
-                        Destination(screenBottom) {
+                        Destination(screenBottom, roundWhenLeaving = true) {
                             DocumentListScreen(
                                 onOpenDocument = openDocument,
                                 onAddDocument = addDocument,
@@ -353,7 +369,7 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<SearchRoute> {
-                        Destination(screenBottom) {
+                        Destination(screenBottom, roundWhenLeaving = true) {
                             SearchScreen(
                                 onBack = { navController.popBackStack() },
                                 onOpenDocument = openDocument,
@@ -362,7 +378,7 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<CategoriesRoute> {
-                        Destination(screenBottom) { CategoriesScreen(onBack = { navController.popBackStack() }) }
+                        Destination(screenBottom, roundWhenLeaving = true) { CategoriesScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable<ViewerRoute> {
                         Destination(screenBottom) { ViewerScreen(onBack = { navController.popBackStack() }) }
@@ -378,10 +394,43 @@ fun DocVaultNavHost(
  * bottom by [bottomPadding] (the bottom bar for tabs, the navigation bar for other screens).
  */
 @Composable
-private fun AnimatedContentScope.Destination(bottomPadding: State<Dp>, content: @Composable () -> Unit) {
+private fun AnimatedContentScope.Destination(
+    bottomPadding: State<Dp>,
+    roundWhenLeaving: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
         val padding = PaddingValues(bottom = bottomPadding.value)
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) { content() }
+        val reduced = LocalReducedMotion.current
+        // While the page leaves (and shrinks, Motion.popExit) its corners round, so during a
+        // predictive back gesture it reads as a card over the screen below.
+        val corner = if (roundWhenLeaving) {
+            transition.animateDp(
+                transitionSpec = { Motion.tween(reduced, Motion.DURATION_MEDIUM) },
+                label = "page corner",
+            ) { state -> if (state == EnterExitState.PostExit) Motion.PredictiveBackCorner else 0.dp }
+        } else {
+            null
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (corner == null) {
+                        Modifier
+                    } else {
+                        Modifier.graphicsLayer {
+                            val radius = corner.value
+                            if (radius > 0.dp) {
+                                shape = RoundedCornerShape(radius)
+                                clip = true
+                            }
+                        }
+                    },
+                )
+                .padding(padding)
+                .consumeWindowInsets(padding),
+        ) { content() }
     }
 }
 

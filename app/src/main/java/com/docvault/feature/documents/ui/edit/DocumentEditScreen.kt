@@ -1,5 +1,7 @@
 package com.docvault.feature.documents.ui.edit
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.content.ActivityNotFoundException
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -36,15 +38,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,13 +58,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,7 +100,12 @@ import com.docvault.core.designsystem.component.DateField
 import com.docvault.core.designsystem.component.DocVaultBottomSheet
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.DocVaultTopBar
+import com.docvault.core.designsystem.component.AnimatedSupportingText
+import com.docvault.core.designsystem.component.DocVaultFilterChip
 import com.docvault.core.designsystem.component.EmptyState
+import com.docvault.core.designsystem.component.FavoriteIcon
+import com.docvault.core.designsystem.component.FormSkeleton
+import com.docvault.core.designsystem.component.LoadingContent
 import com.docvault.core.designsystem.component.GroupedSection
 import com.docvault.core.designsystem.component.SheetOption
 import com.docvault.core.designsystem.component.SnackbarKind
@@ -261,23 +264,26 @@ fun DocumentEditScreen(
                 if (showForm) SaveBar(enabled = !state.isSaving, onSave = viewModel::save)
             },
         ) { padding ->
-            when {
-                state.notFound -> EmptyState(
+            if (state.notFound) {
+                EmptyState(
                     icon = Icons.Outlined.Info,
                     title = stringResource(R.string.detail_not_found_title),
                     body = stringResource(R.string.detail_not_found_body),
                     modifier = Modifier.padding(padding).padding(top = 48.dp),
                 )
-                // TODO(section-11): group E replaces this spinner with a skeleton of the form.
-                state.isLoading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+            } else {
+                // Nothing for 200 ms, then a skeleton of the form; the form cross-fades in (section 11 E).
+                LoadingContent(
+                    loading = state.isLoading,
+                    skeleton = { FormSkeleton() },
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                ) {
+                    EditForm(
+                        state = state,
+                        viewModel = viewModel,
+                        onAddFiles = { showAddFiles = true },
+                    )
                 }
-                else -> EditForm(
-                    state = state,
-                    viewModel = viewModel,
-                    onAddFiles = { showAddFiles = true },
-                    modifier = Modifier.padding(padding),
-                )
             }
         }
         savedId?.let { id -> SavedSeal(onFinished = { onSaved(id, savedIsNew) }) }
@@ -459,7 +465,7 @@ private fun TitleHeader(
             label = { Text(stringResource(R.string.field_title_required)) },
             isError = titleMissing,
             supportingText = if (titleMissing) {
-                { Text(stringResource(R.string.edit_error_title)) }
+                { AnimatedSupportingText(stringResource(R.string.edit_error_title)) }
             } else {
                 null
             },
@@ -495,13 +501,10 @@ private fun CategoryChipRow(
         )
         LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
             items(categories, key = { it.id }) { category ->
-                val selected = category.id == selectedId
-                val interaction = remember { MutableInteractionSource() }
-                FilterChip(
-                    selected = selected,
+                DocVaultFilterChip(
+                    selected = category.id == selectedId,
                     onClick = { onSelect(category.id) },
-                    interactionSource = interaction,
-                    label = { Text(category.name) },
+                    label = category.name,
                     leadingIcon = {
                         Icon(
                             imageVector = CategoryIcons.icon(category.iconKey),
@@ -511,17 +514,17 @@ private fun CategoryChipRow(
                         )
                     },
                     modifier = Modifier
-                        .pressScale(interaction)
                         .heightIn(min = Dimens.minTouchTarget),
                 )
             }
         }
         if (isError) {
-            Text(
-                text = stringResource(R.string.edit_error_category),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+            CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodySmall) {
+                AnimatedSupportingText(
+                    text = stringResource(R.string.edit_error_category),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
     }
 }
@@ -559,7 +562,7 @@ private fun AmountRow(state: DocumentEditUiState, amountLabel: String, viewModel
             label = { Text(amountLabel) },
             isError = state.errors.amountInvalid,
             supportingText = if (state.errors.amountInvalid) {
-                { Text(stringResource(R.string.edit_error_amount)) }
+                { AnimatedSupportingText(stringResource(R.string.edit_error_amount)) }
             } else {
                 null
             },
@@ -576,7 +579,7 @@ private fun AmountRow(state: DocumentEditUiState, amountLabel: String, viewModel
             label = { Text(stringResource(R.string.field_currency)) },
             isError = state.errors.currencyInvalid,
             supportingText = if (state.errors.currencyInvalid) {
-                { Text(stringResource(R.string.edit_error_currency)) }
+                { AnimatedSupportingText(stringResource(R.string.edit_error_currency)) }
             } else {
                 null
             },
@@ -606,10 +609,10 @@ private fun FavoriteRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = if (checked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+        FavoriteIcon(
+            favorite = checked,
             contentDescription = null,
-            tint = if (checked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(end = Dimens.space12),
         )
         Text(stringResource(R.string.field_favorite), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))

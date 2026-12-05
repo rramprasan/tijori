@@ -1,5 +1,7 @@
 package com.docvault
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.animation.ValueAnimator
 import android.app.UiModeManager
 import android.content.Intent
@@ -13,13 +15,16 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalFocusManager
@@ -32,6 +37,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.docvault.core.datastore.ThemeMode
 import com.docvault.core.designsystem.DocVaultTheme
+import com.docvault.core.designsystem.LocalAppCovered
+import com.docvault.core.designsystem.LocalReducedMotion
 import com.docvault.core.designsystem.Motion
 import com.docvault.core.designsystem.isDarkTheme
 import com.docvault.core.notifications.NotificationTarget
@@ -116,18 +123,9 @@ class MainActivity : FragmentActivity() {
                             },
                         ) {
                             Box(if (locked) Modifier.hiddenWhileLocked() else Modifier) {
-                                if (onboardingCompleted == true) {
-                                    DocVaultNavHost(
-                                        shareResults = viewModel.shareResults,
-                                        notificationTargets = viewModel.notificationTargets,
-                                        playHomeEntrance = homeEntrance,
-                                        onHomeEntrancePlayed = { homeEntrance = false },
-                                    )
-                                } else {
-                                    // First launch (section 8). Shared files / notification taps wait
-                                    // in their channels until the NavHost shows; so does the Home
-                                    // entrance (D1), which plays when onboarding is done.
-                                    OnboardingScreen()
+                                // One-time moments (Home's count-up) wait while the lock screen covers them.
+                                CompositionLocalProvider(LocalAppCovered provides locked) {
+                                    OnboardingOrApp(onboardingCompleted == true)
                                 }
                             }
                         }
@@ -141,6 +139,40 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Onboarding (first launch, section 8) or the app. Shared files / notification taps wait in
+     * their channels until the NavHost shows. Finishing onboarding fades it out and Home plays its
+     * entrance (D1, section 11 E) — also when the opening itself was skipped.
+     */
+    @Composable
+    private fun OnboardingOrApp(completed: Boolean) {
+        val reduced = LocalReducedMotion.current
+        // Only a change from onboarding to the app (not a normal start) triggers the entrance.
+        val wasOnboarding = remember { booleanArrayOf(!completed) }
+        LaunchedEffect(completed) {
+            if (completed && wasOnboarding[0]) {
+                wasOnboarding[0] = false
+                homeEntrance = true
+            }
+        }
+        AnimatedContent(
+            targetState = completed,
+            transitionSpec = { Motion.fadeThroughEnter(reduced) togetherWith Motion.fadeThroughExit(reduced) },
+            label = "onboarding",
+        ) { appShown ->
+            if (appShown) {
+                DocVaultNavHost(
+                    shareResults = viewModel.shareResults,
+                    notificationTargets = viewModel.notificationTargets,
+                    playHomeEntrance = homeEntrance,
+                    onHomeEntrancePlayed = { homeEntrance = false },
+                )
+            } else {
+                OnboardingScreen()
             }
         }
     }

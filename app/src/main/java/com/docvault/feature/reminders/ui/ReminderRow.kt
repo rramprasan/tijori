@@ -1,5 +1,6 @@
 package com.docvault.feature.reminders.ui
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.animateColorAsState
+import com.docvault.core.designsystem.LocalReducedMotion
+import com.docvault.core.designsystem.Motion
+import com.docvault.core.designsystem.component.FadingText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,8 +76,9 @@ fun ReminderRow(
         headlineContent = {
             Text(documentTitle ?: title, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
+        // Turning the switch changes this line ("Off"); it cross-fades (section 11 E).
         supportingContent = {
-            Text(if (documentTitle != null) "$title · $schedule" else schedule)
+            FadingText(if (documentTitle != null) "$title · $schedule" else schedule)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -104,8 +110,17 @@ internal val ReminderTileSize = 48.dp
  */
 @Composable
 fun ReminderDateTile(date: LocalDate, dimmed: Boolean, modifier: Modifier = Modifier) {
-    val container = if (dimmed) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.secondaryContainer
-    val content = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer
+    val reduced = LocalReducedMotion.current
+    val container by animateColorAsState(
+        targetValue = if (dimmed) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.secondaryContainer,
+        animationSpec = Motion.tween(reduced, Motion.DURATION_SHORT),
+        label = "date tile",
+    )
+    val content by animateColorAsState(
+        targetValue = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer,
+        animationSpec = Motion.tween(reduced, Motion.DURATION_SHORT),
+        label = "date tile text",
+    )
     val locale = Locale.getDefault()
     Column(
         modifier = modifier

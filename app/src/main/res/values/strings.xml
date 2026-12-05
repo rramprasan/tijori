@@ -92,6 +92,8 @@
 
     <!-- Home -->
     <string name="offline_badge">Works offline · stored only on this phone</string>
+    <!-- Section 11 E: skeleton loading (TalkBack) -->
+    <string name="loading">Loading…</string>
     <string name="home_tagline">Your private vault, kept only on this phone</string>
     <string name="home_search_pill">Search documents</string>
     <!-- Section 11: Home greeting ("Good morning · Saturday, 5 December") and hero stat labels (the number is shown above them). -->

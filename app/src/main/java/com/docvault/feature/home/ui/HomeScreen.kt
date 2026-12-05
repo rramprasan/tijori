@@ -1,5 +1,7 @@
 package com.docvault.feature.home.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -40,7 +42,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,12 +54,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,6 +95,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.LocalBrandColors
+import com.docvault.core.designsystem.LocalAppCovered
 import com.docvault.core.designsystem.LocalReducedMotion
 import com.docvault.core.designsystem.Motion
 import com.docvault.core.designsystem.PreviewSurface
@@ -102,6 +104,9 @@ import com.docvault.core.designsystem.SharedKeys
 import com.docvault.core.designsystem.animateListItem
 import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.component.EmptyState
+import com.docvault.core.designsystem.component.HomeSkeleton
+import com.docvault.core.designsystem.component.LoadingContent
+import com.docvault.core.designsystem.component.RollingNumber
 import com.docvault.core.designsystem.component.ScrollToStartOnChange
 import com.docvault.core.designsystem.numeralLarge
 import com.docvault.core.designsystem.numeralMedium
@@ -125,6 +130,7 @@ import com.docvault.feature.documents.ui.components.urgencyIcon
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -315,16 +321,13 @@ private fun HomeContent(
             AddDocumentFab(expanded = fabExpanded || atTop, onClick = actions.onAddDocument)
         },
     ) { padding ->
-        if (state.isLoading) {
-            // TODO(section-11): group E replaces this with a delayed skeleton (no spinner flash).
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            return@Scaffold
-        }
         val topInset = padding.calculateTopPadding()
-        Box(
-            Modifier
+        val countUp = rememberStatsCountUp(ready = !state.isLoading, hasDocuments = state.documentCount > 0)
+        // Nothing for 200 ms, then a skeleton of this layout; the content cross-fades in (section 11 E).
+        LoadingContent(
+            loading = state.isLoading,
+            skeleton = { HomeSkeleton(Modifier.padding(top = topInset)) },
+            modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = padding.calculateBottomPadding())
                 .consumeWindowInsets(padding),
@@ -334,6 +337,7 @@ private fun HomeContent(
                 actions = actions,
                 listState = listState,
                 entrance = entrance,
+                countUp = countUp,
                 highlightedDocumentId = highlightedDocumentId,
                 modifier = Modifier.fillMaxSize().padding(top = topInset),
             )
@@ -350,6 +354,33 @@ private fun HomeContent(
     }
 }
 
+/** Home's stats have counted up in this process (it happens once, on a cold start). */
+private object StatsCountUp {
+    var played = false
+}
+
+/**
+ * On a cold start only, Home's header stats count up from 0 (≤ 600 ms, section 11 E); after that
+ * they roll like odometers when they change. Waits while the lock screen covers the app, so it is
+ * seen. Returns 0..1 (1 = done; always 1 with "Remove animations").
+ */
+@Composable
+private fun rememberStatsCountUp(ready: Boolean, hasDocuments: Boolean): State<Float> {
+    val reduced = LocalReducedMotion.current
+    val covered = LocalAppCovered.current
+    val fraction = remember { Animatable(if (StatsCountUp.played || reduced) 1f else 0f) }
+    LaunchedEffect(ready, covered) {
+        if (!ready || covered || StatsCountUp.played) return@LaunchedEffect
+        StatsCountUp.played = true
+        if (reduced || !hasDocuments) {
+            fraction.snapTo(1f)
+        } else {
+            fraction.animateTo(1f, Motion.tween(false, Motion.DURATION_XLONG, Motion.EmphasizedDecelerate))
+        }
+    }
+    return fraction.asState()
+}
+
 @Composable
 private fun HomeList(
     state: HomeUiState,
@@ -358,6 +389,7 @@ private fun HomeList(
     entrance: HomeEntrance,
     highlightedDocumentId: Long?,
     modifier: Modifier = Modifier,
+    countUp: State<Float> = remember { mutableFloatStateOf(1f) },
 ) {
     // The section of the card that was tapped (kept when coming back, so the page shrinks into it).
     var sharedSection by rememberSaveable { mutableStateOf<String?>(null) }
@@ -392,6 +424,7 @@ private fun HomeList(
                 onOpenAll = actions.onOpenAllDocuments,
                 onOpenExpiring = actions.onOpenExpiring,
                 onOpenExpired = actions.onOpenExpired,
+                countUp = countUp,
                 // Shrinks and fades while it scrolls away; read in the layer, so no recomposition.
                 // The opening entrance (D1) grows it from 0.94 the same way.
                 modifier = Modifier.graphicsLayer {
@@ -598,6 +631,7 @@ private fun VaultHero(
     onOpenExpiring: () -> Unit,
     onOpenExpired: () -> Unit,
     modifier: Modifier = Modifier,
+    countUp: State<Float> = remember { mutableFloatStateOf(1f) },
 ) {
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < 0.5f
@@ -652,12 +686,14 @@ private fun VaultHero(
                             count = documentCount,
                             label = pluralStringResource(R.plurals.home_stat_label_documents, documentCount),
                             onClick = onOpenAll,
+                            countUp = countUp,
                         )
                         if (expiringCount > 0) {
                             HeroStat(
                                 count = expiringCount,
                                 label = pluralStringResource(R.plurals.home_stat_label_expiring, expiringCount),
                                 onClick = onOpenExpiring,
+                                countUp = countUp,
                                 icon = Icons.Filled.DateRange,
                                 iconTint = urgencyAccentOnInk(ExpiryUrgency.WITHIN_7_DAYS),
                             )
@@ -667,6 +703,7 @@ private fun VaultHero(
                                 count = expiredCount,
                                 label = pluralStringResource(R.plurals.home_stat_label_expired, expiredCount),
                                 onClick = onOpenExpired,
+                                countUp = countUp,
                                 icon = Icons.Filled.Warning,
                                 iconTint = urgencyAccentOnInk(ExpiryUrgency.EXPIRED),
                             )
@@ -684,6 +721,7 @@ private fun HeroStat(
     count: Int,
     label: String,
     onClick: () -> Unit,
+    countUp: State<Float>,
     icon: ImageVector? = null,
     iconTint: Color = Color.Unspecified,
 ) {
@@ -698,7 +736,7 @@ private fun HeroStat(
         modifier = Modifier.pressScale(interaction).widthIn(min = 84.dp),
     ) {
         Column(Modifier.padding(horizontal = Dimens.space12, vertical = Dimens.space8)) {
-            Text(text = count.toString(), style = MaterialTheme.typography.numeralLarge, maxLines = 1)
+            StatNumber(count = count, countUp = countUp)
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space4), verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
                     Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(14.dp))
@@ -706,6 +744,21 @@ private fun HeroStat(
                 Text(text = label, style = MaterialTheme.typography.labelMedium, color = onInk.copy(alpha = 0.85f))
             }
         }
+    }
+}
+
+/**
+ * The stat's numeral: counts up during [countUp] (cold start), then rolls like an odometer when
+ * the count changes (a document saved or deleted). Only this composable reads the count-up.
+ */
+@Composable
+private fun StatNumber(count: Int, countUp: State<Float>) {
+    val fraction = countUp.value
+    val style = MaterialTheme.typography.numeralLarge
+    if (fraction < 1f) {
+        Text(text = (count * fraction).roundToInt().toString(), style = style, maxLines = 1)
+    } else {
+        RollingNumber(value = count, style = style)
     }
 }
 

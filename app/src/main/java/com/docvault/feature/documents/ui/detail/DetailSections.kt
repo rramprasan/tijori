@@ -19,18 +19,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import com.docvault.core.designsystem.component.ExpandChevron
+import com.docvault.core.designsystem.component.ExpandableContent
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -312,12 +311,8 @@ internal fun AutomaticRemindersSummary(
                 }
             }
         },
-        trailingContent = {
-            Icon(
-                imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                contentDescription = null,
-            )
-        },
+        // Turns 180° as the reminders open / close (section 11 E).
+        trailingContent = { ExpandChevron(expanded) },
     )
 }
 
@@ -346,7 +341,8 @@ internal fun DetailReminderRows(
             onToggleExpanded = onToggleAutomaticExpanded,
         )
     }
-    if (!collapsible || automaticExpanded) {
+    // Expands (height + fade) under the summary; always shown when there is nothing to collapse.
+    ExpandableContent(visible = !collapsible || automaticExpanded) {
         automatic.forEach { reminder ->
             ReminderRow(
                 reminder = reminder,

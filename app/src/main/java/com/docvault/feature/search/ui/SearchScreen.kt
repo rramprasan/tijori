@@ -1,6 +1,7 @@
 package com.docvault.feature.search.ui
 
-import androidx.compose.foundation.background
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -38,12 +39,16 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import com.docvault.core.designsystem.Motion
+import com.docvault.core.designsystem.LocalReducedMotion
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +68,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.animateListItem
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.component.BackButton
@@ -100,10 +106,14 @@ fun SearchScreen(
         }
     }
 
+    val listState = rememberLazyListState()
+    // Like the other top bars: surfaceContainer only once content scrolls under it (section 11 E).
+    val scrolled by remember { derivedStateOf { listState.canScrollBackward } }
     Scaffold(
         modifier = modifier,
         topBar = {
             SearchBar(
+                scrolled = scrolled,
                 query = state.query,
                 onQueryChange = viewModel::onQueryChange,
                 onSearch = {
@@ -118,6 +128,7 @@ fun SearchScreen(
         val results = state.results
         val categories = remember(state.categoriesById) { state.categoriesById.values.toList() }
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -133,7 +144,9 @@ fun SearchScreen(
                                 text = stringResource(R.string.search_intro),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = Dimens.screenPadding + Dimens.space4, vertical = Dimens.space8),
+                                modifier = animateListItem(
+                                    Modifier.padding(horizontal = Dimens.screenPadding + Dimens.space4, vertical = Dimens.space8),
+                                ),
                             )
                         }
                     } else {
@@ -143,6 +156,7 @@ fun SearchScreen(
                                 onPick = viewModel::onQueryChange,
                                 onRemove = viewModel::removeRecent,
                                 onClearAll = viewModel::clearRecent,
+                                modifier = animateListItem(),
                             )
                         }
                     }
@@ -151,7 +165,7 @@ fun SearchScreen(
                             BrowseByCategory(
                                 categories = categories,
                                 onOpenCategory = onOpenCategory,
-                                modifier = Modifier.padding(top = Dimens.sectionGap - Dimens.itemGap),
+                                modifier = animateListItem(Modifier.padding(top = Dimens.sectionGap - Dimens.itemGap)),
                             )
                         }
                     }
@@ -161,7 +175,7 @@ fun SearchScreen(
                         icon = Icons.Filled.Search,
                         title = stringResource(R.string.search_no_results_title),
                         body = stringResource(R.string.search_no_results_body, state.query.trim()),
-                        modifier = Modifier.padding(top = 32.dp),
+                        modifier = animateListItem(Modifier.padding(top = 32.dp)),
                     )
                 }
                 else -> items(results, key = { it.id }) { document ->
@@ -175,7 +189,8 @@ fun SearchScreen(
                         },
                         today = state.today,
                         highlight = state.query,
-                        modifier = Modifier.padding(horizontal = Dimens.screenPadding),
+                        // Results that stay slide into place as the query narrows (section 11 E).
+                        modifier = animateListItem(Modifier.padding(horizontal = Dimens.screenPadding)),
                     )
                 }
             }
@@ -191,11 +206,17 @@ private fun SearchBar(
     onSearch: () -> Unit,
     onBack: () -> Unit,
     focusRequester: FocusRequester,
+    scrolled: Boolean = false,
 ) {
+    val container by animateColorAsState(
+        targetValue = if (scrolled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
+        animationSpec = Motion.tween(LocalReducedMotion.current, Motion.DURATION_MEDIUM),
+        label = "search bar",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .drawBehind { drawRect(container) }
             .statusBarsPadding()
             .padding(start = Dimens.space4, end = Dimens.screenPadding, top = Dimens.space8, bottom = Dimens.space8),
         verticalAlignment = Alignment.CenterVertically,
@@ -238,8 +259,9 @@ private fun RecentSearches(
     onPick: (String) -> Unit,
     onRemove: (String) -> Unit,
     onClearAll: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(Modifier.padding(horizontal = Dimens.screenPadding)) {
+    Column(modifier.padding(horizontal = Dimens.screenPadding)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel(stringResource(R.string.search_recent), Modifier.weight(1f))
             TextButton(onClick = onClearAll) { Text(stringResource(R.string.search_clear_recent)) }

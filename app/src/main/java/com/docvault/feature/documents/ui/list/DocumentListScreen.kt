@@ -1,5 +1,7 @@
 package com.docvault.feature.documents.ui.list
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -14,33 +16,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -62,6 +57,14 @@ import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.FabCornerRadius
 import com.docvault.core.designsystem.SharedKeys
 import com.docvault.core.designsystem.animateListItem
+import com.docvault.core.designsystem.rememberListEntrance
+import com.docvault.core.designsystem.riseIn
+import com.docvault.core.designsystem.tabularNumbers
+import com.docvault.core.designsystem.component.DocVaultFilterChip
+import com.docvault.core.designsystem.component.DocumentCardsSkeleton
+import com.docvault.core.designsystem.component.LoadingContent
+import com.docvault.core.designsystem.component.RollingText
+import com.docvault.core.designsystem.component.rememberRollDirection
 import com.docvault.core.designsystem.sharedContainer
 import com.docvault.core.designsystem.component.DocVaultTopBar
 import com.docvault.core.designsystem.component.EmptyState
@@ -140,56 +143,64 @@ fun DocumentListScreen(
                 onSort = viewModel::setSort,
                 onToggleFilter = viewModel::toggleFilter,
             )
-            when {
-                state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-                state.documents.isEmpty() -> EmptyState(
-                    icon = ImageVector.vectorResource(R.drawable.ic_category_folder),
-                    title = stringResource(
-                        if (state.unfilteredCount == 0) R.string.documents_empty_title else R.string.documents_filtered_empty_title,
-                    ),
-                    body = stringResource(
-                        if (state.unfilteredCount == 0) R.string.documents_empty_body else R.string.documents_filtered_empty_body,
-                    ),
-                    actionLabel = if (state.unfilteredCount == 0) stringResource(R.string.action_add_document) else null,
-                    onAction = { onAddDocument(state.categoryId) },
-                    modifier = Modifier.padding(top = 48.dp),
-                )
-                else -> LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        start = Dimens.screenPadding,
-                        end = Dimens.screenPadding,
-                        top = Dimens.space8,
-                        bottom = 88.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    state.groups.forEachIndexed { index, group ->
-                        group.header?.let { header ->
-                            stickyHeader(key = "header_${header.name}", contentType = "header") {
-                                GroupHeader(
-                                    text = stringResource(
-                                        R.string.section_header_count,
-                                        stringResource(header.labelRes()),
-                                        group.documents.size,
-                                    ),
-                                    first = index == 0,
+            val entrance = rememberListEntrance(ready = !state.isLoading)
+            // Nothing for 200 ms, then card skeletons; the list cross-fades in (section 11 E).
+            LoadingContent(
+                loading = state.isLoading,
+                skeleton = { DocumentCardsSkeleton() },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (state.documents.isEmpty()) {
+                    EmptyState(
+                        icon = ImageVector.vectorResource(R.drawable.ic_category_folder),
+                        title = stringResource(
+                            if (state.unfilteredCount == 0) R.string.documents_empty_title else R.string.documents_filtered_empty_title,
+                        ),
+                        body = stringResource(
+                            if (state.unfilteredCount == 0) R.string.documents_empty_body else R.string.documents_filtered_empty_body,
+                        ),
+                        actionLabel = if (state.unfilteredCount == 0) stringResource(R.string.action_add_document) else null,
+                        onAction = { onAddDocument(state.categoryId) },
+                        modifier = Modifier.padding(top = 48.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            start = Dimens.screenPadding,
+                            end = Dimens.screenPadding,
+                            top = Dimens.space8,
+                            bottom = 88.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        var row = 0
+                        state.groups.forEachIndexed { index, group ->
+                            group.header?.let { header ->
+                                val headerRow = row++
+                                stickyHeader(key = "header_${header.name}", contentType = "header") {
+                                    GroupHeader(
+                                        label = stringResource(header.labelRes()),
+                                        count = group.documents.size,
+                                        first = index == 0,
+                                        modifier = Modifier.riseIn(entrance, headerRow),
+                                    )
+                                }
+                            }
+                            val firstRow = row
+                            row += group.documents.size
+                            itemsIndexed(group.documents, key = { _, it -> it.id }, contentType = { _, _ -> "document" }) { i, document ->
+                                DocumentCard(
+                                    document = document,
+                                    category = state.categoriesById[document.categoryId],
+                                    cover = state.covers[document.id],
+                                    onClick = { onOpenDocument(document.id) },
+                                    today = state.today,
+                                    justSaved = document.id == highlightedDocumentId,
+                                    modifier = animateListItem(Modifier.riseIn(entrance, firstRow + i)),
                                 )
                             }
-                        }
-                        items(group.documents, key = { it.id }, contentType = { "document" }) { document ->
-                            DocumentCard(
-                                document = document,
-                                category = state.categoriesById[document.categoryId],
-                                cover = state.covers[document.id],
-                                onClick = { onOpenDocument(document.id) },
-                                today = state.today,
-                                justSaved = document.id == highlightedDocumentId,
-                                modifier = animateListItem(),
-                            )
                         }
                     }
                 }
@@ -245,33 +256,25 @@ private fun ChipRow(
         DocumentFilter.entries
             .filter { it != DocumentFilter.FAVORITES || showFavoritesFilter }
             .forEach { filter ->
-                val selected = filter in filters
-                val interaction = remember(filter) { MutableInteractionSource() }
-                FilterChip(
-                    selected = selected,
+                DocVaultFilterChip(
+                    selected = filter in filters,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onToggleFilter(filter)
                     },
-                    interactionSource = interaction,
-                    modifier = Modifier.pressScale(interaction),
-                    label = { Text(stringResource(filter.labelRes())) },
-                    leadingIcon = if (selected) {
-                        { Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
-                    } else {
-                        null
-                    },
+                    label = stringResource(filter.labelRes()),
                 )
             }
     }
 }
 
-/** Sticky "This week · 3" header; opaque so cards scroll under it. */
+/** Sticky "This week · 3" header; opaque so cards scroll under it. The count rolls when it changes. */
 @Composable
-private fun GroupHeader(text: String, first: Boolean, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
+private fun GroupHeader(label: String, count: Int, first: Boolean, modifier: Modifier = Modifier) {
+    RollingText(
+        text = stringResource(R.string.section_header_count, label, count),
+        rollUp = rememberRollDirection(count.toLong()),
+        style = MaterialTheme.typography.titleSmall.tabularNumbers(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
             .fillMaxWidth()
@@ -314,8 +317,8 @@ private fun ChipRowAndHeaderPreview() {
                 onToggleFilter = {},
             )
             Column(Modifier.padding(horizontal = Dimens.screenPadding)) {
-                GroupHeader("Expired · 1", first = true)
-                GroupHeader("This week · 3", first = false)
+                GroupHeader("Expired", 1, first = true)
+                GroupHeader("This week", 3, first = false)
             }
         }
     }

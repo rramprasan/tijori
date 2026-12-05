@@ -1,8 +1,8 @@
 # Tijori (DocVault) — Progress
 
 **Last updated:** 2026-12-05
-**Current focus:** Section 11 — Signature look & motion. Sessions 1 (A, C), 2 (B, F) and 3 (D) done. Install `apk/Tijori-preview.apk` (release build) to judge them. Still open: section 9 scanner on a real phone; from v1.0: real-device run-through, TalkBack pass, release keystore
-**Next up:** Section 11 session 4 — group E (motion everywhere else), then G (check)
+**Current focus:** Section 11 — Signature look & motion. All four sessions done (A–G); waiting for your review of `apk/Tijori-preview.apk` (release build) on your phone, including a frame check there. Still open: section 9 scanner on a real phone; from v1.0: real-device run-through, TalkBack pass, release keystore
+**Next up:** Your phone review of section 11 (fixes in a "Fixes inside a session" chat), then mark sections 10 and 11 ✅ and return to the v1.0 release items
 **Tests:** Skipped for now
 
 ## Status legend
@@ -23,13 +23,39 @@
 | 8 | [Settings, polish & release](sections/08-polish-release.md) | 🟨 | v1.0 | All code done; release build verified on API 36 emulator. Left: real-device run, TalkBack pass, release keystore |
 | 9 | [Document scanner](sections/09-document-scanner.md) | 🟨 | post-v1 | ML Kit chosen (D55). All code done; release build has no INTERNET / CAMERA. Left: a real 3-page scan on a phone with Play services (the emulator can't download the scanner module) |
 | 10 | [UI refresh](sections/10-ui-refresh.md) | 🟨 | post-v1 | "Quiet luxury" look. Groups A–G done (foundation, cards, Home, detail, list, reminders, lock screen). H (motion) and I (final check) moved to section 11 (D65). No new library, no schema change |
-| 11 | [Signature look & motion](sections/11-signature-ui-motion.md) | 🟨 | post-v1 | "Minimal, with moments". Q1–Q4 answered (D66, D67, D69, D70). Session 1: A (foundation) and C (living Home) done. Session 2: B (untouched screens) and F (craft) done, except F's font-scale 2.0 audit and skeleton loading states. Session 3: D (the five signature moments) done, plus E's screen transitions and Home / Documents list animations. Next: E + G |
+| 11 | [Signature look & motion](sections/11-signature-ui-motion.md) | 🟨 | post-v1 | "Minimal, with moments". Q1–Q4 answered (D66, D67, D69, D70). Session 1: A (foundation) and C (living Home) done. Session 2: B (untouched screens) and F (craft) done, except F's font-scale 2.0 audit and skeleton loading states. Session 3: D (the five signature moments) done, plus E's screen transitions and Home / Documents list animations. Session 4: E (motion everywhere else) and G (check) done on the emulator. Left: your phone review and a frame check on a real phone (the emulator can't measure it) |
 
 **MVP** = sections 1–5 done. **v1.0** = sections 1–8 done.
 
 ## Work log
 
 Newest first. One entry per session.
+
+### 2026-12-05 — Section 11, session 4 (groups E and G)
+- Done, shared pieces (`core/designsystem`):
+  - `component/LoadingContent.kt`: `LoadingContent(loading, skeleton)` shows nothing for 200 ms, then the skeleton (TalkBack: "Loading…", polite), then cross-fades the content in (150 ms); ready content just shows. `Shimmer` gives every skeleton shape inside one slow highlight (1.2 s, window coordinates, draw phase only, none with "Remove animations"); `Modifier.skeleton(shape)`, `SkeletonBlock`, `SkeletonLine`; layouts `HomeSkeleton`, `DocumentCardsSkeleton`, `RowsSkeleton` (plain or grouped), `FormSkeleton`, `ViewerSkeleton`; colors for surfaces, the viewer's black and a white PDF page (D89).
+  - `component/RollingNumber.kt`: `RollingNumber` / `RollingText`: each changed digit rolls up (value grew) or down in its own clipped slot with a fade; other characters stay still; TalkBack reads the whole text once.
+  - `component/AnimatedControls.kt`: `DocVaultFilterChip` (check slides / fades in, container, border and label colors cross-fade, press scale), `FavoriteIcon` (outline ↔ filled cross-fade, color, pop 1 → 1.2 → 1 on the feedback spring), `ExpandChevron` (180° turn), `ExpandableContent` (height + fade), `AnimatedSupportingText` (helper / error text slides down 4 dp and fades in), `FadingText` (switch rows' secondary text cross-fades).
+  - `ListMotion.kt`: `rememberListEntrance(ready)` + `Modifier.riseIn(entrance, index)`: rows rise 8 dp and fade in, 35 ms stagger, max 6 steps, once per screen visit (D94).
+  - `Motion.kt`: `popExit` + `PREDICTIVE_BACK_SCALE` / `PredictiveBackCorner` (D88); `LocalAppCovered` (the lock screen covers the app, D91).
+- Done, group E:
+  - **Navigation:** bottom bar icons cross-fade outlined → filled and pop in from 0.85 (feedback spring); a 4 dp brass dot fades / grows in under the selected label (drawn outside the label, so the bar's layout never changes).
+  - **Predictive back (D88):** `android:enableOnBackInvokedCallback="true"`. Navigation 2.9.6 already seeks pop transitions with the gesture, so pushed screens (Search, a category / favorites list, Categories, Backup, Licenses) now pop with a slide, a shrink to 0.9 and a late fade, and round their corners to 28 dp while leaving: during the gesture the page follows the finger as a solid card over the screen below. Detail, Viewer and Edit keep reversing their container transform. The edit-discard, onboarding (previous page) and lock-screen `BackHandler`s still intercept back as before.
+  - **Skeletons (D89):** Home, Documents, Reminders, Categories, Edit (form), Viewer (page on black) and each PDF page while it renders (shimmer on white). Six of the seven spinners are gone; the backup "Checking…" dialog keeps its indicator (no progress to show). Detail still shows nothing while loading (a frame or two, inside the card transform).
+  - **Lists:** `animateListItem()` now also on Reminders (rows, headers, banner), Search (intro, recent, browse, results, no-results) and Categories (reordering slides). First-appearance rise on Documents, Reminders and Categories.
+  - **Numbers (D91):** Home's hero stats count up once per cold start (≤ 600 ms, waits while the lock screen is up), then roll; the Documents and Reminders group counts ("This week · 3"), the viewer's `x / n` pill and Backup's "days ago" roll.
+  - **Micro-interactions:** favorite heart on Detail and Edit; filter chips on Documents, Edit's category chips (colors only, they have icons) and the reminder sheet's repeat chips; switch rows' values and reminder rows' "Off" text cross-fade, the reminder date tile's colors animate; automatic reminders (D61): chevron turns, rows expand / collapse; Edit's error texts slide in.
+  - **Empty states (D90):** the disc scales in from 0.9 and fades, the icon draws in with a clockwise sweep, the text follows 80 ms later; once per appearance.
+  - **Onboarding (D95):** illustrations move at 0.5× the swipe; the current dot widens into a brass pill; "Next" morphs into "Get started" (width + label cross-fade); finishing fades through to Home, which plays its D1 entrance.
+  - **Scroll polish:** Search's docked bar gets `surfaceContainer` only once results scroll under it (the other top bars already did); nothing disables the overscroll stretch.
+  - **Viewer (known issue fixed, D93):** the outer scaffold keeps the system bars' space on the viewer (insets ignoring visibility), so pages no longer jump when the chrome and bars hide.
+- Loading / empty / error states, by screen (F): Home (skeleton · empty vault hero), Documents (card skeleton · empty / nothing for the filter), Reminders (rows skeleton · empty, notifications-off banner), Categories (grouped rows skeleton · never empty), Search (results are instant · intro / recent, no results), Detail (blank for a frame or two · not found), Edit (form skeleton · not found, field errors), Viewer (page skeleton on black, page shimmer · not found, unreadable PDF), Settings (storage "Measuring…"), Backup (no backup yet · checking dialog, error dialogs).
+- Group G, on the API 36 emulator (release build): onboarding → Home (button morph, entrance, stats); light / dark; font scale 2.0 (Home, Documents, Detail, Add document: nothing clipped, long values end in "…"); "Match wallpaper colors" on (the brass stays brass); "Remove animations" (all three scales 0: screens complete at once); a held predictive back gesture on Search (page shrinks and follows the finger, Home visible below). Frame check with `dumpsys gfxinfo` (same gestures, same data): this build 8.6 % janky (scroll Home) · 13.4 % (open a document ×3) · 16.6 % (tabs ×8) against 14.2 · 25.0 · 15.4 % for the session 3 build — no regression, but this emulator's median frame is 26–32 ms for both, so the < 5 % target can only be judged on a phone. No app crash in the crash log.
+- Fixed on the way: the predictive back page faded too early (see-through over Home) — `popExit` now stays opaque for two thirds and fades in the last 100 ms.
+- Files: new `core/designsystem/component/{LoadingContent,RollingNumber,AnimatedControls}.kt`; changed `AndroidManifest.xml`, `MainActivity.kt`, `core/designsystem/{Motion,ListMotion}.kt`, `core/designsystem/component/{EmptyState,Groups}.kt`, `navigation/{BottomBar,DocVaultNavHost}.kt`, `feature/home/ui/HomeScreen.kt`, `feature/documents/ui/list/DocumentListScreen.kt`, `feature/documents/ui/detail/{DocumentDetailScreen,DetailSections}.kt`, `feature/documents/ui/edit/DocumentEditScreen.kt`, `feature/documents/ui/viewer/ViewerScreen.kt`, `feature/reminders/ui/{RemindersScreen,ReminderRow,ReminderSheet}.kt`, `feature/categories/ui/CategoriesScreen.kt`, `feature/search/ui/SearchScreen.kt`, `feature/backup/ui/BackupScreen.kt`, `feature/onboarding/ui/OnboardingScreen.kt`, `res/values/strings.xml` (`loading`); `apk/Tijori-preview.apk`; section file E, F and G ticked.
+- Verified: `./gradlew assembleDebug assembleRelease` succeeds with no Kotlin or Gradle warnings; release APK copied to `apk/Tijori-preview.apk`.
+- Not verified: smoothness on a real phone (the frame target), the splash AVD's end frame with "Remove animations", predictive back through the container transforms on a phone, unlock (no screen lock on the emulator), Android < 12, TalkBack.
+- No new library, no schema change.
 
 ### 2026-12-05 — Section 11, session 3 (group D)
 - Done, shared pieces:
@@ -439,6 +465,14 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 | D85 | 2026-12-05 | Home can show the same document in Expiring soon, Favorites and Recent; shared keys must be unique, so only the section that was tapped carries them (remembered across back). |
 | D86 | 2026-12-05 | `LargeTopAppBar` composes its title twice (large and small slot); the title is shared only from the large slot. |
 | D87 | 2026-12-05 | Each destination gets its own bottom padding from the navigation-bar insets (+ 80 dp bottom bar on tab screens) instead of the outer scaffold's inner padding, so FABs and lists don't jump when the bottom bar hides. The saved highlight is cleared by the first list that shows it (after 1.2 s). |
+| D88 | 2026-12-05 | Predictive back (section 11 E): Navigation 2.9.6 seeks the pop transitions with the gesture, so no extra API is needed. Pushed screens that are not container screens pop with `Motion.popExit` (30 dp slide, shrink to 0.9, opaque until the last 100 ms) and round to 28 dp while leaving; a back button plays the same 300 ms. Detail / Viewer / Edit keep reversing their container transform (D3 / D4); tabs keep fade-through. |
+| D89 | 2026-12-05 | Loading = `LoadingContent`: nothing for 200 ms, then a skeleton of the real layout with one slow shimmer, then a 150 ms cross-fade. Exceptions: Detail shows nothing while loading (it takes a frame or two, and an AnimatedContent there would fight the shared elements of the card transform); the backup "Checking…" dialog keeps its indeterminate indicator (PBKDF2 has no progress to report). |
+| D90 | 2026-12-05 | Empty-state icons "draw in" with a clockwise sweep reveal, not a path trim: Material icons are filled shapes, and trimming a fill path draws odd chords. Works for every icon, draw phase only. |
+| D91 | 2026-12-05 | Numbers: Home's stats count up once per process (cold start), waiting while the lock screen covers the app (`LocalAppCovered`), then roll like odometers. The Expiring ring's days don't roll: they auto-shrink for large text, and the value only changes at midnight. |
+| D92 | 2026-12-05 | The selected-tab brass dot and the onboarding brass pill are brand moments from rule 1. On Home the dot and the wordmark hairline make two brass marks (see Open questions). |
+| D93 | 2026-12-05 | The viewer keeps the system bars' space while they are hidden (`systemBarsIgnoringVisibility` / `navigationBarsIgnoringVisibility`, the latter for every screen's bottom padding since only the viewer hides bars), so pages don't move when the chrome hides. |
+| D94 | 2026-12-05 | First-appearance rise only on Documents, Reminders and Categories, once per visit; its "played" flag is saved with the screen, so coming back (including a tab restored from saved state) doesn't replay it. Home has its own D1 entrance; Search starts with its intro, so its rows only use `animateListItem()`. |
+| D95 | 2026-12-05 | Onboarding → app is a fade-through, and Home plays its D1 entrance whenever onboarding finishes (not only after the opening moment). |
 
 ## Open questions
 
@@ -504,12 +538,14 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 - [ ] The Undo snackbar is drawn by the outer scaffold and can sit over a screen's FAB for a few seconds. OK, or move it per screen?
 - [ ] Onboarding also shows once to existing installs after updating. Skip it when documents already exist?
 - [ ] Do a TalkBack pass and a 15-minute run-through on a real phone (ideally also one on Android 8–11) before release.
+- [ ] Section 11: Home shows two brass marks — the wordmark's hairline and the selected tab's dot — while rule 1 says at most one per screen. Keep both (both are listed brand moments), or hide the dot on Home?
+- [ ] Section 11 G: the frame target (< 5 % janky) can't be judged on the emulator (both the old and new builds run 26–32 ms median frames there). Check on your phone: `adb shell dumpsys gfxinfo com.docvault` after scrolling Home, opening a document and switching tabs.
 
 ## Known issues
 
 _None yet._
 
-- [ ] Section 11 B: when the viewer's chrome hides, the system bars go too and the pages move up by the status bar's height (the outer scaffold's padding shrinks). Smooth it in group E, or keep the bars' space reserved.
+- [x] Section 11 B: when the viewer's chrome hides, the system bars go too and the pages move up by the status bar's height. → fixed in session 4: the bars' space stays reserved (D93).
 - [ ] Section 7: PBKDF2 uses 310,000 iterations (OWASP 2021 level; 2023 guidance is 600,000). Fast on the emulator; check the "Checking the backup…" time on a low-end phone before raising it.
 - [ ] Section 7: backups are password-protected by default (switch on in the dialog). Keep that default, or default to no password (simpler, but the file is then readable by anyone who gets it)?
 - [ ] Section 7: the monthly backup reminder is off by default. Turn it on by default for new installs?

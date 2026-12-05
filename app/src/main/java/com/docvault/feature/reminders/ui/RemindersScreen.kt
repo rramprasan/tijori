@@ -1,15 +1,16 @@
 package com.docvault.feature.reminders.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,14 +22,10 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +41,14 @@ import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.SnackbarKind
 import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.animateListItem
+import com.docvault.core.designsystem.rememberListEntrance
+import com.docvault.core.designsystem.riseIn
+import com.docvault.core.designsystem.tabularNumbers
+import com.docvault.core.designsystem.component.LoadingContent
+import com.docvault.core.designsystem.component.RollingText
+import com.docvault.core.designsystem.component.RowsSkeleton
+import com.docvault.core.designsystem.component.rememberRollDirection
 import com.docvault.core.designsystem.component.DocVaultTopBar
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
@@ -115,62 +120,70 @@ fun RemindersScreen(
             )
         },
     ) { padding ->
-        if (state.isLoading) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            return@Scaffold
-        }
-        LazyColumn(
+        val entrance = rememberListEntrance(ready = !state.isLoading)
+        // Nothing for 200 ms, then row skeletons; the list cross-fades in (section 11 E).
+        LoadingContent(
+            loading = state.isLoading,
+            skeleton = { RowsSkeleton() },
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 16.dp),
         ) {
-            if (!access.canPost && state.hasEnabledReminders) {
-                item(key = "banner") {
-                    NotificationsOffBanner(
-                        onTurnOn = access::turnOn,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                if (!access.canPost && state.hasEnabledReminders) {
+                    item(key = "banner") {
+                        NotificationsOffBanner(
+                            onTurnOn = access::turnOn,
+                            modifier = animateListItem(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)),
+                        )
+                    }
                 }
-            }
-            if (state.sections.isEmpty()) {
-                item(key = "empty") {
-                    EmptyState(
-                        icon = Icons.Outlined.Notifications,
-                        title = stringResource(R.string.reminders_empty_title),
-                        body = stringResource(R.string.reminders_empty_body),
-                        modifier = Modifier.padding(top = 48.dp),
-                    )
+                if (state.sections.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyState(
+                            icon = Icons.Outlined.Notifications,
+                            title = stringResource(R.string.reminders_empty_title),
+                            body = stringResource(R.string.reminders_empty_body),
+                            modifier = Modifier.padding(top = 48.dp),
+                        )
+                    }
                 }
-            }
-            state.sections.forEachIndexed { index, section ->
-                item(key = "header_${section.period}") {
-                    Text(
-                        text = stringResource(
-                            R.string.section_header_count,
-                            stringResource(section.period.labelRes()),
-                            section.items.size,
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier
-                            .padding(
-                                start = Dimens.screenPadding,
-                                end = Dimens.screenPadding,
-                                top = if (index == 0) Dimens.space8 else Dimens.sectionGap,
-                                bottom = Dimens.space4,
-                            )
-                            .semantics { heading() },
-                    )
-                }
-                items(section.items, key = { it.reminder.id }) { item ->
-                    ReminderRow(
-                        reminder = item.reminder,
-                        today = state.today,
-                        documentTitle = item.documentTitle,
-                        onToggle = { viewModel.setEnabled(item.reminder, it) },
-                        onDelete = { viewModel.delete(item.reminder) },
-                        onClick = { onOpenDocument(item.reminder.documentId) },
-                    )
+                var row = 0
+                state.sections.forEachIndexed { index, section ->
+                    val headerRow = row++
+                    item(key = "header_${section.period}") {
+                        RollingText(
+                            text = stringResource(
+                                R.string.section_header_count,
+                                stringResource(section.period.labelRes()),
+                                section.items.size,
+                            ),
+                            rollUp = rememberRollDirection(section.items.size.toLong()),
+                            style = MaterialTheme.typography.titleMedium.tabularNumbers(),
+                            modifier = animateListItem(Modifier.riseIn(entrance, headerRow))
+                                .padding(
+                                    start = Dimens.screenPadding,
+                                    end = Dimens.screenPadding,
+                                    top = if (index == 0) Dimens.space8 else Dimens.sectionGap,
+                                    bottom = Dimens.space4,
+                                )
+                                .semantics { heading() },
+                        )
+                    }
+                    val firstRow = row
+                    row += section.items.size
+                    itemsIndexed(section.items, key = { _, it -> it.reminder.id }) { i, item ->
+                        ReminderRow(
+                            reminder = item.reminder,
+                            today = state.today,
+                            documentTitle = item.documentTitle,
+                            onToggle = { viewModel.setEnabled(item.reminder, it) },
+                            onDelete = { viewModel.delete(item.reminder) },
+                            onClick = { onOpenDocument(item.reminder.documentId) },
+                            modifier = animateListItem(Modifier.riseIn(entrance, firstRow + i)),
+                        )
+                    }
                 }
             }
         }

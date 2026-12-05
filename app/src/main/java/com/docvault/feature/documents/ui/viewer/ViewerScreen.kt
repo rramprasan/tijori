@@ -1,5 +1,7 @@
 package com.docvault.feature.documents.ui.viewer
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.accessibility.AccessibilityManager
@@ -26,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,23 +42,23 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -80,6 +81,12 @@ import com.docvault.core.designsystem.component.BackButton
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.ImmersiveSystemBars
 import com.docvault.core.designsystem.component.LightSystemBarIcons
+import com.docvault.core.designsystem.component.LoadingContent
+import com.docvault.core.designsystem.component.RollingText
+import com.docvault.core.designsystem.component.SkeletonDefaults
+import com.docvault.core.designsystem.component.ViewerSkeleton
+import com.docvault.core.designsystem.component.rememberRollDirection
+import com.docvault.core.designsystem.component.skeleton
 import com.docvault.core.designsystem.component.SnackbarKind
 import com.docvault.core.designsystem.component.ZoomableBox
 import com.docvault.core.designsystem.component.showSnackbar
@@ -155,13 +162,20 @@ fun ViewerScreen(
             .background(ViewerBackground)
             .pointerInput(Unit) { detectTapGestures(onTap = { toggleChrome() }) },
     ) {
-        when (val s = state) {
-            // TODO(section-11): group E replaces this spinner with a skeleton.
-            ViewerUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = ViewerOnBackground)
-            ViewerUiState.NotFound -> CenteredMessage(stringResource(R.string.viewer_not_found))
-            is ViewerUiState.Unreadable -> CenteredMessage(stringResource(R.string.viewer_pdf_unreadable))
-            is ViewerUiState.Image -> ImageContent(s.attachment, onTap = toggleChrome)
-            is ViewerUiState.Pdf -> PdfContent(s.pageAspectRatios, viewModel::renderPage, pdfListState, onTap = toggleChrome)
+        // Nothing for 200 ms, then a page-shaped skeleton on black; the file cross-fades in.
+        LoadingContent(
+            loading = state == ViewerUiState.Loading,
+            skeleton = { ViewerSkeleton() },
+            skeletonColors = SkeletonDefaults.OnBlack,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            when (val s = state) {
+                ViewerUiState.Loading -> Unit
+                ViewerUiState.NotFound -> CenteredMessage(stringResource(R.string.viewer_not_found))
+                is ViewerUiState.Unreadable -> CenteredMessage(stringResource(R.string.viewer_pdf_unreadable))
+                is ViewerUiState.Image -> ImageContent(s.attachment, onTap = toggleChrome)
+                is ViewerUiState.Pdf -> PdfContent(s.pageAspectRatios, viewModel::renderPage, pdfListState, onTap = toggleChrome)
+            }
         }
 
         val reducedMotion = LocalReducedMotion.current
@@ -262,10 +276,14 @@ private fun PagePill(page: Int, pageCount: Int, modifier: Modifier = Modifier) {
             liveRegion = LiveRegionMode.Polite
         },
     ) {
-        Text(
+        // The page number rolls up / down as pages scroll by (section 11 E); TalkBack uses the description.
+        RollingText(
             text = stringResource(R.string.viewer_page_pill, page, pageCount),
+            rollUp = rememberRollDirection(page.toLong()),
             style = MaterialTheme.typography.labelLarge.tabularNumbers(),
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            modifier = Modifier
+                .clearAndSetSemantics {}
+                .padding(horizontal = 14.dp, vertical = 6.dp),
         )
     }
 }
@@ -322,18 +340,22 @@ private fun PdfPage(
         val bitmap by produceState<ImageBitmap?>(initialValue = null, index, widthPx) {
             value = renderPage(index, widthPx)?.asImageBitmap()
         }
-        val page = bitmap
-        if (page == null) {
-            // TODO(section-11): group E replaces this spinner with a skeleton.
-            CircularProgressIndicator(Modifier.align(Alignment.Center))
-        } else {
-            ZoomableBox(modifier = Modifier.fillMaxSize(), onTap = onTap) {
-                Image(
-                    bitmap = page,
-                    contentDescription = stringResource(R.string.viewer_page_cd, index + 1),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
+        // A white page while it renders; after 200 ms a soft shimmer crosses it, then the page fades in.
+        LoadingContent(
+            loading = bitmap == null,
+            skeleton = { Box(Modifier.fillMaxSize().skeleton(RectangleShape)) },
+            skeletonColors = SkeletonDefaults.OnPaper,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            bitmap?.let { page ->
+                ZoomableBox(modifier = Modifier.fillMaxSize(), onTap = onTap) {
+                    Image(
+                        bitmap = page,
+                        contentDescription = stringResource(R.string.viewer_page_cd, index + 1),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }

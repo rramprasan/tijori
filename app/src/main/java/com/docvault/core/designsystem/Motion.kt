@@ -1,5 +1,7 @@
 package com.docvault.core.designsystem
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
@@ -17,15 +19,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Density
@@ -152,7 +153,33 @@ object Motion {
     /** The screen under a container transform, coming back (the container shrinks into it). */
     fun containerHoldEnter(reducedMotion: Boolean): EnterTransition =
         if (reducedMotion) EnterTransition.None else fadeIn(tween(DURATION_MEDIUM, easing = EmphasizedDecelerate))
+
+    /** A popped screen shrinks to this scale (predictive back, section 11 E). */
+    const val PREDICTIVE_BACK_SCALE = 0.9f
+
+    /** Corner radius a popped screen reaches while it shrinks. */
+    val PredictiveBackCorner = 28.dp
+
+    /**
+     * A pushed screen being popped: it slides [SharedAxisOffset] towards the end and shrinks to
+     * [PREDICTIVE_BACK_SCALE], staying opaque for the first two thirds and fading only in the last
+     * [DURATION_XSHORT]. While a predictive back gesture seeks this transition the page follows the
+     * finger as a solid card over the screen below; a back button plays it in [DURATION_MEDIUM].
+     */
+    fun popExit(density: Density, reducedMotion: Boolean): ExitTransition {
+        if (reducedMotion) return ExitTransition.None
+        val offset = with(density) { SharedAxisOffset.roundToPx() }
+        return slideOutHorizontally(tween(DURATION_MEDIUM, easing = Emphasized)) { offset } +
+            scaleOut(tween(DURATION_MEDIUM, easing = Emphasized), targetScale = PREDICTIVE_BACK_SCALE) +
+            fadeOut(tween(DURATION_XSHORT, delayMillis = DURATION_MEDIUM - DURATION_XSHORT, easing = EmphasizedAccelerate))
+    }
 }
+
+/**
+ * True while something covers the whole app (the lock screen). One-time moments that should be
+ * seen, like Home's stats counting up, wait until it is false.
+ */
+val LocalAppCovered = compositionLocalOf { false }
 
 /**
  * Whether the system "Remove animations" setting is on, for the whole app ([DocVaultTheme]
