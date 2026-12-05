@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0B5563</color>
+    <color name="ic_launcher_foreground">#FFFFFF</color>
+    <color name="ic_launcher_accent">#F9A825</color>
+    <!-- Folder icon (section 10, D60): pale teal pocket and back paper from the brand palette. -->
+    <color name="ic_launcher_folder">#B7EAF5</color>
+    <color name="ic_launcher_paper_back">#83D2E3</color>
+    <color name="window_background_light">#F6FAFB</color>
+    <color name="window_background_dark">#0A1214</color>
+</resources>

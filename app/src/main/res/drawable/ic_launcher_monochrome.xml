@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Themed (monochrome) launcher icon, Android 13+ (section 10, D60): the same folder in one color.
+    The launcher tints it; only the alpha matters, so parts are separated by gaps, cut-outs
+    (even-odd fill) and a lighter back paper.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Back paper, lighter -->
+    <group
+        android:pivotX="45"
+        android:pivotY="44"
+        android:rotation="-8">
+        <path
+            android:fillAlpha="0.5"
+            android:fillColor="#FF000000"
+            android:pathData="M35,32 H55 A3,3 0 0 1 58,35 V44 H32 V35 A3,3 0 0 1 35,32 Z" />
+    </group>
+
+    <!-- Front paper, ending just above the pocket; folded corner and text lines cut out -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M43,27 H63 L71,35 V44.5 H40 V30 A3,3 0 0 1 43,27 Z M46,35 H59 A1.25,1.25 0 0 1 59,37.5 H46 A1.25,1.25 0 0 1 46,35 Z M46,40.5 H63 A1.25,1.25 0 0 1 63,43 H46 A1.25,1.25 0 0 1 46,40.5 Z" />
+
+    <!-- Pocket with the keyhole cut out; a thin gap separates the clasp -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M36,47 H44 V76 H36 A6,6 0 0 1 30,70 V53 A6,6 0 0 1 36,47 Z M36.6,65 L37.55,58.92 A2.6,2.6 0 1 1 39.45,58.92 L40.4,65 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M46,47 H72 A6,6 0 0 1 78,53 V70 A6,6 0 0 1 72,76 H46 Z M54,62 H70 A1.5,1.5 0 0 1 70,65 H54 A1.5,1.5 0 0 1 54,62 Z" />
+</vector>

@@ -1,0 +1,545 @@
+<resources>
+    <string name="app_name">Tijori</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_documents">Documents</string>
+    <string name="nav_reminders">Reminders</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Settings (section 6: security; more in sections 7 and 8) -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_security">Security</string>
+    <string name="settings_lock_app">Lock app</string>
+    <string name="settings_lock_app_summary">Ask for your fingerprint, face or screen lock when you open Tijori</string>
+    <string name="settings_lock_after">Lock after</string>
+    <string name="settings_hide_in_recents">Hide in recent apps</string>
+    <string name="settings_hide_in_recents_summary">Hide Tijori’s screen in the app switcher and block screenshots</string>
+    <string name="settings_encryption_note">Your documents and their details are encrypted on this phone. Nothing is ever uploaded.</string>
+    <string name="settings_no_screen_lock_title">Set up a screen lock first</string>
+    <string name="settings_no_screen_lock_body">App lock uses your phone’s fingerprint, face, PIN, pattern or password. Set up a screen lock in your phone’s settings, then try again.</string>
+    <string name="lock_timeout_immediately">Immediately</string>
+    <string name="lock_timeout_1_min">After 1 minute in the background</string>
+    <string name="lock_timeout_5_min">After 5 minutes in the background</string>
+    <string name="lock_timeout_15_min">After 15 minutes in the background</string>
+    <string name="lock_timeout_30_min">After 30 minutes in the background</string>
+
+    <!-- App lock (section 6) -->
+    <string name="lock_title">Tijori is locked</string>
+    <string name="lock_body">Unlock with your fingerprint, face or screen lock to see your documents.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_prompt_title">Unlock Tijori</string>
+    <string name="lock_prompt_subtitle">Use your fingerprint, face or screen lock</string>
+    <string name="lock_confirm_title">Confirm it’s you</string>
+    <string name="lock_error_generic">Couldn’t confirm it’s you. Try again.</string>
+    <string name="lock_no_screen_lock">Your phone no longer has a screen lock, so Tijori can’t be locked. Set one up, or continue and app lock will be turned off.</string>
+    <string name="lock_continue_without">Continue without app lock</string>
+    <string name="lock_open_security_settings">Open security settings</string>
+
+    <!-- Default categories (seeded into the database on first launch, renamable later) -->
+    <string name="category_bills">Bills</string>
+    <string name="category_insurance">Insurance</string>
+    <string name="category_warranty">Warranty</string>
+    <string name="category_identity">Identity</string>
+    <string name="category_medical">Medical</string>
+    <string name="category_vehicle">Vehicle</string>
+    <string name="category_property">Property</string>
+    <string name="category_education">Education</string>
+    <string name="category_tax">Tax</string>
+    <string name="category_other">Other</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Back</string>
+    <string name="action_more">More options</string>
+    <string name="action_add_document">Add document</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_manage">Manage</string>
+    <string name="action_see_all">See all</string>
+    <string name="action_share_file">Share file</string>
+    <string name="action_favorite">Add to favorites</string>
+    <string name="action_unfavorite">Remove from favorites</string>
+    <string name="action_undo">Undo</string>
+
+    <!-- Files: import errors and results (section 3) -->
+    <string name="file_error_too_large">“%1$s” is larger than %2$d MB and was not added.</string>
+    <string name="file_error_unsupported">“%1$s” is not a PDF or an image, so it was not added.</string>
+    <string name="file_error_unreadable">“%1$s” could not be read or saved.</string>
+    <plurals name="file_error_and_more">
+        <item quantity="one">%1$s (and %2$d more file)</item>
+        <item quantity="other">%1$s (and %2$d more files)</item>
+    </plurals>
+    <string name="camera_unavailable">No camera app found on this device.</string>
+    <string name="scanner_failed">The document scanner couldn’t open. You can take a photo instead.</string>
+    <string name="attachment_kind_pdf">PDF</string>
+    <string name="attachment_kind_image">Image</string>
+
+    <!-- Viewer -->
+    <string name="viewer_share">Share</string>
+    <string name="viewer_open_with">Open with</string>
+    <string name="viewer_no_app">No app on this device can open this file.</string>
+    <string name="viewer_share_failed">This file couldn’t be prepared for sharing.</string>
+    <string name="viewer_not_found">This file no longer exists.</string>
+    <string name="viewer_pdf_unreadable">This PDF can’t be shown here. It may be password-protected or damaged. You can still share it or open it with another app.</string>
+    <string name="viewer_page_counter">Page %1$d of %2$d</string>
+    <string name="viewer_page_cd">Page %1$d</string>
+
+    <!-- Home -->
+    <string name="offline_badge">Works offline · stored only on this phone</string>
+    <string name="home_tagline">Your private vault, kept only on this phone</string>
+    <string name="home_search_pill">Search documents</string>
+    <!-- Section 11: Home greeting ("Good morning · Saturday, 5 December") and hero stat labels (the number is shown above them). -->
+    <string name="home_greeting_morning">Good morning</string>
+    <string name="home_greeting_afternoon">Good afternoon</string>
+    <string name="home_greeting_evening">Good evening</string>
+    <string name="home_greeting_with_date">%1$s · %2$s</string>
+    <plurals name="home_stat_label_documents">
+        <item quantity="one">document</item>
+        <item quantity="other">documents</item>
+    </plurals>
+    <plurals name="home_stat_label_expiring">
+        <item quantity="one">expiring soon</item>
+        <item quantity="other">expiring soon</item>
+    </plurals>
+    <plurals name="home_stat_label_expired">
+        <item quantity="one">expired</item>
+        <item quantity="other">expired</item>
+    </plurals>
+    <string name="home_card_today">Today</string>
+    <string name="home_card_expired">Expired</string>
+    <string name="home_card_yesterday">Yesterday</string>
+    <plurals name="home_card_days_left">
+        <item quantity="one">day left</item>
+        <item quantity="other">days left</item>
+    </plurals>
+    <plurals name="home_card_days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+    <string name="home_empty_title">Your vault is empty</string>
+    <string name="home_empty_body">Add a bill, policy, warranty or ID. Pick a file or take a photo, choose a category and you’re done.</string>
+    <string name="home_expiring_soon">Expiring soon</string>
+    <string name="home_categories">Categories</string>
+    <string name="home_favorites">Favorites</string>
+    <string name="home_recent">Recent</string>
+    <plurals name="document_count">
+        <item quantity="one">%d document</item>
+        <item quantity="other">%d documents</item>
+    </plurals>
+
+    <!-- Expiry badges -->
+    <plurals name="expiry_expired_days_ago">
+        <item quantity="one">Expired %d day ago</item>
+        <item quantity="other">Expired %d days ago</item>
+    </plurals>
+    <string name="expiry_today">Expires today</string>
+    <string name="expiry_yesterday">Expired yesterday</string>
+    <string name="expiry_tomorrow">Expires tomorrow</string>
+    <plurals name="expiry_in_days">
+        <item quantity="one">Expires in %d day</item>
+        <item quantity="other">Expires in %d days</item>
+    </plurals>
+    <string name="expiry_on_date">Expires %1$s</string>
+
+    <!-- Document list -->
+    <string name="documents_all">All documents</string>
+    <string name="documents_sort">Sort by</string>
+    <string name="sort_recently_added">Recently added</string>
+    <string name="sort_title">Title</string>
+    <string name="sort_expiry_date">Expiry date</string>
+    <string name="documents_sort_chip">Sort: %1$s</string>
+    <string name="documents_group_expired">Expired</string>
+    <string name="documents_group_no_date">No expiry date</string>
+    <!-- "This week · 3": a list section header with its item count. -->
+    <string name="section_header_count">%1$s · %2$d</string>
+    <string name="filter_has_expiry">Has expiry</string>
+    <string name="filter_expired">Expired</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="documents_empty_title">No documents yet</string>
+    <string name="documents_empty_body">Bills, insurance, warranties, IDs and more will be listed here.</string>
+    <string name="documents_filtered_empty_title">Nothing matches</string>
+    <string name="documents_filtered_empty_body">No documents match the selected filters.</string>
+    <string name="document_favorite">Favorite</string>
+
+    <!-- Document detail -->
+    <string name="detail_not_found_title">Document not found</string>
+    <string name="detail_not_found_body">It may have been deleted.</string>
+    <string name="detail_no_files">No files attached.</string>
+    <string name="detail_no_details">No other details.</string>
+    <string name="detail_reminders">Reminders</string>
+    <string name="detail_reminders_none">No reminders yet.</string>
+    <string name="detail_reminders_none_no_date">Add an expiry or due date to get reminders automatically, or add your own.</string>
+    <string name="detail_timestamps">Added %1$s · Updated %2$s</string>
+    <string name="document_deleted">“%1$s” deleted</string>
+    <string name="document_delete_undo_failed">The document couldn’t be brought back</string>
+    <string name="detail_share_choose">Share which file?</string>
+    <!-- Section 10: detail layout -->
+    <string name="detail_files">Files</string>
+    <string name="detail_facts">Details</string>
+    <string name="detail_copy">Copy</string>
+    <string name="detail_copied">Copied</string>
+    <string name="reminder_automatic">Automatic reminders</string>
+    <string name="reminder_automatic_expand">Show each automatic reminder</string>
+    <string name="reminder_automatic_collapse">Hide the automatic reminders</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+    <plurals name="reminder_summary_days_before">
+        <item quantity="one">%s day before</item>
+        <item quantity="other">%s days before</item>
+    </plurals>
+    <plurals name="reminder_summary_days_after">
+        <item quantity="one">%s day after</item>
+        <item quantity="other">%s days after</item>
+    </plurals>
+    <string name="reminder_summary_on_the_day">on the day</string>
+    <string name="reminder_summary_day_after">the day after</string>
+    <string name="reminder_summary_next">Next: %1$s</string>
+    <string name="reminder_summary_some_off">%1$d off</string>
+    <plurals name="attachment_pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <string name="reminder_expiry">Before the expiry date</string>
+    <plurals name="reminder_days_before">
+        <item quantity="one">%d day before</item>
+        <item quantity="other">%d days before</item>
+    </plurals>
+    <string name="reminder_on_the_day">On the day</string>
+    <string name="reminder_custom">Reminder</string>
+
+    <!-- Reminders (section 5) -->
+    <string name="reminders_title">Reminders</string>
+    <string name="reminders_this_week">This week</string>
+    <string name="reminders_this_month">This month</string>
+    <string name="reminders_later">Later</string>
+    <string name="reminders_empty_title">No upcoming reminders</string>
+    <string name="reminders_empty_body">Documents with an expiry or due date get reminders automatically. You can also add your own on a document’s page.</string>
+    <string name="reminder_day_after">The day after</string>
+    <plurals name="reminder_days_after">
+        <item quantity="one">%d day after</item>
+        <item quantity="other">%d days after</item>
+    </plurals>
+    <string name="reminder_due_now">Due now</string>
+    <string name="reminder_today">Today</string>
+    <string name="reminder_tomorrow">Tomorrow</string>
+    <string name="reminder_status_off">Off</string>
+    <string name="reminder_status_sent">Sent</string>
+    <string name="reminder_repeat_monthly">Every month</string>
+    <string name="reminder_repeat_yearly">Every year</string>
+    <string name="reminder_add">Add reminder</string>
+    <string name="reminder_add_title">Add reminder</string>
+    <string name="reminder_edit_title">Edit reminder</string>
+    <string name="reminder_field_date">Date</string>
+    <string name="reminder_field_message">Message (optional)</string>
+    <string name="reminder_field_message_hint">e.g. Renew the policy</string>
+    <string name="reminder_field_repeat">Repeat</string>
+    <string name="reminder_repeat_none">Once</string>
+    <string name="reminder_repeat_option_monthly">Monthly</string>
+    <string name="reminder_repeat_option_yearly">Yearly</string>
+    <string name="reminder_error_past">Pick today or a later date</string>
+    <string name="reminder_toggle">Reminder: %1$s</string>
+    <string name="reminder_delete">Delete reminder: %1$s</string>
+    <string name="reminder_deleted">Reminder deleted</string>
+    <string name="notifications_off_title">Notifications are off</string>
+    <string name="notifications_off_body">Tijori can’t remind you before documents expire or fall due.</string>
+    <string name="notifications_turn_on">Turn on</string>
+    <!-- Debug builds only -->
+    <string name="reminder_debug_run_check">Run reminder check now</string>
+    <plurals name="reminder_check_done">
+        <item quantity="one">Reminder check done: %d notification posted</item>
+        <item quantity="other">Reminder check done: %d notifications posted</item>
+    </plurals>
+    <string name="reminder_check_failed">Reminder check failed</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_reminders">Reminders</string>
+    <string name="notification_channel_reminders_description">Before documents expire or bills fall due</string>
+    <string name="notification_action_renewed">Mark as renewed</string>
+    <string name="notification_public_text">You have a document reminder</string>
+    <plurals name="notification_summary_title">
+        <item quantity="one">%d document needs your attention</item>
+        <item quantity="other">%d documents need your attention</item>
+    </plurals>
+
+    <!-- Add / edit document -->
+    <string name="edit_title_add">Add document</string>
+    <string name="edit_title_edit">Edit document</string>
+    <string name="edit_files">Files</string>
+    <string name="edit_no_files">No files yet. Add PDFs or images, or take a photo.</string>
+    <string name="edit_add_files">Add files</string>
+    <string name="edit_take_photo">Take photo</string>
+    <string name="edit_scan_document">Scan document</string>
+    <string name="edit_scan_document_description">Scan document: finds the page edges, straightens and cleans up, several pages at once</string>
+    <string name="edit_remove_file">Remove %1$s</string>
+    <string name="edit_combine_pdf">Save photos as one PDF</string>
+    <string name="edit_error_title">Enter a title</string>
+    <string name="edit_error_category">Choose a category</string>
+    <string name="edit_error_amount">Enter a number, e.g. 1499.50</string>
+    <string name="edit_error_currency">Unknown currency code</string>
+    <string name="edit_discard_title">Discard changes?</string>
+    <string name="edit_discard_body">Your changes and any new files will be lost.</string>
+    <string name="edit_keep_editing">Keep editing</string>
+    <string name="date_field_placeholder">Not set</string>
+    <string name="date_field_clear">Clear %1$s</string>
+    <string name="date_field_pick">Pick %1$s</string>
+
+    <!-- Document fields (labels change by category, see CategoryFieldLabels) -->
+    <string name="field_title_required">Title *</string>
+    <string name="field_category_required">Category *</string>
+    <string name="field_currency">Currency</string>
+    <string name="field_notes">Notes</string>
+    <string name="field_favorite">Favorite</string>
+    <string name="field_provider">Provider / issuer</string>
+    <string name="field_reference">Reference number</string>
+    <string name="field_issue_date">Issue date</string>
+    <string name="field_expiry_date">Expiry / due date</string>
+    <string name="field_amount">Amount</string>
+    <string name="field_biller">Biller</string>
+    <string name="field_bill_number">Bill / account number</string>
+    <string name="field_bill_date">Bill date</string>
+    <string name="field_due_date">Due date</string>
+    <string name="field_amount_due">Amount due</string>
+    <string name="field_insurer">Insurer</string>
+    <string name="field_policy_number">Policy number</string>
+    <string name="field_policy_start">Policy start</string>
+    <string name="field_renewal_date">Renewal date</string>
+    <string name="field_premium">Premium</string>
+    <string name="field_shop_brand">Shop / brand</string>
+    <string name="field_serial_number">Serial number</string>
+    <string name="field_purchase_date">Purchase date</string>
+    <string name="field_warranty_ends">Warranty ends</string>
+    <string name="field_price">Price</string>
+    <string name="field_issued_by">Issued by</string>
+    <string name="field_id_number">ID number</string>
+    <string name="field_valid_until">Valid until</string>
+    <string name="field_fee">Fee</string>
+    <string name="field_doctor_hospital">Doctor / hospital</string>
+    <string name="field_record_number">Record number</string>
+    <string name="field_visit_date">Visit date</string>
+    <string name="field_follow_up_date">Follow-up date</string>
+    <string name="field_registration_number">Registration / policy number</string>
+    <string name="field_institution">Institution</string>
+    <string name="field_certificate_number">Certificate / roll number</string>
+    <string name="field_filing_date">Filing date</string>
+
+    <!-- Search -->
+    <string name="search_title">Search</string>
+    <string name="search_hint">Search title, provider, number, notes</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_intro">Find documents by title, provider, reference number or notes.</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_clear_recent">Clear</string>
+    <string name="search_remove_recent">Remove “%1$s” from recent searches</string>
+    <string name="search_no_results_title">No results</string>
+    <string name="search_no_results_body">Nothing found for “%1$s”.</string>
+
+    <!-- Manage categories -->
+    <string name="categories_title">Categories</string>
+    <string name="categories_add">Add category</string>
+    <string name="categories_edit_title">Edit category</string>
+    <string name="categories_name">Name</string>
+    <string name="categories_icon">Icon</string>
+    <string name="categories_color">Color</string>
+    <string name="categories_error_blank">Enter a name</string>
+    <string name="categories_error_taken">A category with this name already exists</string>
+    <string name="categories_move_up">Move %1$s up</string>
+    <string name="categories_move_down">Move %1$s down</string>
+    <string name="categories_edit">Edit %1$s</string>
+    <string name="categories_delete">Delete %1$s</string>
+    <string name="categories_delete_title">Delete “%1$s”?</string>
+    <string name="categories_delete_body_empty">It has no documents.</string>
+    <plurals name="categories_delete_body">
+        <item quantity="one">Its %d document will move to Other.</item>
+        <item quantity="other">Its %d documents will move to Other.</item>
+    </plurals>
+    <!-- Backup & restore (section 7) -->
+    <string name="settings_section_backup">Backup</string>
+    <string name="settings_last_backup">Last backup: %1$s</string>
+    <string name="settings_last_backup_never">No backup yet</string>
+    <string name="settings_backup_reminder">Monthly backup reminder</string>
+    <string name="settings_backup_reminder_summary">Remind me if I haven’t made a backup in a month</string>
+    <string name="backup_title">Backup &amp; restore</string>
+    <string name="backup_intro">Save all your documents, files, categories and reminders in one backup file. Keep it on a computer, SD card or USB drive to move to a new phone or as a safe copy. Nothing is uploaded.</string>
+    <string name="backup_last_label">Last backup</string>
+    <string name="backup_last_never">Never</string>
+    <string name="backup_create">Create backup</string>
+    <string name="backup_restore">Restore from backup</string>
+    <string name="backup_hint_contents">You choose where the file is saved, such as Downloads, an SD card or a USB drive. From Downloads you can copy it to a computer.</string>
+    <string name="backup_hint_new_phone">On a new phone: install Tijori, copy the backup file onto the phone, then open Settings → Backup &amp; restore → Restore from backup.</string>
+    <string name="backup_unnamed_category">Restored category</string>
+
+    <string name="backup_password_title">Protect the backup with a password?</string>
+    <string name="backup_password_use">Use a password</string>
+    <string name="backup_password_label">Password</string>
+    <string name="backup_password_confirm_label">Repeat password</string>
+    <string name="backup_password_show">Show password</string>
+    <string name="backup_password_too_short">Use at least %1$d characters</string>
+    <string name="backup_password_mismatch">The passwords don’t match</string>
+    <string name="backup_password_warning">If you forget this password, the backup can’t be restored. Nobody can recover it.</string>
+    <string name="backup_password_none_warning">Without a password, anyone who gets the backup file can open your documents.</string>
+    <string name="backup_password_start">Back up</string>
+
+    <string name="restore_password_title">Enter the backup password</string>
+    <string name="restore_password_body">This backup is protected with a password.</string>
+    <string name="restore_password_continue">Continue</string>
+    <string name="restore_checking">Checking the backup…</string>
+    <string name="restore_confirm_title">Restore this backup?</string>
+    <string name="restore_confirm_created">Backup from %1$s</string>
+    <plurals name="restore_confirm_documents">
+        <item quantity="one">%d document</item>
+        <item quantity="other">%d documents</item>
+    </plurals>
+    <plurals name="restore_confirm_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <string name="restore_mode_merge">Merge</string>
+    <string name="restore_mode_merge_summary">Add the backup’s documents to the ones already here. Documents you already have (same title, number and category) are skipped.</string>
+    <string name="restore_mode_replace">Replace all data</string>
+    <string name="restore_mode_replace_summary">Delete everything currently in Tijori, then restore the backup.</string>
+    <string name="restore_mode_replace_warning">All documents, files, reminders and custom categories now in Tijori will be deleted.</string>
+    <string name="restore_confirm_action">Restore</string>
+
+    <string name="backup_progress_backing_up">Backing up…</string>
+    <string name="backup_progress_restoring">Restoring…</string>
+    <string name="backup_progress_saving">Saving restored documents…</string>
+    <string name="backup_progress_percent">%1$s %2$d%%</string>
+
+    <string name="backup_notification_backup_done">Backup saved</string>
+    <string name="backup_notification_restore_done">Restore complete</string>
+    <plurals name="backup_notification_documents">
+        <item quantity="one">%d document</item>
+        <item quantity="other">%d documents</item>
+    </plurals>
+    <string name="backup_done_body">The backup holds %1$s and %2$s.</string>
+    <plurals name="backup_done_skipped">
+        <item quantity="one">%d file couldn’t be read and was left out.</item>
+        <item quantity="other">%d files couldn’t be read and were left out.</item>
+    </plurals>
+    <string name="backup_done_keep_safe">Keep the file somewhere safe, such as a computer or an SD card.</string>
+    <string name="restore_done_body">Restored %1$s and %2$s.</string>
+    <plurals name="restore_done_duplicates">
+        <item quantity="one">%d document you already had was skipped.</item>
+        <item quantity="other">%d documents you already had were skipped.</item>
+    </plurals>
+    <plurals name="restore_done_missing_files">
+        <item quantity="one">%d file was missing from the backup.</item>
+        <item quantity="other">%d files were missing from the backup.</item>
+    </plurals>
+    <string name="backup_failed_title">Backup failed</string>
+    <string name="restore_failed_title">Can’t restore</string>
+
+    <string name="backup_error_password_required">This backup is protected with a password.</string>
+    <string name="backup_error_wrong_password">Wrong password.</string>
+    <string name="backup_error_not_a_backup">This file isn’t a Tijori backup.</string>
+    <string name="backup_error_newer_version">This backup was made by a newer version of Tijori. Update the app, then try again.</string>
+    <string name="backup_error_damaged">The backup file is damaged or incomplete.</string>
+    <string name="backup_error_no_space">There isn’t enough free space on this phone.</string>
+    <string name="backup_error_unreadable">The file couldn’t be opened.</string>
+    <string name="backup_error_write_failed">The backup file couldn’t be written. Check that there is enough space where you saved it, then try again.</string>
+    <string name="backup_error_interrupted">It was interrupted before it finished. Nothing was changed. Please start it again.</string>
+    <string name="backup_error_unknown">Something went wrong. Nothing was changed.</string>
+
+    <string name="notification_channel_backup">Backup &amp; restore</string>
+    <string name="notification_channel_backup_description">Progress and results of backups and restores, and the monthly backup reminder</string>
+    <string name="backup_reminder_title">Time to back up</string>
+    <string name="backup_reminder_text">Save a copy of your documents to a computer, SD card or USB drive.</string>
+
+    <!-- Section 8: Settings -->
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Match wallpaper colors</string>
+    <string name="settings_dynamic_color_summary">Use your wallpaper’s colors instead of Tijori’s teal</string>
+    <string name="settings_section_reminders">Reminders</string>
+    <string name="settings_reminder_days">Remind me before</string>
+    <string name="settings_reminder_days_summary">%1$s before, plus on the day and the day after</string>
+    <string name="settings_reminder_days_none">Only on the day and the day after</string>
+    <plurals name="settings_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="settings_days_before">
+        <item quantity="one">%d day before</item>
+        <item quantity="other">%d days before</item>
+    </plurals>
+    <string name="settings_reminder_days_note">You’re also reminded on the day and the day after. Changes apply to documents whose expiry or due date you set or change from now on.</string>
+    <string name="settings_reminder_time">Reminder time</string>
+    <string name="settings_reminder_time_note">Android may deliver reminders a little later to save battery.</string>
+    <string name="settings_section_documents">Documents</string>
+    <string name="settings_currency">Default currency</string>
+    <string name="settings_currency_search">Search currencies</string>
+    <string name="settings_currency_device">Phone default (%1$s)</string>
+    <string name="settings_currency_option">%1$s · %2$s</string>
+    <string name="settings_section_storage">Storage</string>
+    <string name="settings_storage_used">Storage used</string>
+    <string name="settings_storage_measuring">Measuring…</string>
+    <string name="settings_storage_summary">%1$s in total · files %2$s · database %3$s · thumbnails %4$s</string>
+    <string name="settings_clear_thumbnails">Clear thumbnail cache</string>
+    <string name="settings_clear_thumbnails_summary">Previews are made again when you next see them</string>
+    <string name="settings_thumbnails_cleared">Thumbnail cache cleared</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_offline_promise">This app works fully offline and never uses the internet. It has no internet permission, no accounts, no ads and no tracking.</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
+    <string name="privacy_policy_text">Tijori does not collect, share or sell any data.
+
+Everything you add — documents, files, dates, amounts and notes — is stored only on this phone, encrypted. The app has no internet permission, so it cannot send anything anywhere. There are no accounts, ads, analytics or crash reporting. (The Google document scanner library includes Google’s usage-logging code; without the internet permission it can’t send anything from Tijori.)
+
+Android’s own cloud backup is switched off for Tijori. Your documents leave the phone only when you choose to: when you share a file with another app, or when you save a backup file to a place you pick (optionally protected with a password).
+
+Permissions: notifications (reminders), biometrics (app lock) and running in the foreground (backup and restore). The camera and file picker are opened only when you tap them. “Scan document” opens Google’s document scanner, which is part of Google Play services and works on this phone; Tijori receives only the scanned pages. Google Play services is covered by Google’s own privacy policy.
+
+Uninstalling Tijori deletes all of its data from this phone.</string>
+    <string name="licenses_title">Open-source licenses</string>
+    <string name="licenses_intro">Tijori is built with these open-source libraries. Tap one to read its license.</string>
+    <string name="license_apache_2_0">Apache License 2.0</string>
+    <string name="license_bsd_sqlcipher">SQLCipher Community Edition license (BSD-style)</string>
+    <string name="license_public_domain">Public domain</string>
+    <string name="license_ofl_1_1">SIL Open Font License 1.1</string>
+    <string name="license_google_play_services">Google APIs Terms of Service (not open source)</string>
+
+    <!-- Section 8: Onboarding -->
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_page_of">Page %1$d of %2$d</string>
+    <string name="onboarding_welcome_title">Welcome to %1$s</string>
+    <string name="onboarding_welcome_body">Keep bills, insurance, warranties, IDs, medical and vehicle papers in one place, and find them in seconds.</string>
+    <string name="onboarding_offline_title">Private and offline</string>
+    <string name="onboarding_offline_body">Tijori never connects to the internet. Your documents stay on this phone, encrypted. Backups go only where you choose.</string>
+    <string name="onboarding_reminders_title">Never miss a date</string>
+    <string name="onboarding_reminders_body">Tijori reminds you before documents expire or bills fall due. Allow notifications so reminders can reach you.</string>
+    <string name="onboarding_allow_notifications">Allow notifications</string>
+    <string name="onboarding_turn_on_notifications">Turn on notifications</string>
+    <string name="onboarding_notifications_on">Notifications are on</string>
+
+    <!-- Section 8: Accessibility -->
+    <string name="categories_icon_option">Icon: %1$s</string>
+    <string name="category_icon_receipt">Receipt</string>
+    <string name="category_icon_shield">Shield</string>
+    <string name="category_icon_verified">Certificate</string>
+    <string name="category_icon_badge">ID card</string>
+    <string name="category_icon_medical">Medical</string>
+    <string name="category_icon_car">Car</string>
+    <string name="category_icon_home">House</string>
+    <string name="category_icon_school">School</string>
+    <string name="category_icon_tax">Tax</string>
+    <string name="category_icon_folder">Folder</string>
+    <string name="category_icon_cart">Shopping</string>
+    <string name="category_icon_build">Tools</string>
+    <string name="category_icon_person">Person</string>
+    <string name="category_icon_favorite">Heart</string>
+    <string name="category_icon_star">Star</string>
+    <string name="category_icon_lock">Lock</string>
+    <string name="category_icon_place">Place</string>
+    <string name="category_icon_email">Email</string>
+    <string name="category_icon_phone">Phone</string>
+    <string name="categories_color_option">Color %1$d of %2$d</string>
+</resources>

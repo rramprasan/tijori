@@ -1,0 +1,45 @@
+package com.docvault.core.database
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import com.docvault.feature.categories.data.CategoryDao
+import com.docvault.feature.categories.data.CategoryEntity
+import com.docvault.feature.documents.data.AttachmentDao
+import com.docvault.feature.documents.data.AttachmentEntity
+import com.docvault.feature.documents.data.DocumentDao
+import com.docvault.feature.documents.data.DocumentEntity
+import com.docvault.feature.documents.data.DocumentFtsEntity
+import com.docvault.feature.reminders.data.ReminderDao
+import com.docvault.feature.reminders.data.ReminderEntity
+
+/**
+ * The single Room database. Schema JSON is exported to `app/schemas/` (see app/build.gradle.kts).
+ *
+ * Any schema change must bump [version] and add a migration; never use destructive migration,
+ * the database holds the user's only copy of their document metadata.
+ *
+ * Opened through SQLCipher (encrypted at rest, see DatabaseEncryption / D39).
+ */
+@Database(
+    entities = [
+        CategoryEntity::class,
+        DocumentEntity::class,
+        DocumentFtsEntity::class,
+        AttachmentEntity::class,
+        ReminderEntity::class,
+    ],
+    version = 1,
+    exportSchema = true,
+)
+@TypeConverters(Converters::class)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun categoryDao(): CategoryDao
+    abstract fun documentDao(): DocumentDao
+    abstract fun attachmentDao(): AttachmentDao
+    abstract fun reminderDao(): ReminderDao
+
+    companion object {
+        const val NAME = "docvault.db"
+    }
+}

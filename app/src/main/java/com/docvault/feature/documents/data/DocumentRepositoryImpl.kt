@@ -1,0 +1,267 @@
+package com.docvault.feature.documents.data
+
+import android.net.Uri
+import android.util.Log
+import androidx.room.withTransaction
+import com.docvault.core.database.AppDatabase
+import com.docvault.core.files.FileImportException
+import com.docvault.core.files.FileStore
+import com.docvault.core.files.PdfPageRenderer
+import com.docvault.core.files.PendingFile
+import com.docvault.feature.categories.data.CategoryDao
+import com.docvault.feature.categories.domain.Category
+import com.docvault.feature.documents.domain.Attachment
+import com.docvault.feature.documents.domain.DeleteResult
+import com.docvault.feature.documents.domain.AttachmentImportResult
+import com.docvault.feature.documents.domain.Document
+import com.docvault.feature.documents.domain.DocumentDetails
+import com.docvault.feature.documents.domain.DocumentRepository
+import com.docvault.feature.reminders.data.ReminderDao
+import com.docvault.feature.reminders.data.ReminderEntity
+import com.docvault.feature.reminders.data.ReminderScheduler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+import java.time.LocalDate
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class DocumentRepositoryImpl @Inject constructor(
+    private val database: AppDatabase,
+    private val documentDao: DocumentDao,
+    private val attachmentDao: AttachmentDao,
+    private val fileStore: FileStore,
+    private val reminderScheduler: ReminderScheduler,
+    private val reminderDao: ReminderDao,
+    private val categoryDao: CategoryDao,
+) : DocumentRepository {
+
+    /** Rows of documents deleted with Undo still possible, by document id (process memory only). */
+    private val recentlyDeleted = ConcurrentHashMap<Long, DeletedDocument>()
+
+    private class DeletedDocument(
+        val document: DocumentEntity,
+        val attachments: List<AttachmentEntity>,
+        val reminders: List<ReminderEntity>,
+    )
+
+    override fun observeAll(): Flow<List<Document>> = documentDao.observeAll().mapToDomain()
+
+    override fun observeByCategory(categoryId: Long): Flow<List<Document>> =
+        documentDao.observeByCategory(categoryId).mapToDomain()
+
+    override fun observeFavorites(): Flow<List<Document>> = documentDao.observeFavorites().mapToDomain()
+
+    override fun observeRecent(limit: Int): Flow<List<Document>> =
+        documentDao.observeRecent(limit).mapToDomain()
+
+    override fun observeExpiringBetween(from: LocalDate, to: LocalDate): Flow<List<Document>> =
+        documentDao.observeExpiringBetween(from, to).mapToDomain()
+
+    override fun observeDetails(id: Long): Flow<DocumentDetails?> =
+        documentDao.observeWithDetails(id).map { it?.toDomain() }
+
+    override fun search(query: String): Flow<List<Document>> {
+        val ftsQuery = toFtsQuery(query) ?: return flowOf(emptyList())
+        return documentDao.search(ftsQuery).mapToDomain()
+    }
+
+    override fun observeCount(): Flow<Int> = documentDao.observeCount()
+
+    override suspend fun getById(id: Long): Document? = documentDao.getById(id)?.toDomain()
+
+    override suspend fun save(document: Document): Long {
+        val title = document.title.trim()
+        require(title.isNotEmpty()) { "Document title must not be blank" }
+        val now = Instant.now()
+        val cleaned = document.copy(
+            title = title,
+            provider = document.provider.trimToNull(),
+            referenceNumber = document.referenceNumber.trimToNull(),
+            currency = document.currency.trimToNull()?.uppercase(),
+            notes = document.notes.trimToNull(),
+            updatedAt = now,
+        )
+        // The document and its automatic expiry reminders change together.
+        return database.withTransaction {
+            if (cleaned.id == 0L) {
+                val id = documentDao.insert(cleaned.copy(createdAt = now).toEntity())
+                if (cleaned.expiryDate != null) reminderScheduler.syncExpiryReminders(id, cleaned.expiryDate)
+                id
+            } else {
+                val previous = documentDao.getById(cleaned.id)
+                // Keep the original creation time even if the caller passed a stale/default one.
+                val createdAt = previous?.createdAt ?: now
+                documentDao.update(cleaned.copy(createdAt = createdAt).toEntity())
+                // Only a new/changed/cleared date touches the reminders, so ones the user
+                // deleted or switched off stay that way while the date stays the same.
+                if (previous?.expiryDate != cleaned.expiryDate) {
+                    reminderScheduler.syncExpiryReminders(cleaned.id, cleaned.expiryDate)
+                }
+                cleaned.id
+            }
+        }
+    }
+
+    override suspend fun setFavorite(id: Long, isFavorite: Boolean) {
+        documentDao.setFavorite(id, isFavorite)
+    }
+
+    override suspend fun delete(id: Long) {
+        // Attachment and reminder rows go with the document (ON DELETE CASCADE).
+        documentDao.deleteById(id)
+        // Then the files: filesDir/vault/<id>/ and the document's cached thumbnails.
+        fileStore.deleteAllFor(id)
+    }
+
+    override suspend fun deleteWithUndo(id: Long): DeleteResult? {
+        val snapshot = database.withTransaction {
+            val document = documentDao.getById(id) ?: return@withTransaction null
+            val copy = DeletedDocument(document, attachmentDao.getByDocument(id), reminderDao.getByDocument(id))
+            documentDao.deleteById(id)
+            copy
+        } ?: return null
+        recentlyDeleted[id] = snapshot
+        val undoable = try {
+            fileStore.moveToTrash(id)
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not keep files of document $id for undo", e)
+            recentlyDeleted.remove(id)
+            fileStore.deleteAllFor(id)
+            false
+        }
+        return DeleteResult(documentId = id, title = snapshot.document.title, undoable = undoable)
+    }
+
+    override suspend fun undoDelete(id: Long): Boolean {
+        val snapshot = recentlyDeleted.remove(id) ?: return false
+        if (!fileStore.restoreFromTrash(id)) {
+            fileStore.emptyTrash(id)
+            return false
+        }
+        return try {
+            database.withTransaction {
+                // Same ids, so stored paths (vault/<id>/…) and notification ids stay valid.
+                // The category may have been deleted meanwhile: then the document goes to Other.
+                val categoryId = snapshot.document.categoryId
+                    .takeIf { categoryDao.getById(it) != null } ?: Category.OTHER_ID
+                documentDao.insert(snapshot.document.copy(categoryId = categoryId))
+                snapshot.attachments.forEach { attachmentDao.insert(it) }
+                snapshot.reminders.forEach { reminderDao.insert(it) }
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Undo delete of document $id failed", e)
+            fileStore.deleteAllFor(id)
+            false
+        }
+    }
+
+    override suspend fun finishDelete(id: Long) {
+        recentlyDeleted.remove(id)
+        fileStore.emptyTrash(id)
+    }
+
+    override fun observeAttachments(documentId: Long): Flow<List<Attachment>> =
+        attachmentDao.observeByDocument(documentId).map { rows -> rows.map(AttachmentEntity::toDomain) }
+
+    override fun observeCoverAttachments(): Flow<Map<Long, Attachment>> =
+        attachmentDao.observeFirstPerDocument().map { rows ->
+            rows.associate { it.documentId to it.toDomain() }
+        }
+
+    override suspend fun addAttachment(attachment: Attachment): Long {
+        val createdAt = if (attachment.createdAt == Instant.EPOCH) Instant.now() else attachment.createdAt
+        return attachmentDao.insert(attachment.copy(id = 0, createdAt = createdAt).toEntity())
+    }
+
+    override suspend fun deleteAttachment(attachment: Attachment) {
+        attachmentDao.delete(attachment.toEntity())
+        fileStore.delete(attachment)
+    }
+
+    override suspend fun getAttachment(id: Long): Attachment? = attachmentDao.getById(id)?.toDomain()
+
+    override suspend fun importAttachments(documentId: Long, sources: List<Uri>): AttachmentImportResult =
+        importEach(sources) { uri -> fileStore.importFromUri(documentId, uri) }
+
+    override suspend fun attachPendingFiles(documentId: Long, files: List<PendingFile>): AttachmentImportResult =
+        importEach(files) { pending -> fileStore.importPending(documentId, pending) }
+
+    override suspend fun attachImagesAsPdf(
+        documentId: Long,
+        images: List<PendingFile>,
+        displayName: String,
+    ): AttachmentImportResult =
+        importEach(listOf(images)) { fileStore.importImagesAsPdf(documentId, it, displayName) }
+
+    override suspend fun shareableUri(attachment: Attachment): Uri = fileStore.shareableUri(attachment)
+
+    override suspend fun openPdf(attachment: Attachment): PdfPageRenderer = fileStore.openPdf(attachment)
+
+    /**
+     * Stores each source with [store], then records the row. If the row cannot be inserted
+     * (e.g. the document was deleted meanwhile) the copied file is removed again.
+     */
+    private suspend fun <T> importEach(
+        sources: List<T>,
+        store: suspend (T) -> Attachment,
+    ): AttachmentImportResult {
+        val saved = mutableListOf<Attachment>()
+        val failures = mutableListOf<FileImportException>()
+        for (source in sources) {
+            val stored = try {
+                store(source)
+            } catch (e: FileImportException) {
+                failures += e
+                continue
+            }
+            try {
+                val id = attachmentDao.insert(stored.toEntity())
+                saved += stored.copy(id = id)
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { fileStore.delete(stored) }
+                throw e
+            } catch (e: Exception) {
+                fileStore.delete(stored)
+                failures += FileImportException.Unreadable(stored.displayName, e)
+            }
+        }
+        return AttachmentImportResult(saved, failures)
+    }
+
+    private fun Flow<List<DocumentEntity>>.mapToDomain(): Flow<List<Document>> =
+        map { rows -> rows.map(DocumentEntity::toDomain) }
+
+    private fun String?.trimToNull(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
+
+    companion object {
+        private const val TAG = "DocumentRepository"
+
+        /**
+         * Turns free text into a safe FTS4 MATCH expression: every word becomes a prefix term
+         * and all terms must match (implicit AND). Punctuation (quotes, `-`, `*`, `:` ...) is
+         * dropped so user input can never form FTS operators or a syntax error.
+         * Returns null when nothing searchable remains.
+         */
+        internal fun toFtsQuery(input: String): String? {
+            val words = input
+                .map { if (it.isLetterOrDigit()) it else ' ' }
+                .joinToString("")
+                .split(' ')
+                .filter { it.isNotEmpty() }
+            if (words.isEmpty()) return null
+            return words.joinToString(" ") { "$it*" }
+        }
+    }
+}

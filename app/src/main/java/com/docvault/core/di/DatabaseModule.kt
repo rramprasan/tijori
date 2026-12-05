@@ -1,0 +1,114 @@
+package com.docvault.core.di
+
+import android.content.Context
+import androidx.room.Room
+import com.docvault.core.database.AppDatabase
+import com.docvault.core.database.DatabaseEncryption
+import com.docvault.core.database.SeedDatabaseCallback
+import com.docvault.feature.backup.data.BackupRepositoryImpl
+import com.docvault.feature.backup.domain.BackupRepository
+import com.docvault.feature.categories.data.CategoryDao
+import com.docvault.feature.categories.data.CategoryRepositoryImpl
+import com.docvault.feature.categories.domain.CategoryRepository
+import com.docvault.feature.documents.data.AttachmentDao
+import com.docvault.feature.documents.data.DocumentDao
+import com.docvault.feature.documents.data.DocumentRepositoryImpl
+import com.docvault.feature.documents.data.PendingFilesRepositoryImpl
+import com.docvault.feature.documents.domain.DocumentRepository
+import com.docvault.feature.documents.domain.PendingFilesRepository
+import com.docvault.feature.reminders.data.ReminderDao
+import com.docvault.feature.reminders.data.ReminderPreferencesRepositoryImpl
+import com.docvault.feature.reminders.data.ReminderRepositoryImpl
+import com.docvault.feature.reminders.domain.ReminderPreferencesRepository
+import com.docvault.feature.reminders.domain.ReminderRepository
+import com.docvault.feature.search.data.RecentSearchesRepositoryImpl
+import com.docvault.feature.security.data.SecuritySettingsRepositoryImpl
+import com.docvault.feature.security.domain.SecuritySettingsRepository
+import com.docvault.feature.search.domain.RecentSearchesRepository
+import com.docvault.core.datastore.SettingsRepository
+import com.docvault.core.datastore.SettingsRepositoryImpl
+import com.docvault.feature.settings.data.StorageRepositoryImpl
+import com.docvault.feature.settings.domain.StorageRepository
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+/** Provides the Room database (encrypted with SQLCipher, section 6) and its DAOs. */
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideDatabase(
+        @ApplicationContext context: Context,
+        encryption: DatabaseEncryption,
+    ): AppDatabase =
+        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
+            .openHelperFactory(encryption.openHelperFactory())
+            .addCallback(SeedDatabaseCallback(context))
+            // No fallbackToDestructiveMigration(): user data must survive schema changes.
+            .build()
+
+    @Provides
+    fun provideCategoryDao(db: AppDatabase): CategoryDao = db.categoryDao()
+
+    @Provides
+    fun provideDocumentDao(db: AppDatabase): DocumentDao = db.documentDao()
+
+    @Provides
+    fun provideAttachmentDao(db: AppDatabase): AttachmentDao = db.attachmentDao()
+
+    @Provides
+    fun provideReminderDao(db: AppDatabase): ReminderDao = db.reminderDao()
+}
+
+/** Binds repository interfaces (domain) to their implementations (data: Room, DataStore). */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindCategoryRepository(impl: CategoryRepositoryImpl): CategoryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindDocumentRepository(impl: DocumentRepositoryImpl): DocumentRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPendingFilesRepository(impl: PendingFilesRepositoryImpl): PendingFilesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindReminderRepository(impl: ReminderRepositoryImpl): ReminderRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindReminderPreferencesRepository(impl: ReminderPreferencesRepositoryImpl): ReminderPreferencesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSecuritySettingsRepository(impl: SecuritySettingsRepositoryImpl): SecuritySettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRecentSearchesRepository(impl: RecentSearchesRepositoryImpl): RecentSearchesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindStorageRepository(impl: StorageRepositoryImpl): StorageRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindBackupRepository(impl: BackupRepositoryImpl): BackupRepository
+}

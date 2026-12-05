@@ -1,0 +1,34 @@
+package com.docvault.core.datastore
+
+import com.docvault.feature.reminders.domain.ReminderDefaults
+import java.time.LocalTime
+
+/** Light / dark appearance. [SYSTEM] follows the phone's dark theme setting. */
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+    ;
+
+    companion object {
+        fun fromName(name: String?): ThemeMode = entries.firstOrNull { it.name == name } ?: SYSTEM
+    }
+}
+
+/**
+ * User preferences from Settings (section 8), kept in the app's DataStore (D28).
+ *
+ * @property reminderDaysBefore days before an expiry/due date for the automatic reminders, a
+ *  subset of [ReminderDefaults.AVAILABLE_DAYS_BEFORE]; may be empty ("on the day" and "the day
+ *  after" are always added, D30).
+ * @property reminderTime time of day for the daily reminder check.
+ * @property defaultCurrency ISO 4217 code for new documents, or null for the phone's currency.
+ */
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** "Match wallpaper colors" (Material You). Off by default: the brand palette first (section 11, Q1). */
+    val dynamicColor: Boolean = false,
+    val reminderDaysBefore: Set<Int> = ReminderDefaults.DAYS_BEFORE.toSet(),
+    val reminderTime: LocalTime = ReminderDefaults.CHECK_TIME,
+    val defaultCurrency: String? = null,
+)

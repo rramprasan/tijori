@@ -1,0 +1,223 @@
+package com.docvault.feature.backup.data
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.util.Log
+import androidx.room.withTransaction
+import com.docvault.BuildConfig
+import com.docvault.core.database.AppDatabase
+import com.docvault.core.files.FileStore
+import com.docvault.core.files.MimeTypes
+import com.docvault.feature.backup.domain.BackupError
+import com.docvault.feature.backup.domain.BackupException
+import com.docvault.feature.backup.domain.BackupResult
+import com.docvault.feature.categories.data.CategoryDao
+import com.docvault.feature.categories.data.CategoryEntity
+import com.docvault.feature.documents.data.AttachmentDao
+import com.docvault.feature.documents.data.AttachmentEntity
+import com.docvault.feature.documents.data.DocumentDao
+import com.docvault.feature.documents.data.DocumentEntity
+import com.docvault.feature.documents.data.toDomain
+import com.docvault.feature.reminders.data.ReminderDao
+import com.docvault.feature.reminders.data.ReminderEntity
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.BufferedOutputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.time.Instant
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.coroutineContext
+
+/**
+ * Writes a backup (see [BackupFormat]) into a file the user picked. Rows are read in one
+ * transaction (a consistent snapshot); files are decrypted from the vault and streamed into the
+ * zip, so memory use doesn't grow with backup size. A file that can't be read is left out and
+ * listed in `skipped.json` instead of failing the whole backup.
+ */
+@Singleton
+class BackupExporter @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val database: AppDatabase,
+    private val categoryDao: CategoryDao,
+    private val documentDao: DocumentDao,
+    private val attachmentDao: AttachmentDao,
+    private val reminderDao: ReminderDao,
+    private val fileStore: FileStore,
+    private val cipher: BackupCipher,
+) {
+
+    /**
+     * Writes the backup to [target], encrypted when [password] is given. [onProgress] gets
+     * (bytes of files written, total bytes). On any failure the half-written file is deleted.
+     * @throws BackupException WRITE_FAILED if the target can't be written.
+     */
+    suspend fun export(
+        target: Uri,
+        password: CharArray?,
+        onProgress: (done: Long, total: Long) -> Unit,
+    ): BackupResult = withContext(Dispatchers.IO) {
+        try {
+            write(target, password, onProgress)
+        } catch (e: Throwable) {
+            withContext(NonCancellable) { discard(target) }
+            when (e) {
+                is CancellationException, is BackupException -> throw e
+                is IOException -> throw BackupException(BackupError.WRITE_FAILED, e)
+                else -> throw e
+            }
+        }
+    }
+
+    /** Deletes [target] (a file created by the picker). Best effort: not every provider allows it. */
+    suspend fun discard(target: Uri) = withContext(Dispatchers.IO) {
+        try {
+            DocumentsContract.deleteDocument(context.contentResolver, target)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not delete the unfinished backup file", e)
+        }
+        Unit
+    }
+
+    private suspend fun write(target: Uri, password: CharArray?, onProgress: (Long, Long) -> Unit): BackupResult {
+        val snapshot = database.withTransaction {
+            Snapshot(categoryDao.getAll(), documentDao.getAll(), attachmentDao.getAll(), reminderDao.getAll())
+        }
+        val databaseVersion = database.openHelper.readableDatabase.version
+        val (present, missing) = snapshot.attachments.partition { fileStore.hasFile(it.toDomain()) }
+        if (missing.isNotEmpty()) Log.w(TAG, "${missing.size} attachment files are missing and left out")
+        val entryNames = present.associate {
+            it.id to BackupFormat.fileEntryName(it.id, MimeTypes.extensionFor(it.mimeType, it.displayName))
+        }
+        val totalBytes = present.sumOf { it.sizeBytes }
+
+        val manifest = BackupManifest(
+            format = BackupFormat.FORMAT,
+            formatVersion = BackupFormat.FORMAT_VERSION,
+            appVersionName = BuildConfig.VERSION_NAME,
+            appVersionCode = BuildConfig.VERSION_CODE,
+            databaseVersion = databaseVersion,
+            createdAt = Instant.now().toString(),
+            categoryCount = snapshot.categories.size,
+            documentCount = snapshot.documents.size,
+            attachmentCount = present.size,
+            reminderCount = snapshot.reminders.size,
+            fileBytes = totalBytes,
+        )
+        val data = BackupData(
+            categories = snapshot.categories.map { it.toBackup() },
+            documents = snapshot.documents.map { it.toBackup() },
+            attachments = present.map { it.toBackup(entryNames.getValue(it.id)) },
+            reminders = snapshot.reminders.map { it.toBackup() },
+        )
+
+        val skipped = mutableListOf<Long>()
+        var written = 0L
+        openOutput(target).use { raw ->
+            val buffered = BufferedOutputStream(raw, BUFFER_SIZE)
+            val encrypting = password?.let { cipher.encryptingStream(buffered, it) }
+            val zip = ZipOutputStream(encrypting ?: buffered)
+            zip.writeText(BackupFormat.MANIFEST_ENTRY, BackupFormat.json.encodeToString(BackupManifest.serializer(), manifest))
+            zip.writeText(BackupFormat.DATA_ENTRY, BackupFormat.json.encodeToString(BackupData.serializer(), data))
+            // PDFs and photos are compressed already: deflate them quickly rather than well.
+            zip.setLevel(Deflater.BEST_SPEED)
+            onProgress(0, totalBytes)
+            for (attachment in present) {
+                coroutineContext.ensureActive()
+                zip.putNextEntry(ZipEntry(entryNames.getValue(attachment.id)))
+                val complete = copyFile(attachment, zip) { count ->
+                    written += count
+                    onProgress(written, totalBytes)
+                }
+                zip.closeEntry()
+                if (!complete) skipped += attachment.id
+            }
+            if (skipped.isNotEmpty()) {
+                zip.setLevel(Deflater.DEFAULT_COMPRESSION)
+                zip.writeText(
+                    BackupFormat.SKIPPED_ENTRY,
+                    BackupFormat.json.encodeToString(BackupSkipped.serializer(), BackupSkipped(skipped)),
+                )
+            }
+            zip.finish()
+            encrypting?.finish()
+            buffered.flush()
+            (raw as? FileOutputStream)?.let { runCatching { it.fd.sync() } }
+            zip.close()
+        }
+        return BackupResult(
+            documents = snapshot.documents.size,
+            files = present.size - skipped.size,
+            skippedFiles = missing.size + skipped.size,
+        )
+    }
+
+    /** "wt" truncates a file being overwritten; some providers only know "w". */
+    private fun openOutput(target: Uri): OutputStream {
+        val resolver = context.contentResolver
+        return try {
+            resolver.openOutputStream(target, "wt")
+        } catch (_: Exception) {
+            try {
+                resolver.openOutputStream(target, "w")
+            } catch (e: Exception) {
+                throw BackupException(BackupError.WRITE_FAILED, e)
+            }
+        } ?: throw BackupException(BackupError.WRITE_FAILED)
+    }
+
+    /**
+     * Streams the decrypted file of [attachment] into [out]. Returns false if the vault file
+     * couldn't be read (the entry is then incomplete and listed as skipped). Write errors are thrown.
+     */
+    private fun copyFile(attachment: AttachmentEntity, out: OutputStream, onBytes: (Int) -> Unit): Boolean {
+        val input = try {
+            fileStore.openInputStream(attachment.toDomain())
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not open attachment ${attachment.id}", e)
+            return false
+        }
+        input.use {
+            val buffer = ByteArray(BUFFER_SIZE)
+            while (true) {
+                val read = try {
+                    input.read(buffer)
+                } catch (e: IOException) {
+                    Log.w(TAG, "Could not read attachment ${attachment.id}", e)
+                    return false
+                }
+                if (read < 0) return true
+                out.write(buffer, 0, read)
+                onBytes(read)
+            }
+        }
+    }
+
+    private fun ZipOutputStream.writeText(name: String, text: String) {
+        putNextEntry(ZipEntry(name))
+        write(text.toByteArray(Charsets.UTF_8))
+        closeEntry()
+    }
+
+    private class Snapshot(
+        val categories: List<CategoryEntity>,
+        val documents: List<DocumentEntity>,
+        val attachments: List<AttachmentEntity>,
+        val reminders: List<ReminderEntity>,
+    )
+
+    private companion object {
+        const val TAG = "BackupExporter"
+        const val BUFFER_SIZE = 64 * 1024
+    }
+}

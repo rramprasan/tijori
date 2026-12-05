@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    FileProvider paths (VaultFileProvider). Only these two folders can ever get a content:// URI,
+    and only through an explicit, temporary per-URI grant:
+    - share/   short-lived decrypted copies for "Share" / "Open with" (read grant, D38)
+    - camera/  temporary camera output, for TakePicture (write grant)
+    The vault itself (encrypted since section 6), staged incoming files and thumbnails are not exposed.
+-->
+<paths>
+    <cache-path
+        name="share"
+        path="share/" />
+    <cache-path
+        name="camera"
+        path="camera/" />
+</paths>

@@ -1,0 +1,468 @@
+package com.docvault.feature.backup.data
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.room.withTransaction
+import com.docvault.R
+import com.docvault.core.database.AppDatabase
+import com.docvault.core.files.FileStore
+import com.docvault.core.files.MimeTypes
+import com.docvault.feature.backup.domain.BackupError
+import com.docvault.feature.backup.domain.BackupException
+import com.docvault.feature.backup.domain.BackupResult
+import com.docvault.feature.backup.domain.BackupSummary
+import com.docvault.feature.backup.domain.RestoreMode
+import com.docvault.feature.categories.data.CategoryDao
+import com.docvault.feature.categories.data.CategoryEntity
+import com.docvault.feature.categories.domain.Category
+import com.docvault.feature.documents.data.AttachmentDao
+import com.docvault.feature.documents.data.AttachmentEntity
+import com.docvault.feature.documents.data.DocumentDao
+import com.docvault.feature.reminders.data.ReminderDao
+import com.docvault.feature.reminders.data.ReminderEntity
+import com.docvault.feature.reminders.data.toDomain
+import com.docvault.feature.reminders.domain.ReminderRepeat
+import com.docvault.feature.reminders.domain.ReminderType
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerializationException
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipException
+import java.util.zip.ZipInputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.coroutineContext
+
+/**
+ * Restores a backup written by [BackupExporter].
+ *
+ * 1. Read and check the manifest and `data.json`; check there is room for the files.
+ * 2. Encrypt every file into a staging folder next to the vault (with this device's key).
+ * 3. One database transaction: (Replace) delete current documents and custom categories, map
+ *    categories, insert documents / attachments / reminders with new ids, and move each staged
+ *    file into `vault/<newDocumentId>/` (a rename). If anything fails the transaction rolls back
+ *    and the moved files are deleted again, so the app is left as it was.
+ * 4. (Replace) delete the old documents' vault folders and thumbnails.
+ *
+ * Ids are AUTOINCREMENT, so restored documents never reuse an old id (no clash with old folders).
+ */
+@Singleton
+class BackupImporter @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val database: AppDatabase,
+    private val categoryDao: CategoryDao,
+    private val documentDao: DocumentDao,
+    private val attachmentDao: AttachmentDao,
+    private val reminderDao: ReminderDao,
+    private val fileStore: FileStore,
+    private val cipher: BackupCipher,
+) {
+
+    /** Checks the file and password and returns what it contains. */
+    suspend fun inspect(source: Uri, password: CharArray?): BackupSummary = withContext(Dispatchers.IO) {
+        openZip(source, password).use { opened ->
+            val manifest = translateErrors(opened.encrypted, firstEntry = true) { readManifest(opened.zip) }
+            BackupSummary(
+                createdAt = parseOrDamaged { Instant.parse(manifest.createdAt) },
+                appVersion = manifest.appVersionName,
+                documentCount = manifest.documentCount,
+                fileCount = manifest.attachmentCount,
+                categoryCount = manifest.categoryCount,
+                reminderCount = manifest.reminderCount,
+                encrypted = opened.encrypted,
+            )
+        }
+    }
+
+    /**
+     * Restores [source]. [onProgress] gets (file bytes staged, total) while files are read;
+     * [onSaving] is called once the data is being written.
+     */
+    suspend fun restore(
+        source: Uri,
+        password: CharArray?,
+        mode: RestoreMode,
+        onProgress: (done: Long, total: Long) -> Unit,
+        onSaving: () -> Unit,
+    ): BackupResult = withContext(Dispatchers.IO) {
+        val stagingDir = try {
+            fileStore.newRestoreStagingDir()
+        } catch (e: IOException) {
+            throw BackupException(BackupError.NOT_ENOUGH_SPACE, e)
+        }
+        try {
+            val content = openZip(source, password).use { opened ->
+                translateErrors(opened.encrypted, firstEntry = false) { readContent(opened.zip, stagingDir, onProgress) }
+            }
+            onSaving()
+            write(content, mode)
+        } finally {
+            withContext(NonCancellable) { fileStore.deleteRestoreStaging(stagingDir) }
+        }
+    }
+
+    // --- Reading ---
+
+    private class OpenedZip(val zip: ZipInputStream, val encrypted: Boolean) : Closeable {
+        override fun close() = zip.close()
+    }
+
+    private class Content(
+        val data: BackupData,
+        /** Staged files by backup attachment id. */
+        val staged: Map<Long, FileStore.StagedVaultFile>,
+    )
+
+    private fun openZip(source: Uri, password: CharArray?): OpenedZip {
+        val raw: InputStream = try {
+            context.contentResolver.openInputStream(source)
+        } catch (e: Exception) {
+            throw BackupException(BackupError.UNREADABLE, e)
+        } ?: throw BackupException(BackupError.UNREADABLE)
+        try {
+            val opened = cipher.open(raw, password)
+            return OpenedZip(ZipInputStream(opened.input), opened.encrypted)
+        } catch (e: Exception) {
+            raw.close()
+            throw when (e) {
+                is BackupException -> e
+                is IOException -> BackupException(BackupError.UNREADABLE, e)
+                else -> BackupException(BackupError.UNKNOWN, e)
+            }
+        }
+    }
+
+    /** Turns zip / JSON / stream errors into [BackupException]s. */
+    private inline fun <T> translateErrors(encrypted: Boolean, firstEntry: Boolean, block: () -> T): T = try {
+        block()
+    } catch (e: BackupException) {
+        throw e
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ZipException) {
+        // Garbage at the start of a plain file: it simply isn't a backup.
+        throw BackupException(if (firstEntry && !encrypted) BackupError.NOT_A_BACKUP else BackupError.DAMAGED, e)
+    } catch (e: SerializationException) {
+        throw BackupException(if (firstEntry) BackupError.NOT_A_BACKUP else BackupError.DAMAGED, e)
+    } catch (e: IllegalArgumentException) {
+        throw BackupException(BackupError.DAMAGED, e)
+    } catch (e: IOException) {
+        throw BackupException(BackupError.DAMAGED, e)
+    }
+
+    private fun readManifest(zip: ZipInputStream): BackupManifest {
+        val entry = zip.nextEntry ?: throw BackupException(BackupError.NOT_A_BACKUP)
+        if (entry.name != BackupFormat.MANIFEST_ENTRY) throw BackupException(BackupError.NOT_A_BACKUP)
+        val manifest = zip.readJson(BackupManifest.serializer())
+        if (manifest.format != BackupFormat.FORMAT) throw BackupException(BackupError.NOT_A_BACKUP)
+        if (manifest.formatVersion > BackupFormat.FORMAT_VERSION) throw BackupException(BackupError.NEWER_VERSION)
+        return manifest
+    }
+
+    private suspend fun readContent(
+        zip: ZipInputStream,
+        stagingDir: File,
+        onProgress: (Long, Long) -> Unit,
+    ): Content {
+        val manifest = readManifest(zip)
+        if (stagingDir.usableSpace < manifest.fileBytes + SPACE_MARGIN_BYTES) {
+            throw BackupException(BackupError.NOT_ENOUGH_SPACE)
+        }
+        val dataEntry = zip.nextEntry ?: throw BackupException(BackupError.DAMAGED)
+        if (dataEntry.name != BackupFormat.DATA_ENTRY) throw BackupException(BackupError.DAMAGED)
+        val data = zip.readJson(BackupData.serializer())
+
+        val byEntry = data.attachments
+            .filter { it.file.startsWith(BackupFormat.FILES_PREFIX) && MimeTypes.isSupported(it.mimeType) }
+            .associateBy { it.file }
+        val total = byEntry.values.sumOf { it.sizeBytes.coerceAtLeast(0) }
+        val staged = HashMap<Long, FileStore.StagedVaultFile>()
+        var skipped = emptySet<Long>()
+        var done = 0L
+        onProgress(0, total)
+        while (true) {
+            coroutineContext.ensureActive()
+            val entry: ZipEntry = zip.nextEntry ?: break
+            if (entry.isDirectory) continue
+            if (entry.name == BackupFormat.SKIPPED_ENTRY) {
+                skipped = zip.readJson(BackupSkipped.serializer()).attachmentIds.toSet()
+                continue
+            }
+            val attachment = byEntry[entry.name] ?: continue
+            if (attachment.id in staged) continue
+            staged[attachment.id] = try {
+                fileStore.stageEncrypted(stagingDir, zip, attachment.sizeBytes + SIZE_SLACK_BYTES) { count ->
+                    done += count
+                    onProgress(done, total)
+                }
+            } catch (e: IOException) {
+                if (e is BackupException) throw e
+                val full = stagingDir.usableSpace < SPACE_MARGIN_BYTES
+                throw BackupException(if (full) BackupError.NOT_ENOUGH_SPACE else BackupError.DAMAGED, e)
+            }
+        }
+        // Files the backup itself couldn't read completely: their entries are incomplete.
+        skipped.forEach { id -> staged.remove(id)?.file?.delete() }
+        return Content(data, staged)
+    }
+
+    private fun <T> ZipInputStream.readJson(deserializer: DeserializationStrategy<T>): T {
+        val bytes = ByteArrayOutputStream()
+        val buffer = ByteArray(BUFFER_SIZE)
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) break
+            bytes.write(buffer, 0, read)
+            if (bytes.size() > BackupFormat.MAX_JSON_BYTES) throw BackupException(BackupError.DAMAGED)
+        }
+        return BackupFormat.json.decodeFromString(deserializer, bytes.toString(Charsets.UTF_8.name()))
+    }
+
+    // --- Writing ---
+
+    private suspend fun write(content: Content, mode: RestoreMode): BackupResult {
+        val data = content.data
+        val today = LocalDate.now()
+        val moved = mutableListOf<String>()
+        var oldDocumentIds: List<Long> = emptyList()
+        val result = try {
+            database.withTransaction {
+                if (mode == RestoreMode.REPLACE) {
+                    oldDocumentIds = documentDao.getAllIds()
+                    documentDao.deleteAll() // Attachments and reminders go by cascade.
+                    categoryDao.deleteCustom()
+                }
+                val categories = if (mode == RestoreMode.REPLACE) {
+                    replaceCategories(data.categories)
+                } else {
+                    mergeCategories(data.categories)
+                }
+
+                // Exact duplicates (merge): same title + reference number + category as a document
+                // that was here before the restore.
+                val existingKeys = if (mode == RestoreMode.MERGE) {
+                    documentDao.getAll().map { DuplicateKey(it.title, it.referenceNumber, it.categoryId) }.toSet()
+                } else {
+                    emptySet()
+                }
+                val documentIds = HashMap<Long, Long>() // backup id -> new id
+                val expiryDates = HashMap<Long, LocalDate?>() // new id -> expiry date
+                var duplicates = 0
+                for (document in data.documents) {
+                    if (document.id in documentIds) continue
+                    val categoryId = categories.ids[document.categoryId] ?: Category.OTHER_ID
+                    val entity = parseOrDamaged { document.toEntity(categoryId) }
+                    if (DuplicateKey(entity.title, entity.referenceNumber, categoryId) in existingKeys) {
+                        duplicates++
+                        continue
+                    }
+                    val newId = documentDao.insert(entity)
+                    documentIds[document.id] = newId
+                    expiryDates[newId] = entity.expiryDate
+                }
+
+                var files = 0
+                var skippedFiles = 0
+                for (attachment in data.attachments) {
+                    val documentId = documentIds[attachment.documentId] ?: continue
+                    val staged = content.staged[attachment.id]
+                    if (staged == null) {
+                        skippedFiles++
+                        continue
+                    }
+                    val displayName = attachment.displayName.trim().ifEmpty { staged.file.name }
+                    val storedPath = fileStore.newStoredPath(documentId, attachment.mimeType, displayName)
+                    attachmentDao.insert(
+                        AttachmentEntity(
+                            documentId = documentId,
+                            displayName = displayName,
+                            mimeType = attachment.mimeType,
+                            storedPath = storedPath,
+                            sizeBytes = staged.size,
+                            pageCount = attachment.pageCount,
+                            createdAt = parseOrDamaged { Instant.parse(attachment.createdAt) },
+                        ),
+                    )
+                    fileStore.moveIntoVault(staged.file, storedPath)
+                    moved += storedPath
+                    files++
+                }
+
+                for (reminder in data.reminders) {
+                    val documentId = documentIds[reminder.documentId] ?: continue
+                    val entity = parseOrDamaged { reminder.toEntityOrNull(documentId) } ?: continue
+                    entity.recomputed(expiryDates[documentId], today)?.let { reminderDao.insert(it) }
+                }
+
+                BackupResult(
+                    documents = documentIds.size,
+                    files = files,
+                    skippedFiles = skippedFiles,
+                    duplicates = duplicates,
+                    categoriesAdded = categories.added,
+                )
+            }
+        } catch (e: Throwable) {
+            withContext(NonCancellable) { moved.forEach(fileStore::deleteStoredPath) }
+            throw when (e) {
+                is BackupException, is CancellationException -> e
+                is IOException -> {
+                    val full = context.filesDir.usableSpace < SPACE_MARGIN_BYTES
+                    BackupException(if (full) BackupError.NOT_ENOUGH_SPACE else BackupError.UNKNOWN, e)
+                }
+                else -> BackupException(BackupError.UNKNOWN, e)
+            }
+        }
+        // Committed: the old documents' files can go now.
+        for (id in oldDocumentIds) {
+            try {
+                fileStore.deleteAllFor(id)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not delete the files of replaced document $id", e)
+            }
+        }
+        return result
+    }
+
+    private class CategoryMapping(val ids: Map<Long, Long>, val added: Int)
+
+    private data class DuplicateKey(val title: String, val referenceNumber: String?, val categoryId: Long)
+
+    /**
+     * Replace: the seeded categories (fixed ids, D12) take the backup's name, icon, color and
+     * order; the backup's own categories are added. Custom categories were already deleted.
+     */
+    private suspend fun replaceCategories(backup: List<BackupCategory>): CategoryMapping {
+        val defaults = categoryDao.getAll().filter { it.isDefault }
+        val defaultIds = defaults.map { it.id }.toSet()
+        val backupDefaults = backup.filter { it.isDefault && it.id in defaultIds }.associateBy { it.id }
+        val ids = HashMap<Long, Long>()
+        // Defaults may swap names (unique, case-insensitive): park them on temporary names first.
+        defaults.forEach { categoryDao.update(it.copy(name = "$TEMP_NAME_PREFIX${it.id}")) }
+        for (current in defaults) {
+            val fromBackup = backupDefaults[current.id]
+            val target = if (fromBackup == null) {
+                current
+            } else {
+                ids[fromBackup.id] = current.id
+                current.copy(
+                    name = fromBackup.name,
+                    iconKey = fromBackup.iconKey,
+                    colorHex = fromBackup.colorHex,
+                    sortOrder = fromBackup.sortOrder,
+                )
+            }
+            categoryDao.update(target.copy(name = uniqueName(target.name, excludeId = current.id)))
+        }
+        var added = 0
+        for (category in backup) {
+            if (category.id in ids) continue
+            ids[category.id] = categoryDao.insert(
+                CategoryEntity(
+                    name = uniqueName(category.name),
+                    iconKey = category.iconKey,
+                    colorHex = category.colorHex,
+                    isDefault = false,
+                    sortOrder = category.sortOrder,
+                ),
+            )
+            added++
+        }
+        return CategoryMapping(ids, added)
+    }
+
+    /**
+     * Merge: seeded categories map by their fixed id, others by name (case-insensitive); a
+     * category that doesn't exist yet is added at the end.
+     */
+    private suspend fun mergeCategories(backup: List<BackupCategory>): CategoryMapping {
+        val defaultIds = categoryDao.getAll().filter { it.isDefault }.map { it.id }.toSet()
+        var sortOrder = categoryDao.maxSortOrder()
+        val ids = HashMap<Long, Long>()
+        var added = 0
+        for (category in backup.sortedBy { it.sortOrder }) {
+            if (category.isDefault && category.id in defaultIds) {
+                ids[category.id] = category.id
+                continue
+            }
+            val name = category.name.trim().ifEmpty { context.getString(R.string.backup_unnamed_category) }
+            val existing = categoryDao.getByName(name)
+            if (existing != null) {
+                ids[category.id] = existing.id
+                continue
+            }
+            ids[category.id] = categoryDao.insert(
+                CategoryEntity(
+                    name = name,
+                    iconKey = category.iconKey,
+                    colorHex = category.colorHex,
+                    isDefault = false,
+                    sortOrder = ++sortOrder,
+                ),
+            )
+            added++
+        }
+        return CategoryMapping(ids, added)
+    }
+
+    /** [name], or "name (2)", "name (3)" ... if another category already uses it. */
+    private suspend fun uniqueName(name: String, excludeId: Long = 0): String {
+        val base = name.trim().ifEmpty { context.getString(R.string.backup_unnamed_category) }
+        if (!categoryDao.isNameTaken(base, excludeId)) return base
+        var n = 2
+        while (categoryDao.isNameTaken("$base ($n)", excludeId)) n++
+        return "$base ($n)"
+    }
+
+    /**
+     * Brings a restored reminder up to date:
+     * - EXPIRY: trigger date recomputed from the document's expiry date and the offset
+     *   (dropped if the document no longer has an expiry date);
+     * - repeating CUSTOM reminders whose date has passed move to their next date (today or later).
+     * `lastFiredAt` is kept, so nothing fires twice.
+     */
+    private fun ReminderEntity.recomputed(expiryDate: LocalDate?, today: LocalDate): ReminderEntity? = when (type) {
+        ReminderType.EXPIRY -> {
+            val offset = offsetDays
+            if (expiryDate == null || offset == null) null else copy(triggerDate = expiryDate.minusDays(offset.toLong()))
+        }
+        ReminderType.CUSTOM ->
+            if (repeat == ReminderRepeat.NONE || triggerDate >= today) {
+                this
+            } else {
+                copy(triggerDate = toDomain().nextTriggerAfter(today.minusDays(1)) ?: triggerDate)
+            }
+    }
+
+    private inline fun <T> parseOrDamaged(block: () -> T): T = try {
+        block()
+    } catch (e: DateTimeParseException) {
+        throw BackupException(BackupError.DAMAGED, e)
+    } catch (e: IllegalArgumentException) {
+        throw BackupException(BackupError.DAMAGED, e)
+    }
+
+    private companion object {
+        const val TAG = "BackupImporter"
+        const val BUFFER_SIZE = 64 * 1024
+        /** Head room kept free on the phone besides the restored files. */
+        const val SPACE_MARGIN_BYTES = 20L * 1024 * 1024
+        /** A file may be a little larger than its recorded size (e.g. edited metadata); not much. */
+        const val SIZE_SLACK_BYTES = 1024L * 1024
+        const val TEMP_NAME_PREFIX = "\u0001restore-"
+    }
+}

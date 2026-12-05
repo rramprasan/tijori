@@ -1,0 +1,148 @@
+package com.docvault.feature.settings.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.docvault.core.datastore.AppSettings
+import com.docvault.core.datastore.SettingsRepository
+import com.docvault.core.datastore.ThemeMode
+import com.docvault.core.util.Money
+import com.docvault.feature.backup.domain.BackupRepository
+import com.docvault.feature.reminders.work.ReminderWorkScheduler
+import com.docvault.feature.security.data.AppLockManager
+import com.docvault.feature.security.domain.LockTimeout
+import com.docvault.feature.security.domain.SecuritySettings
+import com.docvault.feature.security.domain.SecuritySettingsRepository
+import com.docvault.feature.settings.domain.StorageRepository
+import com.docvault.feature.settings.domain.StorageUsage
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalTime
+import javax.inject.Inject
+
+/** Backup group of the Settings tab (section 7). */
+data class BackupSettingsState(val lastBackupAt: Instant?, val monthlyReminder: Boolean)
+
+sealed interface SettingsEvent {
+    data object ThumbnailsCleared : SettingsEvent
+}
+
+/**
+ * Settings tab: appearance, reminders, default currency (section 8), security (section 6),
+ * backup (section 7), storage and about (section 8).
+ */
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val settingsRepository: SettingsRepository,
+    private val securitySettings: SecuritySettingsRepository,
+    private val appLockManager: AppLockManager,
+    private val backupRepository: BackupRepository,
+    private val storageRepository: StorageRepository,
+    private val reminderWorkScheduler: ReminderWorkScheduler,
+) : ViewModel() {
+
+    /** Null until loaded. */
+    val settings: StateFlow<AppSettings?> = settingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Null until loaded. */
+    val security: StateFlow<SecuritySettings?> = securitySettings.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Null until loaded. */
+    val backup: StateFlow<BackupSettingsState?> =
+        combine(backupRepository.lastBackupAt, backupRepository.monthlyReminderEnabled, ::BackupSettingsState)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _storage = MutableStateFlow<StorageUsage?>(null)
+
+    /** Null until measured; refreshed with [refreshStorage]. */
+    val storage: StateFlow<StorageUsage?> = _storage.asStateFlow()
+
+    private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
+    val events: Flow<SettingsEvent> = _events.receiveAsFlow()
+
+    /** The phone's own currency, shown as the "Phone default" choice. */
+    val deviceCurrency: String = Money.deviceCurrencyCode()
+
+    // Appearance
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setDynamicColor(enabled) }
+    }
+
+    // Reminders
+
+    fun setReminderDaysBefore(days: Set<Int>) {
+        viewModelScope.launch { settingsRepository.setReminderDaysBefore(days) }
+    }
+
+    fun setReminderTime(time: LocalTime) {
+        viewModelScope.launch {
+            if (settingsRepository.settings.first().reminderTime == time) return@launch
+            settingsRepository.setReminderTime(time)
+            reminderWorkScheduler.reschedule(time)
+        }
+    }
+
+    // Documents
+
+    /** [code] null = follow the phone's currency. */
+    fun setDefaultCurrency(code: String?) {
+        viewModelScope.launch { settingsRepository.setDefaultCurrency(code) }
+    }
+
+    // Backup
+
+    fun setMonthlyBackupReminder(enabled: Boolean) {
+        viewModelScope.launch { backupRepository.setMonthlyReminderEnabled(enabled) }
+    }
+
+    // Security
+
+    /** Called after the user confirmed with biometrics / screen lock. */
+    fun setLockEnabled(enabled: Boolean) {
+        viewModelScope.launch { securitySettings.setLockEnabled(enabled) }
+    }
+
+    fun setLockTimeout(timeout: LockTimeout) {
+        viewModelScope.launch { securitySettings.setLockTimeout(timeout) }
+    }
+
+    fun setHideInRecents(hide: Boolean) {
+        viewModelScope.launch { securitySettings.setHideInRecents(hide) }
+    }
+
+    /** The confirm prompt sends the app to the background briefly; don't lock because of it. */
+    fun onAuthenticationStarted() = appLockManager.onAuthenticationStarted()
+
+    fun onAuthenticationFinished(success: Boolean) = appLockManager.onAuthenticationFinished(success)
+
+    // Storage
+
+    fun refreshStorage() {
+        viewModelScope.launch { _storage.value = storageRepository.usage() }
+    }
+
+    fun clearThumbnailCache() {
+        viewModelScope.launch {
+            storageRepository.clearThumbnailCache()
+            _storage.value = storageRepository.usage()
+            _events.send(SettingsEvent.ThumbnailsCleared)
+        }
+    }
+}
