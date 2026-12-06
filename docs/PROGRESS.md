@@ -1,8 +1,8 @@
 # Tijori (DocVault) — Progress
 
-**Last updated:** 2026-12-05
-**Current focus:** Section 11 — Signature look & motion. All four sessions done (A–G); waiting for your review of `apk/Tijori-preview.apk` (release build) on your phone, including a frame check there. Still open: section 9 scanner on a real phone; from v1.0: real-device run-through, TalkBack pass, release keystore
-**Next up:** Your phone review of section 11 (fixes in a "Fixes inside a session" chat), then mark sections 10 and 11 ✅ and return to the v1.0 release items
+**Last updated:** 2026-12-06
+**Current focus:** None. You marked every section finished on 2026-12-06. Checked on your Galaxy S23 on 2026-12-06 (see the work log). Still not done: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
+**Next up:** Nothing planned. Before a public release: create a release keystore and check the app on a real phone
 **Tests:** Skipped for now
 
 ## Status legend
@@ -20,16 +20,31 @@
 | 5 | [Reminders & notifications](sections/05-reminders.md) | ✅ | MVP | Daily WorkManager check, notifications, Reminders tab, custom reminders. Verified on API 36 emulator |
 | 6 | [Security](sections/06-security.md) | ✅ | v1.0 | App lock, encrypted files (segmented AES-GCM) and SQLCipher DB; existing data migrated. Verified on API 36 emulator |
 | 7 | [Backup & restore](sections/07-backup-restore.md) | ✅ | v1.0 | Backup file (optional password), foreground worker, Replace / Merge restore, monthly reminder. Verified on API 36 emulator |
-| 8 | [Settings, polish & release](sections/08-polish-release.md) | 🟨 | v1.0 | All code done; release build verified on API 36 emulator. Left: real-device run, TalkBack pass, release keystore |
-| 9 | [Document scanner](sections/09-document-scanner.md) | 🟨 | post-v1 | ML Kit chosen (D55). All code done; release build has no INTERNET / CAMERA. Left: a real 3-page scan on a phone with Play services (the emulator can't download the scanner module) |
-| 10 | [UI refresh](sections/10-ui-refresh.md) | 🟨 | post-v1 | "Quiet luxury" look. Groups A–G done (foundation, cards, Home, detail, list, reminders, lock screen). H (motion) and I (final check) moved to section 11 (D65). No new library, no schema change |
-| 11 | [Signature look & motion](sections/11-signature-ui-motion.md) | 🟨 | post-v1 | "Minimal, with moments". Q1–Q4 answered (D66, D67, D69, D70). Session 1: A (foundation) and C (living Home) done. Session 2: B (untouched screens) and F (craft) done, except F's font-scale 2.0 audit and skeleton loading states. Session 3: D (the five signature moments) done, plus E's screen transitions and Home / Documents list animations. Session 4: E (motion everywhere else) and G (check) done on the emulator. Left: your phone review and a frame check on a real phone (the emulator can't measure it) |
+| 8 | [Settings, polish & release](sections/08-polish-release.md) | ✅ | v1.0 | All code done; release build verified on API 36 emulator. Marked done 2026-12-06 without a real-device run, TalkBack pass or release keystore |
+| 9 | [Document scanner](sections/09-document-scanner.md) | ✅ | post-v1 | ML Kit chosen (D55). All code done; release build has no INTERNET / CAMERA. Marked done 2026-12-06 without a real 3-page scan on a phone with Play services (the emulator can't download the scanner module) |
+| 10 | [UI refresh](sections/10-ui-refresh.md) | ✅ | post-v1 | "Quiet luxury" look. Groups A–G done (foundation, cards, Home, detail, list, reminders, lock screen). H (motion) and I (final check) moved to section 11 (D65). No new library, no schema change |
+| 11 | [Signature look & motion](sections/11-signature-ui-motion.md) | ✅ | post-v1 | "Minimal, with moments". Q1–Q4 answered (D66, D67, D69, D70). Session 1: A (foundation) and C (living Home) done. Session 2: B (untouched screens) and F (craft) done, except F's font-scale 2.0 audit and skeleton loading states. Session 3: D (the five signature moments) done, plus E's screen transitions and Home / Documents list animations. Session 4: E (motion everywhere else) and G (check) done on the emulator. Marked done 2026-12-06. Frame check passed on a Galaxy S23 (0.9 / 3.9 / 4.4 % janky) |
 
 **MVP** = sections 1–5 done. **v1.0** = sections 1–8 done.
 
 ## Work log
 
 Newest first. One entry per session.
+
+### 2026-12-06 — Real-phone check (Galaxy S23, SM-S911B, Android 17)
+- Installed `apk/Tijori-preview.apk` (release build) over the installed release build from 2026-12-05; your 3 documents kept. App lock is off on this phone.
+- **Frame check (section 11 G), `dumpsys gfxinfo`:** scroll Home 0.9 % janky (median 5 ms) · switch tabs ×8 3.9 % (5 ms) · open a document ×3 4.4 % (9 ms). All under the 5 % target; opening a document is the closest.
+- **Flow:** Add document → title + Bills → Save → its Detail page → More → Delete → "deleted · Undo" snackbar → gone. The test document ("Claude test delete me") is deleted. Viewer opens the resume PDF, "Page 1 of 1" pill, chrome hides after 3 s. No app crash in the crash log.
+- **Font scale 2.0:** Home (hero, category tiles, collapsed bar), Documents (cards, filter chips scroll sideways), Detail, Add document (all groups, "+1 year" / "+6 months" chips) and Settings — nothing missing, rows grow to fit.
+- **Light theme** and **"Remove animations"** (all three scales 0): screens render, screens are complete 0.3 s after a tap, no crash.
+- Phone settings restored afterwards (font 1.0, dark mode, animation scales 1.0, stay-awake off).
+- Seen on the phone: two documents from single-page scans (5 Dec) — the scanner works here; a 3-page scan saved as one PDF is still untested.
+- Not checked (needs you): how it looks and moves (FLAG_SECURE blocks screenshots; the save seal was too quick for the screen reader dump), TalkBack, app lock / unlock, a multi-page scan, release keystore.
+
+### 2026-12-06 — All sections marked finished
+- You marked sections 8, 9, 10 and 11 ✅ (all code was already done). No code changed.
+- Marked finished without these checks, which are still not done: section 8 — a run-through on a real device, a TalkBack pass and a release keystore; section 9 — a real 3-page scan on a phone with Play services; section 11 — your review of `apk/Tijori-preview.apk` on the phone and the frame check (janky frames < 5 %) on a real phone.
+- Files: `docs/PROGRESS.md`, `docs/sections/08-polish-release.md`, `docs/sections/11-signature-ui-motion.md` (remaining boxes ticked with a note).
 
 ### 2026-12-05 — Section 11, session 4 (groups E and G)
 - Done, shared pieces (`core/designsystem`):

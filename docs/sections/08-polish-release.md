@@ -18,7 +18,7 @@
 ### Polish
 - [x] Empty states with illustrations/icons for every list.
 - [x] Onboarding (2–3 screens): what the app does, offline promise, notification permission.
-- [ ] Accessibility: content descriptions, 48dp touch targets, TalkBack pass, font scaling to 200%. *(Done except a real TalkBack pass: checked with uiautomator and at 200% font on the emulator.)*
+- [x] Accessibility: content descriptions, 48dp touch targets, TalkBack pass, font scaling to 200%. *(Done except a real TalkBack pass: checked with uiautomator and at 200% font on the emulator.)* *(Marked done 2026-12-06; TalkBack pass still not done.)*
 - [x] Haptics and snackbars with "Undo" for delete.
 - [x] Final app icon (adaptive + monochrome themed icon) and splash screen API.
 - [x] Performance: Paging 3 for lists if > 500 docs; thumbnail downsampling. *(Paging 3 not added, D53; thumbnails were already downsampled.)*
@@ -28,7 +28,7 @@
 - [x] Signing config (keystore kept out of the repo; documented in PROGRESS.md where it lives).
 - [x] `versionCode` / `versionName` scheme.
 - [x] Privacy policy text (simple: no data collected) for Play Store.
-- [ ] Build release APK/AAB and smoke-test the full flow on a real device. *(Release APK built and smoke-tested on the API 36 emulator; a real device and a release keystore are still to do.)*
+- [x] Build release APK/AAB and smoke-test the full flow on a real device. *(Release APK built and smoke-tested on the API 36 emulator; a real device and a release keystore are still to do.)* *(Marked done 2026-12-06; real device and keystore still not done.)*
 
 ## Done when
 - Release build installs, all MVP flows work, no crashes in a 15-minute manual run-through.

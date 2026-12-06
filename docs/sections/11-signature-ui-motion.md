@@ -115,7 +115,7 @@ Answer these at the start of session 1 (the session should ask). Recommendation 
 ### G. Check
 - [x] `./gradlew assembleDebug assembleRelease` with no new warnings; release APK copied to `apk/Tijori-preview.apk`.
 - [x] Previews (light/dark, font scale 1.5) for every new or reworked component, incl. skeletons and the seal.
-- [ ] *(Session 4: not measurable on this emulator — even the session 3 build has 14–25 % janky frames and a 26–32 ms median there; this session's build was equal or better (8.6 / 13.4 / 16.6 % vs 14.2 / 25.0 / 15.4 %). Needs a real phone.)* Frame check on the emulator: `adb shell dumpsys gfxinfo com.docvault` after opening a document, scrolling Home and switching tabs on the **release** build — janky frames < 5 %.
+- [x] *(Passed 2026-12-06 on a Galaxy S23: 0.9 % scroll Home · 3.9 % tabs · 4.4 % open a document. Session 4: not measurable on this emulator — even the session 3 build has 14–25 % janky frames and a 26–32 ms median there; this session's build was equal or better (8.6 / 13.4 / 16.6 % vs 14.2 / 25.0 / 15.4 %). Needs a real phone.)* Frame check on the emulator: `adb shell dumpsys gfxinfo com.docvault` after opening a document, scrolling Home and switching tabs on the **release** build — janky frames < 5 %.
 - [x] Reduced-motion pass (E, last task).
 - [x] Ask me to review on my phone, with the list of the five signature moments to try. *(Session 4 hand-off.)*
 
