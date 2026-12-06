@@ -21,7 +21,8 @@ Bills, insurance policies, warranties, ID cards, medical records, vehicle papers
 ### Find anything quickly
 - The **Home** screen shows what's expiring soon, your favorites and recent documents.
 - Browse by category, sort the list, and mark favorites.
-- **Search** by title, provider, number or notes. Matches are highlighted and recent searches are saved.
+- **Search** by title, provider, number or notes, **and by any word inside your files**: Tijori reads the text in your photos and PDFs on the phone. Matches are highlighted and recent searches are saved.
+- **Fill in less by hand:** when you add a file, Tijori suggests the dates, policy or bill number, amount, issuer and category it found. Tap a suggestion to use it.
 - A built-in viewer for PDFs and images with zoom and page count. Share a file only when you choose to.
 
 ### Never miss a renewal
@@ -52,8 +53,11 @@ Bills, insurance policies, warranties, ID cards, medical records, vehicle papers
 
 The app isn't on the Play Store yet. To try it, install the APK from the [`apk/`](apk/) folder:
 
-- [`Tijori-preview.apk`](apk/Tijori-preview.apk) is the latest release build (recommended).
-- [`Tijori-debug.apk`](apk/Tijori-debug.apk) is a debug build.
+- [`Tijori-preview-arm64.apk`](apk/Tijori-preview-arm64.apk) is the latest release build for almost every phone made since 2017 (recommended).
+- [`Tijori-preview-armv7.apk`](apk/Tijori-preview-armv7.apk) is the same build for older 32-bit phones. If the arm64 one says "App not installed", use this one.
+- [`Tijori-debug.apk`](apk/Tijori-debug.apk) is an older debug build (from 5 Dec 2026, before text recognition).
+
+There's one APK per phone CPU type because the built-in text recognizer is large; each phone only needs its own.
 
 Download it on an Android phone, open it, and allow installing from that source when Android asks.
 
@@ -75,7 +79,7 @@ That's the whole list. There's no Internet, storage, contacts or location permis
 
 Version **1.0** is code-complete. Before a public release, it still needs a run-through on real devices, a full TalkBack pass and a release signing key. Document scanning and the new look and motion are being tested now.
 
-**Ideas for later:** on-device text recognition (OCR) to fill in titles, dates and amounts automatically, a home-screen widget for documents expiring soon, tags and custom fields, and a monthly bill summary.
+**Ideas for later:** credit and debit cards with a second lock on the card number, a home-screen widget for documents expiring soon, tags and custom fields, and a monthly bill summary.
 
 Feedback and suggestions are very welcome. Please [open an issue](https://github.com/rramprasan/tijori/issues).
 
@@ -83,7 +87,7 @@ Feedback and suggestions are very welcome. Please [open an issue](https://github
 
 ## Built with
 
-Kotlin · Jetpack Compose · Material 3 · Hilt · Room + SQLCipher · Coroutines & Flow · Navigation Compose · DataStore · WorkManager · AndroidX Biometric · ML Kit Document Scanner · Coil · `PdfRenderer`
+Kotlin · Jetpack Compose · Material 3 · Hilt · Room + SQLCipher · Coroutines & Flow · Navigation Compose · DataStore · WorkManager · AndroidX Biometric · ML Kit Document Scanner · ML Kit Text Recognition (on-device) · Coil · `PdfRenderer`
 
 The app is single-activity MVVM with unidirectional data flow and is organised by feature (`documents`, `reminders`, `security`, `backup`, ...). There are no network libraries.
 

@@ -31,7 +31,9 @@ Nothing ever leaves the device. The app does not request the `INTERNET` permissi
 | 9 | Document scanner (post-v1) | [sections/09-document-scanner.md](sections/09-document-scanner.md) |
 | 10 | UI refresh (post-v1) | [sections/10-ui-refresh.md](sections/10-ui-refresh.md) |
 | 11 | Signature look & motion (post-v1) | [sections/11-signature-ui-motion.md](sections/11-signature-ui-motion.md) |
+| 12 | Text recognition: autofill & search in files (post-v1) | [sections/12-text-recognition.md](sections/12-text-recognition.md) |
+| 13 | Credit & debit cards (post-v1, planned) | [sections/13-cards.md](sections/13-cards.md) |
 
-Sections 1 → 5 make the **MVP**. Sections 6 → 8 harden and ship it. Sections 9 → 11 come after v1.0.
+Sections 1 → 5 make the **MVP**. Sections 6 → 8 harden and ship it. Sections 9 → 13 come after v1.0.
 
 > **Tests are skipped for now.** No section should add test code until PROGRESS.md says otherwise.

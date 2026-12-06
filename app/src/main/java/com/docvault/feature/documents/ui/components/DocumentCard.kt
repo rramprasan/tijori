@@ -69,6 +69,8 @@ private const val SAVED_HIGHLIGHT_ALPHA = 0.16f
  *
  * @param highlight a search query: its words are highlighted in the title and subtitle, and a short
  *  excerpt is added when the match is only in the reference number or notes (Search, section 11 B).
+ * @param fileText with [highlight]: the text read from one of the document's files that matched
+ *  (section 12); shown as an "In file: …" excerpt when nothing on the card itself matches.
  * @param sharedElements the card grows into the document's page (container transform, D3). Only
  *  one card per document on a screen may have it.
  * @param justSaved plays the soft "saved" highlight once (D5).
@@ -83,6 +85,7 @@ fun DocumentCard(
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(),
     highlight: String? = null,
+    fileText: String? = null,
     sharedElements: Boolean = true,
     justSaved: Boolean = false,
 ) {
@@ -156,8 +159,13 @@ fun DocumentCard(
                         if (expiry != null) ExpiryBadge(expiry, today = today)
                     }
                 }
-                val snippet = remember(document, terms, subtitle) {
-                    matchSnippet(document, terms, shownTexts = listOfNotNull(document.title, subtitle))
+                val inFileFormat = stringResource(R.string.search_found_in_file)
+                val snippet = remember(document, terms, subtitle, fileText, inFileFormat) {
+                    val shown = listOfNotNull(document.title, subtitle)
+                    matchSnippet(document, terms, shownTexts = shown)
+                        ?: fileText?.takeIf { shown.none { matchRanges(it, terms).isNotEmpty() } }
+                            ?.let { excerptAround(it, terms) }
+                            ?.let { inFileFormat.format(it) }
                 }
                 if (snippet != null) {
                     Text(

@@ -14,6 +14,7 @@ Tijori does not collect, share or sell any data.
   - Foreground service (data sync) — so a backup or restore can finish while the app is in the background. It only reads and writes local files.
   - The camera and the file picker open only when you tap them.
   - "Scan document" opens Google's document scanner, which is part of Google Play services and works on this phone; Tijori receives only the scanned pages. Google Play services is covered by Google's own privacy policy.
+- **Reading text in your files.** To suggest dates and amounts and to let you search inside files, Tijori reads the text in your photos and PDFs with a text recognizer built into the app. This happens entirely on your phone; the text is kept in the encrypted database and never leaves the device.
 - **Deleting your data.** Uninstalling Tijori (or clearing its storage in Android settings) deletes all of its data from the phone. Backup files you saved elsewhere are not touched.
 - **Children.** Tijori is a general-purpose app and does not knowingly collect information from anyone, including children.
 - **Changes.** If this policy changes, the new version will be published with the app update and on the store listing.

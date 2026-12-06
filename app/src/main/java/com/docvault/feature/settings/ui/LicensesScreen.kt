@@ -71,6 +71,8 @@ private val LIBRARIES = listOf(
     // Section 9 (D55): the document scanner and what it brings along.
     OpenSourceLibrary("Firebase Components, Firebase Encoders, Google Android Data Transport", "Google LLC", License.APACHE_2_0),
     OpenSourceLibrary("ML Kit Document Scanner, Google Play services client libraries", "Google LLC", License.GOOGLE_PLAY_SERVICES),
+    // Section 12 (D96): text recognition, model bundled in the app.
+    OpenSourceLibrary("ML Kit Text Recognition", "Google LLC", License.GOOGLE_PLAY_SERVICES),
 )
 
 /** Settings → About → Open-source licenses. Works offline: license texts ship in the APK. */

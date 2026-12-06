@@ -1,5 +1,6 @@
 package com.docvault.feature.documents.data
 
+import com.docvault.core.ocr.TextReader
 import android.net.Uri
 import com.docvault.core.files.CameraTarget
 import com.docvault.core.files.FileImportException
@@ -24,6 +25,7 @@ import javax.inject.Singleton
 @Singleton
 class PendingFilesRepositoryImpl @Inject constructor(
     private val stagingArea: StagingArea,
+    private val textReader: TextReader,
 ) : PendingFilesRepository {
 
     private val _pending = MutableStateFlow<List<PendingFile>>(emptyList())
@@ -96,6 +98,9 @@ class PendingFilesRepositoryImpl @Inject constructor(
     override suspend fun cleanUpStale() {
         stagingArea.deleteOlderThan(TimeUnit.DAYS.toMillis(1))
     }
+
+    override suspend fun readText(file: PendingFile): String =
+        textReader.read(file.file, file.mimeType, TextReader.SUGGESTION_PDF_PAGES)
 
     private companion object {
         val SCAN_NAME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)

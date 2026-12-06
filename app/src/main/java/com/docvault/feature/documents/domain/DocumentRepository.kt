@@ -34,6 +34,12 @@ interface DocumentRepository {
      */
     fun search(query: String): Flow<List<Document>>
 
+    /**
+     * For documents found by [search] through the text of a file (section 12): document id → that
+     * file's text, so results can show where the words were found.
+     */
+    fun searchFileText(query: String): Flow<Map<Long, String>>
+
     fun observeCount(): Flow<Int>
 
     suspend fun getById(id: Long): Document?

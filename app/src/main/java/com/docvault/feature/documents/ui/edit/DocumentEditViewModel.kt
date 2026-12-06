@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.docvault.core.files.FileImportException
 import com.docvault.core.files.PendingFile
+import com.docvault.core.ocr.DocumentTextParser
+import com.docvault.core.ocr.TextSuggestions
 import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.scanner.DocumentScanner
 import com.docvault.feature.categories.domain.Category
@@ -19,13 +21,17 @@ import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.PendingFilesRepository
 import com.docvault.navigation.DocumentEditRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -48,7 +54,16 @@ data class DocumentEditUiState(
     val hasChanges: Boolean = false,
     /** "Scan document" is offered only when the ML Kit scanner can run (Play services, section 9). */
     val scannerAvailable: Boolean = false,
+    /** Text is being read from newly added files (section 12). */
+    val readingText: Boolean = false,
+    /** What the new files' text suggests; shown as chips the user taps to apply (D98). */
+    val suggestions: TextSuggestions = TextSuggestions(),
+    val suggestionsDismissed: Boolean = false,
 ) {
+    /** The suggestions that would change the form, in the order they are shown. */
+    val visibleSuggestions: List<SuggestionField>
+        get() = if (suggestionsDismissed) emptyList() else suggestions.fieldsDifferentFrom(form)
+
     /** "Save photos as one PDF" is offered when at least two new images are waiting. */
     val canCombineImages: Boolean get() = newFiles.count { it.isImage } >= 2
 }
@@ -112,10 +127,35 @@ class DocumentEditViewModel @Inject constructor(
             }
         }
 
-    private data class Flags(val notFound: Boolean, val saving: Boolean, val combine: Boolean, val showErrors: Boolean)
+    /** Text read from each new file, by pending file id (section 12; memory only). */
+    private val fileTexts = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val readingIds = MutableStateFlow<Set<String>>(emptySet())
+    private val suggestionsDismissed = savedStateHandle.getStateFlow(KEY_SUGGESTIONS_DISMISSED, false)
 
-    private val flags: Flow<Flags> = combine(notFound, isSaving, combineAsPdf, showErrors) { nf, saving, combine, errors ->
-        Flags(nf, saving, combine, errors)
+    private data class TextState(val reading: Boolean, val suggestions: TextSuggestions, val dismissed: Boolean)
+
+    /** Suggestions from the text of the files still in the form, in the order they were added. */
+    private val suggestions: Flow<TextSuggestions> = combine(fileTexts, newFileIds) { texts, ids ->
+        ids.mapNotNull(texts::get).filter { it.isNotBlank() }.joinToString("\n\n")
+    }
+        .distinctUntilChanged()
+        .map { text -> DocumentTextParser.parse(text) }
+        .flowOn(Dispatchers.Default)
+
+    private val textState: Flow<TextState> = combine(readingIds, suggestions, suggestionsDismissed) { reading, found, dismissed ->
+        TextState(reading.isNotEmpty(), found, dismissed)
+    }
+
+    private data class Flags(
+        val notFound: Boolean,
+        val saving: Boolean,
+        val combine: Boolean,
+        val showErrors: Boolean,
+        val text: TextState,
+    )
+
+    private val flags: Flow<Flags> = combine(notFound, isSaving, combineAsPdf, showErrors, textState) { nf, saving, combine, errors, text ->
+        Flags(nf, saving, combine, errors, text)
     }
 
     private val formState: Flow<Pair<DocumentForm, DocumentForm?>> = combine(form, initialForm) { f, i -> f to i }
@@ -139,6 +179,9 @@ class DocumentEditViewModel @Inject constructor(
             combineImagesAsPdf = flags.combine,
             isSaving = flags.saving,
             scannerAvailable = scannerAvailable,
+            readingText = flags.text.reading,
+            suggestions = flags.text.suggestions,
+            suggestionsDismissed = flags.text.dismissed,
             hasChanges = initial != null &&
                 (current != initial || added.isNotEmpty() || removedIds.value.isNotEmpty()),
         )
@@ -176,6 +219,22 @@ class DocumentEditViewModel @Inject constructor(
 
     fun updateForm(transform: (DocumentForm) -> DocumentForm) {
         setForm(transform(form.value))
+    }
+
+    /** Fills one field from the files' text (section 12, D98). */
+    fun applySuggestion(field: SuggestionField) {
+        val found = uiState.value.suggestions
+        updateForm { it.withSuggestion(found, field) }
+    }
+
+    /** "Fill all": every suggestion that would change the form. */
+    fun applyAllSuggestions() {
+        val state = uiState.value
+        updateForm { form -> state.visibleSuggestions.fold(form) { acc, field -> acc.withSuggestion(state.suggestions, field) } }
+    }
+
+    fun dismissSuggestions() {
+        savedStateHandle[KEY_SUGGESTIONS_DISMISSED] = true
     }
 
     fun setCombineImagesAsPdf(combine: Boolean) {
@@ -355,6 +414,8 @@ class DocumentEditViewModel @Inject constructor(
     private fun addNewFiles(ids: List<String>, known: List<PendingFile> = emptyList(), prefillTitle: Boolean = true) {
         if (ids.isEmpty()) return
         savedStateHandle[KEY_NEW_FILES] = ArrayList((newFileIds.value + ids).distinct())
+        val files = ids.mapNotNull { id -> known.firstOrNull { it.id == id } ?: pendingFilesRepository.pending.value.firstOrNull { it.id == id } }
+        readText(files)
         if (prefillTitle && form.value.title.isBlank()) {
             val first = known.firstOrNull() ?: pendingFilesRepository.pending.value.firstOrNull { it.id == ids.first() }
             val name = first?.displayName?.substringBeforeLast('.')?.trim()
@@ -362,7 +423,29 @@ class DocumentEditViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Reads the text of newly added files in the background (section 12). Only the first few of a
+     * batch (e.g. the first pages of a long scan): the key facts are almost always there.
+     */
+    private fun readText(files: List<PendingFile>) {
+        val toRead = files.filter { (it.isImage || it.isPdf) && it.id !in fileTexts.value }.take(MAX_FILES_TO_READ)
+        if (toRead.isEmpty()) return
+        readingIds.value += toRead.map { it.id }
+        viewModelScope.launch {
+            for (file in toRead) {
+                try {
+                    val text = pendingFilesRepository.readText(file)
+                    fileTexts.value += file.id to text
+                } finally {
+                    readingIds.value -= file.id
+                }
+            }
+        }
+    }
+
     private companion object {
+        const val MAX_FILES_TO_READ = 4
+        const val KEY_SUGGESTIONS_DISMISSED = "edit_suggestions_dismissed"
         const val KEY_NEW_FILES = "edit_new_files"
         const val KEY_REMOVED = "edit_removed_attachments"
         const val KEY_COMBINE_PDF = "edit_combine_pdf"

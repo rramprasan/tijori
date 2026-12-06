@@ -7,6 +7,7 @@ import com.docvault.feature.categories.data.CategoryDao
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentDao
 import com.docvault.feature.documents.data.AttachmentEntity
+import com.docvault.feature.documents.data.AttachmentFtsEntity
 import com.docvault.feature.documents.data.DocumentDao
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.documents.data.DocumentFtsEntity
@@ -27,9 +28,11 @@ import com.docvault.feature.reminders.data.ReminderEntity
         DocumentEntity::class,
         DocumentFtsEntity::class,
         AttachmentEntity::class,
+        AttachmentFtsEntity::class,
         ReminderEntity::class,
     ],
-    version = 1,
+    // 2: text read from files + its search index (section 12, D97), see DatabaseMigrations.
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

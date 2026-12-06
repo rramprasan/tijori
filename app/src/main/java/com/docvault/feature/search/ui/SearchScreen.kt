@@ -189,6 +189,7 @@ fun SearchScreen(
                         },
                         today = state.today,
                         highlight = state.query,
+                        fileText = state.fileTexts[document.id],
                         // Results that stay slide into place as the query narrows (section 11 E).
                         modifier = animateListItem(Modifier.padding(horizontal = Dimens.screenPadding)),
                     )

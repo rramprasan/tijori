@@ -31,4 +31,10 @@ data class AttachmentEntity(
     /** For PDFs; null for images or when unknown. */
     val pageCount: Int?,
     val createdAt: Instant,
+    /**
+     * Text read from the file on the device (section 12, D97), indexed by [AttachmentFtsEntity]
+     * for search. null = not read yet (the text index job picks it up); "" = read, no text found
+     * or the file couldn't be read. Not part of backups: it is read again after a restore.
+     */
+    val recognizedText: String? = null,
 )

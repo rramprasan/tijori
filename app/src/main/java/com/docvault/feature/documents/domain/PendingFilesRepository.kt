@@ -43,6 +43,12 @@ interface PendingFilesRepository {
 
     /** Deletes staged files older than a day (leftovers from a killed process). */
     suspend fun cleanUpStale()
+
+    /**
+     * Reads the text in a staged [file] on the device (section 12): a photo, or the first pages
+     * of a PDF. Returns "" when there is none or the file can't be read.
+     */
+    suspend fun readText(file: PendingFile): String
 }
 
 /** Outcome of [PendingFilesRepository.stage]. */

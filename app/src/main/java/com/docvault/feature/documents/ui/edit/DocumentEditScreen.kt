@@ -378,7 +378,18 @@ private fun EditForm(
             )
         }
 
-        FilesSection(state, viewModel, onAddFiles)
+        Column {
+            FilesSection(state, viewModel, onAddFiles)
+            // Section 12: what the new files' text suggests, as chips to tap (D98). Its gap comes and
+            // goes with it, so the form doesn't keep an empty gap when there is nothing to suggest.
+            SuggestionsCard(
+                state = state,
+                onApply = viewModel::applySuggestion,
+                onApplyAll = viewModel::applyAllSuggestions,
+                onDismiss = viewModel::dismissSuggestions,
+                modifier = Modifier.padding(top = Dimens.sectionGap),
+            )
+        }
 
         GroupedSection(
             title = stringResource(R.string.edit_section_dates),

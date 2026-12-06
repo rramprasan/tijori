@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import com.docvault.core.database.AppDatabase
 import com.docvault.core.files.FileImportException
 import com.docvault.core.files.FileStore
+import com.docvault.feature.documents.work.TextIndexScheduler
 import com.docvault.core.files.PdfPageRenderer
 import com.docvault.core.files.PendingFile
 import com.docvault.feature.categories.data.CategoryDao
@@ -41,6 +42,7 @@ class DocumentRepositoryImpl @Inject constructor(
     private val reminderScheduler: ReminderScheduler,
     private val reminderDao: ReminderDao,
     private val categoryDao: CategoryDao,
+    private val textIndexScheduler: TextIndexScheduler,
 ) : DocumentRepository {
 
     /** Rows of documents deleted with Undo still possible, by document id (process memory only). */
@@ -71,6 +73,16 @@ class DocumentRepositoryImpl @Inject constructor(
     override fun search(query: String): Flow<List<Document>> {
         val ftsQuery = toFtsQuery(query) ?: return flowOf(emptyList())
         return documentDao.search(ftsQuery).mapToDomain()
+    }
+
+    override fun searchFileText(query: String): Flow<Map<Long, String>> {
+        val ftsQuery = toFtsQuery(query) ?: return flowOf(emptyMap())
+        return documentDao.searchFileText(ftsQuery).map { matches ->
+            // The first matching file of each document is enough for an excerpt.
+            matches.filter { !it.text.isNullOrBlank() }
+                .distinctBy { it.documentId }
+                .associate { it.documentId to it.text.orEmpty() }
+        }
     }
 
     override fun observeCount(): Flow<Int> = documentDao.observeCount()
@@ -237,6 +249,8 @@ class DocumentRepositoryImpl @Inject constructor(
                 failures += FileImportException.Unreadable(stored.displayName, e)
             }
         }
+        // Section 12: read the new files' text for search in the background.
+        if (saved.isNotEmpty()) textIndexScheduler.enqueue()
         return AttachmentImportResult(saved, failures)
     }
 

@@ -35,8 +35,12 @@ Anyone who loses track of paper or PDF documents spread across WhatsApp, email, 
 - Settings: theme, default reminder days, reminder time of day.
 - Polish: empty states, accessibility, dark mode, app icon, release build.
 
+### After v1.0 (sections 9–13)
+- Document scanner (section 9), new look and motion (sections 10–11).
+- On-device text recognition (section 12): suggests dates, numbers, amounts, issuer and category from a file, and Search finds words inside files.
+- Credit & debit cards with a second lock on the card number (section 13, planned).
+
 ### Later ideas (not planned yet)
-- On-device OCR to pre-fill title, dates, and amounts.
 - Tags and custom fields per category.
 - Home screen widget for expiring items.
 - Monthly bill tracking and spending summary.
@@ -60,6 +64,7 @@ Anyone who loses track of paper or PDF documents spread across WhatsApp, email, 
 | Preferences | DataStore (Preferences) |
 | Background work | WorkManager |
 | Camera / scan | "Scan document": ML Kit Document Scanner inside Google Play services (edge detection, crop, filters, multi-page, PDF; section 9, D55). "Take photo": system camera intent (`TakePicture`), also the fallback on phones without Play services |
+| Text recognition | ML Kit Text Recognition v2 (Latin), model bundled in the APK, runs on the device (section 12, D96) |
 | PDF viewing | `android.graphics.pdf.PdfRenderer` (built in, offline) |
 | Image loading | Coil |
 | Security | AndroidX Biometric; Android Keystore AES-GCM for files; SQLCipher for DB (section 6) |

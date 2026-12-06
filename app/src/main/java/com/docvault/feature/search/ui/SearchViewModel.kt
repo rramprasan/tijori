@@ -33,6 +33,8 @@ data class SearchUiState(
     val recentSearches: List<String> = emptyList(),
     val categoriesById: Map<Long, Category> = emptyMap(),
     val covers: Map<Long, Attachment> = emptyMap(),
+    /** Document id → the text of a file whose words matched (section 12), for the result's excerpt. */
+    val fileTexts: Map<Long, String> = emptyMap(),
     val today: LocalDate = LocalDate.now(),
 )
 
@@ -48,11 +50,19 @@ class SearchViewModel @Inject constructor(
 
     private val query: StateFlow<String> = savedStateHandle.getStateFlow(KEY_QUERY, "")
 
-    private val results: Flow<List<Document>?> = query
+    private val debouncedQuery: Flow<String> = query
         .map { it.trim() }
         .debounce { if (it.isEmpty()) 0L else DEBOUNCE_MS }
         .distinctUntilChanged()
-        .flatMapLatest { text -> if (text.isEmpty()) flowOf(null) else documentRepository.search(text) }
+
+    private val results: Flow<Pair<List<Document>, Map<Long, String>>?> = debouncedQuery
+        .flatMapLatest { text ->
+            if (text.isEmpty()) {
+                flowOf(null)
+            } else {
+                combine(documentRepository.search(text), documentRepository.searchFileText(text)) { found, texts -> found to texts }
+            }
+        }
 
     private val lookups: Flow<Pair<Map<Long, Category>, Map<Long, Attachment>>> = combine(
         categoryRepository.observeAll(),
@@ -67,7 +77,8 @@ class SearchViewModel @Inject constructor(
     ) { text, found, recent, (categoriesById, covers) ->
         SearchUiState(
             query = text,
-            results = if (text.isBlank()) null else found,
+            results = if (text.isBlank()) null else found?.first,
+            fileTexts = if (text.isBlank()) emptyMap() else found?.second.orEmpty(),
             recentSearches = recent,
             categoriesById = categoriesById,
             covers = covers,

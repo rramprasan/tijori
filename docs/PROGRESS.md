@@ -1,8 +1,8 @@
 # Tijori (DocVault) — Progress
 
 **Last updated:** 2026-12-06
-**Current focus:** None. You marked every section finished on 2026-12-06. Checked on your Galaxy S23 on 2026-12-06 (see the work log). Still not done: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
-**Next up:** Nothing planned. Before a public release: create a release keystore and check the app on a real phone
+**Current focus:** Section 12 (text recognition) is done and checked on the emulator; not yet tried on a real phone or committed. Still not done from earlier sections: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
+**Next up:** Section 12 on your phone: install `apk/Tijori-preview-arm64.apk` and try real photos of a policy, a bill and an ID card. Section 13 (credit & debit cards) is planned, with Q1–Q5 to answer before coding
 **Tests:** Skipped for now
 
 ## Status legend
@@ -25,11 +25,31 @@
 | 10 | [UI refresh](sections/10-ui-refresh.md) | ✅ | post-v1 | "Quiet luxury" look. Groups A–G done (foundation, cards, Home, detail, list, reminders, lock screen). H (motion) and I (final check) moved to section 11 (D65). No new library, no schema change |
 | 11 | [Signature look & motion](sections/11-signature-ui-motion.md) | ✅ | post-v1 | "Minimal, with moments". Q1–Q4 answered (D66, D67, D69, D70). Session 1: A (foundation) and C (living Home) done. Session 2: B (untouched screens) and F (craft) done, except F's font-scale 2.0 audit and skeleton loading states. Session 3: D (the five signature moments) done, plus E's screen transitions and Home / Documents list animations. Session 4: E (motion everywhere else) and G (check) done on the emulator. Marked done 2026-12-06. Frame check passed on a Galaxy S23 (0.9 / 3.9 / 4.4 % janky) |
 
+| 12 | [Text recognition: autofill & search in files](sections/12-text-recognition.md) | ✅ | post-v1 | Q1–Q3 answered (D96–D98). ML Kit Text Recognition bundled; DB v2 (read text + FTS index); suggestions in Add/Edit; Search finds words inside files. Verified on API 36 emulator (debug + release); not yet on a real phone |
+| 13 | [Credit & debit cards](sections/13-cards.md) | ⬜ | post-v1 | Planned 2026-12-06. Q1–Q5 to answer before coding. Card number behind a second lock (auth-bound Keystore key); never CVV / PIN |
+
 **MVP** = sections 1–5 done. **v1.0** = sections 1–8 done.
 
 ## Work log
 
 Newest first. One entry per session.
+
+### 2026-12-06 — Section 12 (text recognition) and the section 13 plan
+- You chose: bundled recognizer, read existing files too, suggestions you tap (Q1–Q3 → D96–D98).
+- Done:
+  - `core/ocr/TextReader.kt` (ML Kit on photos and PDF pages, staged or encrypted vault files, decrypted on the fly) and `core/ocr/DocumentTextParser.kt` (dates, amounts, reference numbers, issuers, category; D99).
+  - Room **v2**, the first migration (`core/database/DatabaseMigrations.kt`): `attachments.recognizedText` + `attachments_fts`.
+  - `feature/documents/work/TextIndexWorker.kt` + `TextIndexScheduler.kt`: reads files with no text yet; enqueued at app start, after saving files, after a restore.
+  - Add/Edit: "Found in your file" card (`SuggestionsCard.kt`, `FormSuggestions.kt`), chips per field named as the category labels them, "Fill all", close.
+  - Search: matches file text too; results found that way show "In file: …" (`DocumentCard`, `Highlight.excerptAround`).
+- Checked on the API 36 emulator: installed the current `Tijori-preview.apk`, added a policy photo, then installed the new build over it → migration ran, the background job read the photo ("Read text of 1 file(s)"), searching "sunita" (only in the photo) found it with an "In file" excerpt. New document + policy photo → 6 correct suggestions (Star Health, 13 Mar 2026 → 12 Mar 2027, policy number, ₹12,450.00, Insurance); "Fill all" filled everything and switched the labels to Insurance's. Bill PDF → Tata Power, bill date 5 Dec, due date 20 Dec, consumer number, ₹2,345.00, Bills; one chip at a time works; searching "consumed" found the PDF. Same suggestions on the **release** build (R8 keeps ML Kit working). No crash in the crash log.
+- Seen: OCR read "P/211114/…" as "PI211114/…" — why the card says to check suggestions first.
+- Fixed on the way: a "Billing period: … to …" range was beating the labelled "Due date" (labels now win over ranges).
+- Release APK permissions unchanged (no INTERNET / CAMERA). **Release APK grew from 12.0 MB to 54.5 MB**: the recognizer's native library is stored uncompressed for all four CPU types (11 MB each on 64-bit). See Open questions.
+- Also planned section 13 (credit & debit cards): `docs/sections/13-cards.md`, nothing coded.
+- Files: new `core/ocr/{TextReader,DocumentTextParser}.kt`, `core/database/DatabaseMigrations.kt`, `feature/documents/data/AttachmentFtsEntity.kt`, `feature/documents/work/{TextIndexWorker,TextIndexScheduler}.kt`, `feature/documents/ui/edit/{SuggestionsCard,FormSuggestions}.kt`, `res/drawable/ic_auto_awesome.xml`, `app/schemas/…/2.json`, `docs/sections/{12-text-recognition,13-cards}.md`; changed `gradle/libs.versions.toml`, `app/build.gradle.kts`, `DocVaultApp.kt`, `core/database/AppDatabase.kt`, `core/di/DatabaseModule.kt`, `feature/documents/data/{AttachmentEntity,AttachmentDao,DocumentDao,DocumentRepositoryImpl,PendingFilesRepositoryImpl}.kt`, `feature/documents/domain/{DocumentRepository,PendingFilesRepository}.kt`, `feature/documents/ui/edit/{DocumentEditScreen,DocumentEditViewModel}.kt`, `feature/documents/ui/components/{DocumentCard,Highlight}.kt`, `feature/search/ui/{SearchScreen,SearchViewModel}.kt`, `feature/backup/work/BackupWorker.kt`, `feature/settings/ui/LicensesScreen.kt`, `res/values/strings.xml`, docs.
+- Then (your choice): one APK per CPU type (D100). `apk/Tijori-preview.apk` replaced by `Tijori-preview-arm64.apk` (18.7 MB) and `Tijori-preview-armv7.apk` (13.4 MB); the x86_64 one passed the same suggestion check on the emulator; none has INTERNET / CAMERA.
+- Not done: a real phone (camera photos, crumpled or angled pages, Hindi text), TalkBack on the new card, nothing committed.
 
 ### 2026-12-06 — Real-phone check (Galaxy S23, SM-S911B, Android 17)
 - Installed `apk/Tijori-preview.apk` (release build) over the installed release build from 2026-12-05; your 3 documents kept. App lock is off on this phone.
@@ -488,8 +508,18 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 | D93 | 2026-12-05 | The viewer keeps the system bars' space while they are hidden (`systemBarsIgnoringVisibility` / `navigationBarsIgnoringVisibility`, the latter for every screen's bottom padding since only the viewer hides bars), so pages don't move when the chrome hides. |
 | D94 | 2026-12-05 | First-appearance rise only on Documents, Reminders and Categories, once per visit; its "played" flag is saved with the screen, so coming back (including a tab restored from saved state) doesn't replay it. Home has its own D1 entrance; Search starts with its intro, so its rows only use `animateListItem()`. |
 | D95 | 2026-12-05 | Onboarding → app is a fade-through, and Home plays its D1 entrance whenever onboarding finishes (not only after the opening moment). |
+| D96 | 2026-12-06 | Section 12 Q1: text recognition with **ML Kit Text Recognition v2, Latin, model bundled** (`com.google.mlkit:text-recognition` 16.0.1), not the Play services download: works offline from the first launch and without Play services. New library, asked first. Like the scanner (D55) it brings Google's usage logging, which can't send anything without INTERNET; merged permissions are unchanged. Cost: ~11 MB native library per CPU type (see Open questions). |
+| D97 | 2026-12-06 | Read text is stored per file in `attachments.recognizedText` (null = not read yet, "" = nothing / unreadable, never retried) and indexed by `attachments_fts` (FTS4, unicode61, Room triggers). Room v2 via `MIGRATION_1_2`, existing files start as null so the one-time job reads them (Q2). `TextIndexWorker` is one unique job, REPLACE policy (stores each file as it goes, so a replaced run loses nothing), battery-not-low; up to 20 PDF pages and 100,000 characters per file. Not in backups: restored files are read again, so the backup format stays v1. |
+| D98 | 2026-12-06 | Section 12 Q3: suggestions are chips the user taps ("Found in your file"), never filled silently. Read from the first 4 new files and the first 3 pages of a PDF. Chips use the category's field labels; a chip that wouldn't change the form isn't shown; the category is only suggested while none or Other is chosen. Text and suggestions live in memory only (lost with the process, like staged files, D24). |
+| D99 | 2026-12-06 | Parser rules: dates day-first (India), month names, labelled roles ("Due date", "Valid till", "Renewal" → expiry; "Bill date", "Issued" → issue); dates of birth ignored; a labelled date beats a "from X to Y" range, which beats the latest unlabelled future date; expiry must be after issue. Amounts: labelled totals first ("Amount payable", "Total premium", …), else the largest amount with a currency sign; ₹ / Rs / INR → INR. References: labelled numbers first, then PAN / DL / vehicle / passport patterns. Issuer from a list of common Indian insurers, banks, utilities and brands. |
+| D100 | 2026-12-06 | One APK per CPU type (`splits.abi` in `app/build.gradle.kts`: arm64-v8a, armeabi-v7a, x86_64; no universal APK), because the bundled recognizer (D96) is ~11 MB per type. `apk/` now holds `Tijori-preview-arm64.apk` (18.7 MB, almost every phone) and `Tijori-preview-armv7.apk` (13.4 MB, old 32-bit phones), replacing `Tijori-preview.apk`. 32-bit x86 is dropped (old emulators only). App bundles for the Play Store are unaffected. versionCode is the same for every APK (fine for sideloading; would need per-ABI codes only for multi-APK Play publishing). |
 
 ## Open questions
+
+- [x] Section 12: the one-file APK would grow from 12 MB to ~54 MB (the recognizer's native library is ~11 MB per CPU type, stored uncompressed). Keep it, compress native libs, or per-CPU APKs? → **per-CPU APKs** (D100): arm64 18.7 MB, armeabi-v7a 13.4 MB.
+- [ ] `apk/Tijori-debug.apk` is from 5 Dec (before text recognition). Rebuild it per CPU type too, or drop it from `apk/`?
+- [ ] Section 12: add the Devanagari model so Hindi text is read too (+ another native library)?
+- [ ] Section 12: show "Reading text in N files…" in Settings while the one-time read of existing files runs?
 
 - [x] Section 11 Q1: dynamic color off by default (brand-first), toggle renamed "Match wallpaper colors"? → **A**, off for new and existing installs (D66).
 - [x] Section 11 Q2: brass gold accent value (tuned brass / icon's exact #F9A825 / no gold)? → **A**, tuned brass (D67).

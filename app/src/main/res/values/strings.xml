@@ -290,6 +290,16 @@
     <string name="edit_expiry_quick_cd">Set %1$s to %2$s</string>
     <string name="edit_remove_file">Remove %1$s</string>
     <string name="edit_combine_pdf">Save photos as one PDF</string>
+    <!-- Section 12: suggestions from the text read in new files (D98). -->
+    <string name="edit_suggestions_title">Found in your file</string>
+    <string name="edit_suggestions_reading">Reading the text in your file…</string>
+    <string name="edit_suggestions_hint">Tap one to fill it in. Check it first: text read from a photo can be wrong.</string>
+    <string name="edit_suggestions_fill_all">Fill all</string>
+    <string name="edit_suggestions_dismiss">Hide suggestions</string>
+    <string name="edit_suggestion_category">Category</string>
+    <!-- A suggestion chip: field name, then the value found, e.g. "Renewal date: 12 Mar 2027". -->
+    <string name="edit_suggestion_chip">%1$s: %2$s</string>
+    <string name="edit_suggestion_cd">Fill %1$s with %2$s</string>
     <string name="edit_error_title">Enter a title</string>
     <string name="edit_error_category">Choose a category</string>
     <string name="edit_error_amount">Enter a number, e.g. 1499.50</string>
@@ -351,6 +361,8 @@
     <string name="search_remove_recent">Remove “%1$s” from recent searches</string>
     <string name="search_no_results_title">No results</string>
     <string name="search_no_results_body">Nothing found for “%1$s”.</string>
+    <!-- Section 12: a search result found through the text read from one of its files. -->
+    <string name="search_found_in_file">In file: %1$s</string>
 
     <!-- Manage categories -->
     <string name="categories_title">Categories</string>

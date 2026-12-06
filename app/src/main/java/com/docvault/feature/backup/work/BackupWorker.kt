@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.docvault.R
 import com.docvault.core.notifications.NotificationHelper
+import com.docvault.feature.documents.work.TextIndexScheduler
 import com.docvault.feature.backup.data.BackupExporter
 import com.docvault.feature.backup.data.BackupImporter
 import com.docvault.feature.backup.data.BackupPreferences
@@ -47,6 +48,7 @@ class BackupWorker @AssistedInject constructor(
     private val preferences: BackupPreferences,
     private val notifications: NotificationHelper,
     private val reminderWorkScheduler: ReminderWorkScheduler,
+    private val textIndexScheduler: TextIndexScheduler,
 ) : CoroutineWorker(appContext, params) {
 
     private data class Progress(val done: Long, val total: Long, val saving: Boolean)
@@ -85,7 +87,11 @@ class BackupWorker @AssistedInject constructor(
                         mode = mode,
                         onProgress = onProgress,
                         onSaving = { progress.set(Progress(0, 0, saving = true)) },
-                    ).also { reminderWorkScheduler.ensureScheduled() }
+                    ).also {
+                        reminderWorkScheduler.ensureScheduled()
+                        // Restored files come without their read text (not in backups): read them again.
+                        textIndexScheduler.enqueue()
+                    }
                 }
                 reporter.cancel()
                 result

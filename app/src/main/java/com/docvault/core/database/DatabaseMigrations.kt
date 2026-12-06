@@ -1,0 +1,44 @@
+package com.docvault.core.database
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * Schema migrations. SQL is copied from the exported schema JSON (`app/schemas/`), so the
+ * migrated database matches what Room builds for a fresh install.
+ */
+object DatabaseMigrations {
+
+    /**
+     * 1 → 2 (section 12, D97): `attachments.recognizedText` (null = not read yet, so every existing
+     * file gets read once by the text index job) and the `attachments_fts` index with Room's
+     * content-sync triggers.
+     */
+    val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `attachments` ADD COLUMN `recognizedText` TEXT")
+            db.execSQL(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS `attachments_fts` USING FTS4(`recognizedText` TEXT, tokenize=unicode61, content=`attachments`)",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_attachments_fts_BEFORE_UPDATE BEFORE UPDATE ON `attachments` " +
+                    "BEGIN DELETE FROM `attachments_fts` WHERE `docid`=OLD.`rowid`; END",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_attachments_fts_BEFORE_DELETE BEFORE DELETE ON `attachments` " +
+                    "BEGIN DELETE FROM `attachments_fts` WHERE `docid`=OLD.`rowid`; END",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_attachments_fts_AFTER_UPDATE AFTER UPDATE ON `attachments` " +
+                    "BEGIN INSERT INTO `attachments_fts`(`docid`, `recognizedText`) VALUES (NEW.`rowid`, NEW.`recognizedText`); END",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_attachments_fts_AFTER_INSERT AFTER INSERT ON `attachments` " +
+                    "BEGIN INSERT INTO `attachments_fts`(`docid`, `recognizedText`) VALUES (NEW.`rowid`, NEW.`recognizedText`); END",
+            )
+            db.execSQL("INSERT INTO `attachments_fts`(`attachments_fts`) VALUES('rebuild')")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2)
+}

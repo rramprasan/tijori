@@ -92,6 +92,7 @@ Seeded on first launch: Bills, Insurance, Warranty, Identity, Medical, Vehicle, 
 | sizeBytes | Long | |
 | pageCount | Int? | for PDFs |
 | createdAt | Instant | |
+| recognizedText | String? | text read on the device (section 12, D97): null = not read yet, "" = none found; not in backups |
 
 ### `reminders`
 | Column | Type | Notes |
@@ -106,7 +107,7 @@ Seeded on first launch: Bills, Insurance, Warranty, Identity, Medical, Vehicle, 
 | isEnabled | Boolean | |
 | lastFiredAt | Instant? | to avoid double notifications: fired = its local date ≥ `triggerDate` (D32) |
 
-Dates are stored as epoch days (`LocalDate`) and epoch millis (`Instant`) via `TypeConverter`s (D13). Search uses a Room **FTS4** table over `title, provider, referenceNumber, notes`.
+Dates are stored as epoch days (`LocalDate`) and epoch millis (`Instant`) via `TypeConverter`s (D13). Search uses a Room **FTS4** table over `title, provider, referenceNumber, notes`, and a second one (`attachments_fts`) over the text read from each file (section 12); a document matches if either does. Schema changes go through `core/database/DatabaseMigrations.kt` (v1 → v2: section 12).
 
 ## File storage
 

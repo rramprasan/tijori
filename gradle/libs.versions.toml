@@ -30,6 +30,8 @@ sqlcipher = "4.17.0"
 kotlinxSerialization = "1.9.0"
 # ML Kit Document Scanner, runs inside Google Play services (section 9, D55).
 mlkitDocumentScanner = "16.0.0"
+# ML Kit Text Recognition v2, Latin script, model bundled in the APK (section 12, D96).
+mlkitTextRecognition = "16.0.1"
 
 [libraries]
 # Core / activity
@@ -88,6 +90,10 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 # ML Kit Document Scanner (section 9, D55): the scanner UI and processing run on the device inside
 # Google Play services. Its network permissions are stripped in AndroidManifest.xml.
 mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "mlkitDocumentScanner" }
+
+# ML Kit Text Recognition (section 12, D96): reads text from document images and PDF pages. The
+# model ships inside the APK, so it works offline from the first launch, without Play services.
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -9,6 +9,7 @@ import coil3.SingletonImageLoader
 import com.docvault.core.files.VaultImageLoaderFactory
 import com.docvault.core.files.VaultMaintenance
 import com.docvault.core.notifications.NotificationHelper
+import com.docvault.feature.documents.work.TextIndexScheduler
 import com.docvault.feature.reminders.work.ReminderWorkScheduler
 import com.docvault.feature.security.data.AppLockManager
 import dagger.hilt.android.HiltAndroidApp
@@ -27,6 +28,7 @@ import javax.inject.Inject
  * - Creates the notification channel and makes sure the daily reminder check is enqueued.
  * - Starts the app lock (section 6) and background vault housekeeping (encrypting files from
  *   before section 6, removing old share copies).
+ * - Starts reading the text of files that haven't been read yet, for search (section 12).
  */
 @HiltAndroidApp
 class DocVaultApp : Application(), SingletonImageLoader.Factory, Configuration.Provider {
@@ -49,6 +51,9 @@ class DocVaultApp : Application(), SingletonImageLoader.Factory, Configuration.P
     @Inject
     lateinit var vaultMaintenance: VaultMaintenance
 
+    @Inject
+    lateinit var textIndexScheduler: TextIndexScheduler
+
     /** Lives as long as the process. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -61,6 +66,8 @@ class DocVaultApp : Application(), SingletonImageLoader.Factory, Configuration.P
         appScope.launch { reminderWorkScheduler.ensureScheduled() }
         appLockManager.start()
         vaultMaintenance.start(appScope)
+        // Section 12: reads the text of files not read yet (after the update: every existing file, once).
+        textIndexScheduler.enqueue()
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoaderFactory.create(context)

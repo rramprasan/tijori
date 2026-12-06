@@ -59,16 +59,21 @@ fun highlighted(text: String, terms: List<String>): AnnotatedString {
  */
 fun matchSnippet(document: Document, terms: List<String>, shownTexts: List<String>): String? {
     if (terms.isEmpty() || shownTexts.any { matchRanges(it, terms).isNotEmpty() }) return null
-    listOfNotNull(document.referenceNumber, document.notes).forEach { field ->
-        val first = matchRanges(field, terms).firstOrNull() ?: return@forEach
-        val start = (first.first - SNIPPET_CONTEXT).coerceAtLeast(0)
-        val end = (first.last + 1 + SNIPPET_CONTEXT).coerceAtMost(field.length)
-        val excerpt = field.substring(start, end).replace('\n', ' ').trim()
-        return buildString {
-            if (start > 0) append('…')
-            append(excerpt)
-            if (end < field.length) append('…')
-        }
+    return listOfNotNull(document.referenceNumber, document.notes).firstNotNullOfOrNull { excerptAround(it, terms) }
+}
+
+/**
+ * A short excerpt of [field] around the first match of [terms] (line breaks flattened), with "…"
+ * where it was cut; null when nothing matches. Also used for text read from files (section 12).
+ */
+fun excerptAround(field: String, terms: List<String>): String? {
+    val first = matchRanges(field, terms).firstOrNull() ?: return null
+    val start = (first.first - SNIPPET_CONTEXT).coerceAtLeast(0)
+    val end = (first.last + 1 + SNIPPET_CONTEXT).coerceAtMost(field.length)
+    val excerpt = field.substring(start, end).replace(Regex("\\s+"), " ").trim()
+    return buildString {
+        if (start > 0) append('…')
+        append(excerpt)
+        if (end < field.length) append('…')
     }
-    return null
 }

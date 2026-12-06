@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.docvault.core.database.AppDatabase
 import com.docvault.core.database.DatabaseEncryption
+import com.docvault.core.database.DatabaseMigrations
 import com.docvault.core.database.SeedDatabaseCallback
 import com.docvault.feature.backup.data.BackupRepositoryImpl
 import com.docvault.feature.backup.domain.BackupRepository
@@ -51,6 +52,7 @@ object DatabaseModule {
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
             .openHelperFactory(encryption.openHelperFactory())
             .addCallback(SeedDatabaseCallback(context))
+            .addMigrations(*DatabaseMigrations.ALL)
             // No fallbackToDestructiveMigration(): user data must survive schema changes.
             .build()
 

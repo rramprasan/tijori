@@ -38,16 +38,34 @@ interface DocumentDao {
     @Query("SELECT * FROM documents WHERE id = :id")
     fun observeWithDetails(id: Long): Flow<DocumentWithDetails?>
 
-    /** [ftsQuery] must already be a valid FTS4 MATCH expression (see DocumentRepositoryImpl). */
+    /**
+     * Documents whose own fields match, or with a file whose read text matches (section 12).
+     * [ftsQuery] must already be a valid FTS4 MATCH expression (see DocumentRepositoryImpl).
+     */
     @Query(
         """
-        SELECT documents.* FROM documents
-        JOIN documents_fts ON documents.id = documents_fts.rowid
-        WHERE documents_fts MATCH :ftsQuery
-        ORDER BY documents.updatedAt DESC
+        SELECT * FROM documents
+        WHERE id IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH :ftsQuery)
+           OR id IN (
+               SELECT attachments.documentId FROM attachments
+               JOIN attachments_fts ON attachments.id = attachments_fts.rowid
+               WHERE attachments_fts MATCH :ftsQuery
+           )
+        ORDER BY updatedAt DESC
         """,
     )
     fun search(ftsQuery: String): Flow<List<DocumentEntity>>
+
+    /** The read text of every file matching [ftsQuery], with its document, first file first (search excerpts). */
+    @Query(
+        """
+        SELECT attachments.documentId AS documentId, attachments.recognizedText AS text FROM attachments
+        JOIN attachments_fts ON attachments.id = attachments_fts.rowid
+        WHERE attachments_fts MATCH :ftsQuery
+        ORDER BY attachments.id
+        """,
+    )
+    fun searchFileText(ftsQuery: String): Flow<List<FileTextMatch>>
 
     @Query("SELECT * FROM documents WHERE id = :id")
     suspend fun getById(id: Long): DocumentEntity?
@@ -82,3 +100,9 @@ interface DocumentDao {
     @Query("DELETE FROM documents WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
+
+/** Query result: the read text of one file and its document (search, section 12). */
+data class FileTextMatch(
+    val documentId: Long,
+    val text: String?,
+)

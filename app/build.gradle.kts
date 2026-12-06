@@ -85,6 +85,19 @@ android {
         // BuildConfig.DEBUG gates debug-only UI; VERSION_NAME is shown in Settings → About.
         buildConfig = true
     }
+
+    // One APK per CPU type (section 12, D100): the bundled text recognizer's native library is
+    // ~11 MB per type, so one APK with all of them would be ~54 MB. arm64-v8a = almost every phone
+    // since 2017, armeabi-v7a = older 32-bit phones, x86_64 = the emulator. App bundles for the
+    // Play Store ignore this and are split per phone by Play itself.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
+    }
 }
 
 kotlin {
@@ -150,6 +163,9 @@ dependencies {
 
     // Document scanner (section 9, D55): ML Kit inside Google Play services, no INTERNET / CAMERA permission
     implementation(libs.mlkit.document.scanner)
+
+    // Text recognition (section 12, D96): ML Kit with the model bundled in the APK; runs on the device
+    implementation(libs.mlkit.text.recognition)
 
     // Tests are skipped for now (D7): no test dependencies.
 }

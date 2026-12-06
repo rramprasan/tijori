@@ -30,6 +30,18 @@ interface AttachmentDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(attachment: AttachmentEntity): Long
 
+    /** Attachments whose text hasn't been read yet (section 12), oldest first. */
+    @Query("SELECT * FROM attachments WHERE recognizedText IS NULL ORDER BY id LIMIT :limit")
+    suspend fun getWithoutText(limit: Int): List<AttachmentEntity>
+
+    /** Number of attachments still waiting for their text to be read. */
+    @Query("SELECT COUNT(*) FROM attachments WHERE recognizedText IS NULL")
+    fun observeWithoutTextCount(): Flow<Int>
+
+    /** Stores the text read from attachment [id] ("" = nothing found); a deleted row is simply not updated. */
+    @Query("UPDATE attachments SET recognizedText = :text WHERE id = :id")
+    suspend fun setRecognizedText(id: Long, text: String)
+
     @Delete
     suspend fun delete(attachment: AttachmentEntity)
 }
