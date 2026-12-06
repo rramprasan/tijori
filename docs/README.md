@@ -33,6 +33,7 @@ Nothing ever leaves the device. The app does not request the `INTERNET` permissi
 | 11 | Signature look & motion (post-v1) | [sections/11-signature-ui-motion.md](sections/11-signature-ui-motion.md) |
 | 12 | Text recognition: autofill & search in files (post-v1) | [sections/12-text-recognition.md](sections/12-text-recognition.md) |
 | 13 | Credit & debit cards (post-v1, planned) | [sections/13-cards.md](sections/13-cards.md) |
+| 14 | Family members (post-v1, planned) | [sections/14-family-members.md](sections/14-family-members.md) |
 
 Sections 1 → 5 make the **MVP**. Sections 6 → 8 harden and ship it. Sections 9 → 13 come after v1.0.
 

@@ -24,6 +24,8 @@
 ## Design
 
 ### Data model (Room v2 → v3; v2 is the text-recognition migration from section 12)
+If section 14 (family members) is coded first, this becomes Room v3 → v4 and backup format v2 → v3.
+
 - `categories` gets a nullable **`systemKey`** column. The migration inserts **Cards** (`systemKey = "cards"`, `isDefault = true`, icon `credit_card`, placed before Other). If the user already has a custom category named "Cards" (the name is unique, NOCASE), it is **adopted** instead: that row gets `systemKey = "cards"`. Fresh installs seed it with the rest.
   - Why not a fixed id like D12: custom categories are AUTOINCREMENT, so id 11+ may already belong to the user.
   - `CategoryFieldLabels` gains a lookup by `systemKey` (D23 is keyed by fixed ids). Cards: provider → "Bank / issuer"; title hint "e.g. HDFC Millennia".
@@ -107,7 +109,7 @@ The database is already encrypted (SQLCipher), but its key needs no user check, 
 - [ ] `ReminderType.CARD_BILL` + sync from `dueDay`; notification text with "•• 4821".
 - [ ] Backup format v2: export (number only with a password, prompt first), import (seal, match Cards by `systemKey`, card duplicates), dialog text.
 - [ ] Check on a phone: add / reveal / copy / call, screen lock removed → message, backup with and without a password → restore on a fresh install.
-- [ ] Record decisions (D101+) and answers to Q1–Q5 in PROGRESS.md.
+- [ ] Record decisions (next free D numbers; D101–D105 are section 14) and answers to Q1–Q5 in PROGRESS.md.
 
 ## Key files
 - New: `feature/cards/{data,domain,ui}/…`, `core/security/CardNumberCipher.kt`, `core/util/CardNumberFormat.kt`, `app/schemas/…/3.json`.

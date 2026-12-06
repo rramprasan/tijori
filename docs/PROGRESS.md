@@ -1,8 +1,8 @@
 # Tijori (DocVault) — Progress
 
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-07
 **Current focus:** Section 12 (text recognition) is done and checked on the emulator; not yet tried on a real phone or committed. Still not done from earlier sections: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
-**Next up:** Section 12 on your phone: install `apk/Tijori-preview-arm64.apk` and try real photos of a policy, a bill and an ID card. Section 13 (credit & debit cards) is planned, with Q1–Q5 to answer before coding
+**Next up:** Section 12 on your phone: install `apk/Tijori-preview-arm64.apk` and try real photos of a policy, a bill and an ID card. Section 14 (family members) is ready to code, Q1–Q5 answered. Section 13 (credit & debit cards) is planned, with Q1–Q5 to answer before coding
 **Tests:** Skipped for now
 
 ## Status legend
@@ -27,12 +27,18 @@
 
 | 12 | [Text recognition: autofill & search in files](sections/12-text-recognition.md) | ✅ | post-v1 | Q1–Q3 answered (D96–D98). ML Kit Text Recognition bundled; DB v2 (read text + FTS index); suggestions in Add/Edit; Search finds words inside files. Verified on API 36 emulator (debug + release); not yet on a real phone |
 | 13 | [Credit & debit cards](sections/13-cards.md) | ⬜ | post-v1 | Planned 2026-12-06. Q1–Q5 to answer before coding. Card number behind a second lock (auth-bound Keystore key); never CVV / PIN |
+| 14 | [Family members](sections/14-family-members.md) | ⬜ | post-v1 | Planned 2026-12-06. Q1–Q5 answered 2026-12-07 (D101–D105), ready to code. One person (or no one) per document; filters on Home, Documents, Reminders; hidden until a person is added. Recommended before 13 (both bump Room and the backup format) |
 
 **MVP** = sections 1–5 done. **v1.0** = sections 1–8 done.
 
 ## Work log
 
 Newest first. One entry per session.
+
+### 2026-12-07 — Section 14 plan (family members)
+- Planned section 14: `docs/sections/14-family-members.md`. Listed in `docs/README.md`, `docs/00-overview.md` and here. Nothing coded.
+- You chose all five recommendations (Q1–Q5 → D101–D105).
+- Order with section 13: both bump Room and the backup format; whichever is coded first takes Room v3 / backup v2. Section 14 first is recommended. Noted in `13-cards.md`.
 
 ### 2026-12-06 — Section 12 (text recognition) and the section 13 plan
 - You chose: bundled recognizer, read existing files too, suggestions you tap (Q1–Q3 → D96–D98).
@@ -513,6 +519,11 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 | D98 | 2026-12-06 | Section 12 Q3: suggestions are chips the user taps ("Found in your file"), never filled silently. Read from the first 4 new files and the first 3 pages of a PDF. Chips use the category's field labels; a chip that wouldn't change the form isn't shown; the category is only suggested while none or Other is chosen. Text and suggestions live in memory only (lost with the process, like staged files, D24). |
 | D99 | 2026-12-06 | Parser rules: dates day-first (India), month names, labelled roles ("Due date", "Valid till", "Renewal" → expiry; "Bill date", "Issued" → issue); dates of birth ignored; a labelled date beats a "from X to Y" range, which beats the latest unlabelled future date; expiry must be after issue. Amounts: labelled totals first ("Amount payable", "Total premium", …), else the largest amount with a currency sign; ₹ / Rs / INR → INR. References: labelled numbers first, then PAN / DL / vehicle / passport patterns. Issuer from a list of common Indian insurers, banks, utilities and brands. |
 | D100 | 2026-12-06 | One APK per CPU type (`splits.abi` in `app/build.gradle.kts`: arm64-v8a, armeabi-v7a, x86_64; no universal APK), because the bundled recognizer (D96) is ~11 MB per type. `apk/` now holds `Tijori-preview-arm64.apk` (18.7 MB, almost every phone) and `Tijori-preview-armv7.apk` (13.4 MB, old 32-bit phones), replacing `Tijori-preview.apk`. 32-bit x86 is dropped (old emulators only). App bundles for the Play Store are unaffected. versionCode is the same for every APK (fine for sideloading; would need per-ABI codes only for multi-APK Play publishing). |
+| D101 | 2026-12-07 | Section 14 Q1: a document belongs to **one family member or no one** (`documents.personId`, nullable). No one = shared by the household. No join table; several owners only if it's missed later. |
+| D102 | 2026-12-07 | Section 14 Q2: picking a person filters **only the screen you're on** (Home, Documents, Reminders each have their own person chips), and the choice isn't saved: every screen starts on Everyone after a restart. No app-wide "viewing as" mode, so nobody's reminders get hidden by a forgotten filter. |
+| D103 | 2026-12-07 | Section 14 Q3: filtering by a person shows **only that person's documents**. Shared ones (no one set) show under Everyone and a separate "Shared" chip. |
+| D104 | 2026-12-07 | Section 14 Q4: **no built-in "Me"**. The people list starts empty; the first add suggests the name "Me". |
+| D105 | 2026-12-07 | Section 14 Q5: deleting a person **keeps their documents with no one set** (`ON DELETE SET NULL`); the confirm dialog says how many. |
 
 ## Open questions
 

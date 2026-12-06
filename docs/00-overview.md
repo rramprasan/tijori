@@ -35,10 +35,11 @@ Anyone who loses track of paper or PDF documents spread across WhatsApp, email, 
 - Settings: theme, default reminder days, reminder time of day.
 - Polish: empty states, accessibility, dark mode, app icon, release build.
 
-### After v1.0 (sections 9–13)
+### After v1.0 (sections 9–14)
 - Document scanner (section 9), new look and motion (sections 10–11).
 - On-device text recognition (section 12): suggests dates, numbers, amounts, issuer and category from a file, and Search finds words inside files.
 - Credit & debit cards with a second lock on the card number (section 13, planned).
+- Family members: say whose document it is and filter by person (section 14, planned).
 
 ### Later ideas (not planned yet)
 - Tags and custom fields per category.
