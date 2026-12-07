@@ -230,7 +230,19 @@ object DocumentTextParser {
     )
 
     /** The word that ends most labels: "Referral No.", "Agent Code", "Customer ID", "Proposal Number". */
-    private val LABEL_KEYWORD = Regex("(?<![a-z0-9])(no|number|num|code|id)(?![a-z0-9])\\.?", RegexOption.IGNORE_CASE)
+    private val LABEL_KEYWORD = Regex("(?<![a-z0-9])(no|number|num|code|id|cin|gstin|uin)(?![a-z0-9])\\.?", RegexOption.IGNORE_CASE)
+
+    /**
+     * The issuer's own registration numbers, printed in the footer of every page: never the
+     * document's number. CIN (also when the recognizer splits it: "U67200TN 2000PLC045611"),
+     * GSTIN and an IRDAI product UIN.
+     */
+    private val ISSUER_IDS = listOf(
+        Regex("^[LU][0-9]{5}[A-Z]{2}", RegexOption.IGNORE_CASE),
+        Regex("^(19|20)[0-9]{2}[A-Z]{3}[0-9]{6}$", RegexOption.IGNORE_CASE), // a split CIN's second half
+        Regex("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$", RegexOption.IGNORE_CASE),
+        Regex("^IRDAN?[0-9]{3}", RegexOption.IGNORE_CASE),
+    )
 
     /** Letters-only words (the label's name) right before a [LABEL_KEYWORD]. */
     private val LABEL_NAME = Regex("[a-z][a-z.'/&]*(?:\\s+[a-z][a-z.'/&]*){0,3}\\s*$", RegexOption.IGNORE_CASE)
@@ -238,19 +250,71 @@ object DocumentTextParser {
     /** Words before a label that make it another number: "Previous Policy No." is not this policy. */
     private val OTHER_NUMBER = Regex("(?<![a-z])(previous|prev|old|expiring|earlier|last year)(?![a-z])")
 
+    private val POLICY_LABELS = listOf("policy number", "policy no", "policy #")
+
+    /** A policy number's usual look: a short letter prefix at most, then digits ("VPC2059761000100", "3001/1234/00/000"). */
+    private val POLICY_SHAPE = Regex("^[A-Z]{0,5}[/-]?[0-9][0-9/-]*$", RegexOption.IGNORE_CASE)
+    private val DATE_SHAPE = Regex("^[0-9]{1,2}[/.-][0-9]{1,2}[/.-]([0-9]{4}|[0-9]{2})$")
+    private val MASKED = Regex("[xX*]{3,}")
+
+    /** A label right before a value: "Engine No. :", "GST Invoice No", "Customer ID -". */
+    private val LABEL_AT_END = Regex("(?<![a-z0-9])(no|number|num|code|id)\\.?$", RegexOption.IGNORE_CASE)
+
     private fun pickReference(lines: List<String>): String? {
-        for (label in REFERENCE_LABELS) {
+        // The policy number first: a value written next to its label, then (when the schedule's
+        // table was read out of order) the number that looks like a policy number.
+        labelledValue(lines, POLICY_LABELS, layout = false)?.let { return it }
+        if (lines.any { line -> POLICY_LABELS.any { it in line.lowercase(Locale.ROOT) } }) guessPolicyNumber(lines)?.let { return it }
+        labelledValue(lines, REFERENCE_LABELS, layout = true)?.let { return it }
+        val joined = lines.joinToString("\n")
+        return PATTERNS.firstNotNullOfOrNull { it.find(joined)?.value }
+    }
+
+    private fun labelledValue(lines: List<String>, labels: List<String>, layout: Boolean): String? {
+        for (label in labels) {
             lines.forEachIndexed { index, line ->
                 val lower = line.lowercase(Locale.ROOT)
                 var at = lower.indexOf(label)
                 while (at >= 0) {
-                    referenceAt(lines, index, lower, at, label)?.let { return it }
+                    referenceAt(lines, index, lower, at, label, layout)?.let { return it }
                     at = lower.indexOf(label, at + label.length)
                 }
             }
         }
-        val joined = lines.joinToString("\n")
-        return PATTERNS.firstNotNullOfOrNull { it.find(joined)?.value }
+        return null
+    }
+
+    /**
+     * The policy number when no label sits next to it: in a schedule the recognizer reads label and
+     * value columns apart, and a multi-line address shifts the values ("Vehicle Make/Model : VPC…").
+     * Takes policy-shaped numbers that no other label claims; the one repeated most wins (schedules
+     * print it on several pages), then the first.
+     */
+    private fun guessPolicyNumber(lines: List<String>): String? {
+        val found = lines.flatMap { line ->
+            TOKEN.findAll(line).filter { match ->
+                val token = match.value.trimEnd('/', '-')
+                isReferenceToken(token) && looksLikePolicyNumber(token) && !claimedByOtherLabel(line, match.range.first)
+            }.map { it.value.trimEnd('/', '-') }.toList()
+        }
+        val counts = found.groupingBy { it }.eachCount()
+        return found.maxByOrNull { counts.getValue(it) }
+    }
+
+    private fun looksLikePolicyNumber(token: String): Boolean {
+        val digits = token.count(Char::isDigit)
+        if (digits < MIN_POLICY_DIGITS || !POLICY_SHAPE.matches(token)) return false
+        // A phone number: a 10-digit mobile number or a toll-free one.
+        val phone = digits == token.length && ((token.length == 10 && token[0] in '6'..'9') || token.startsWith("1800"))
+        return !phone
+    }
+
+    /** True when the text before [start] on [line] ends with a label other than this policy's. */
+    private fun claimedByOtherLabel(line: String, start: Int): Boolean {
+        val before = line.substring(0, start).trimEnd(' ', ':', '.', '#', '-', '=').lowercase(Locale.ROOT)
+        if (!LABEL_AT_END.containsMatchIn(before)) return false
+        val name = before.takeLast(LABEL_WINDOW)
+        return "policy" !in name || OTHER_NUMBER.containsMatchIn(name)
     }
 
     /**
@@ -260,7 +324,7 @@ object DocumentTextParser {
      * 2. under a row of labels, in the same column ("Policy No.  Referral No." / "123  456");
      * 3. after a column of labels, at the same position ("Policy No." / "Referral No." / "123" / "456").
      */
-    private fun referenceAt(lines: List<String>, index: Int, lower: String, at: Int, label: String): String? {
+    private fun referenceAt(lines: List<String>, index: Int, lower: String, at: Int, label: String, layout: Boolean): String? {
         val end = at + label.length
         // "policy no" inside "policy nominee", or "Previous Policy No." are other things.
         if (at > 0 && lower[at - 1].isLetter()) return null
@@ -270,7 +334,7 @@ object DocumentTextParser {
         val rest = lines[index].substring(end).trimStart(' ', ':', '.', '#', '-', '=')
         referenceToken(beforeNextLabel(rest))?.let { return it }
         // The line's number belongs to the next label on it; this label's value isn't here.
-        if (referenceToken(rest) != null) return null
+        if (referenceToken(rest) != null || !layout) return null
 
         val labelsOnLine = LABEL_KEYWORD.findAll(lower).count()
         if (labelsOnLine >= 2) {
@@ -308,7 +372,12 @@ object DocumentTextParser {
     private fun referenceToken(text: String): String? = referenceTokens(text).firstOrNull()
 
     private fun referenceTokens(text: String): List<String> =
-        TOKEN.findAll(text).map { it.value.trimEnd('/', '-') }.filter { token -> token.any(Char::isDigit) && token.length >= 4 }.toList()
+        TOKEN.findAll(text).map { it.value.trimEnd('/', '-') }.filter(::isReferenceToken).toList()
+
+    /** Could be a document's number: has digits, and isn't a date, a masked number or the issuer's own ID. */
+    private fun isReferenceToken(token: String): Boolean =
+        token.length >= 4 && token.any(Char::isDigit) && !DATE_SHAPE.matches(token) && !MASKED.containsMatchIn(token) &&
+            ISSUER_IDS.none { it.containsMatchIn(token) }
 
     // ---- Provider ----
 
@@ -375,6 +444,7 @@ object DocumentTextParser {
 
     private const val LABEL_WINDOW = 40
     private const val OTHER_NUMBER_WINDOW = 20
+    private const val MIN_POLICY_DIGITS = 8
     private const val MIN_YEAR = 1950
     private const val MAX_YEARS_AHEAD = 40
 }
