@@ -229,24 +229,86 @@ object DocumentTextParser {
         Regex("\\b[A-Z][0-9]{7}\\b"), // passport
     )
 
+    /** The word that ends most labels: "Referral No.", "Agent Code", "Customer ID", "Proposal Number". */
+    private val LABEL_KEYWORD = Regex("(?<![a-z0-9])(no|number|num|code|id)(?![a-z0-9])\\.?", RegexOption.IGNORE_CASE)
+
+    /** Letters-only words (the label's name) right before a [LABEL_KEYWORD]. */
+    private val LABEL_NAME = Regex("[a-z][a-z.'/&]*(?:\\s+[a-z][a-z.'/&]*){0,3}\\s*$", RegexOption.IGNORE_CASE)
+
+    /** Words before a label that make it another number: "Previous Policy No." is not this policy. */
+    private val OTHER_NUMBER = Regex("(?<![a-z])(previous|prev|old|expiring|earlier|last year)(?![a-z])")
+
     private fun pickReference(lines: List<String>): String? {
         for (label in REFERENCE_LABELS) {
             lines.forEachIndexed { index, line ->
                 val lower = line.lowercase(Locale.ROOT)
-                val at = lower.indexOf(label)
-                if (at < 0 || (at > 0 && lower[at - 1].isLetter())) return@forEachIndexed
-                val rest = line.substring(at + label.length).trimStart(' ', ':', '.', '#', '-', '=')
-                val token = referenceToken(rest) ?: lines.getOrNull(index + 1)?.let(::referenceToken)
-                if (token != null) return token
+                var at = lower.indexOf(label)
+                while (at >= 0) {
+                    referenceAt(lines, index, lower, at, label)?.let { return it }
+                    at = lower.indexOf(label, at + label.length)
+                }
             }
         }
         val joined = lines.joinToString("\n")
         return PATTERNS.firstNotNullOfOrNull { it.find(joined)?.value }
     }
 
+    /**
+     * The value of [label] found at [at] on line [index], or null. Insurance schedules and other
+     * forms are tables, and the text recognizer reads them in pieces, so the value is looked for:
+     * 1. on the label's own line, but only up to the next label ("Policy No.: 123 Referral No.: 456");
+     * 2. under a row of labels, in the same column ("Policy No.  Referral No." / "123  456");
+     * 3. after a column of labels, at the same position ("Policy No." / "Referral No." / "123" / "456").
+     */
+    private fun referenceAt(lines: List<String>, index: Int, lower: String, at: Int, label: String): String? {
+        val end = at + label.length
+        // "policy no" inside "policy nominee", or "Previous Policy No." are other things.
+        if (at > 0 && lower[at - 1].isLetter()) return null
+        if (end < lower.length && lower[end].isLetter()) return null
+        if (OTHER_NUMBER.containsMatchIn(lower.substring(maxOf(0, at - OTHER_NUMBER_WINDOW), at))) return null
+
+        val rest = lines[index].substring(end).trimStart(' ', ':', '.', '#', '-', '=')
+        referenceToken(beforeNextLabel(rest))?.let { return it }
+        // The line's number belongs to the next label on it; this label's value isn't here.
+        if (referenceToken(rest) != null) return null
+
+        val labelsOnLine = LABEL_KEYWORD.findAll(lower).count()
+        if (labelsOnLine >= 2) {
+            // A row of labels: take the value in the same column on the next line.
+            val column = LABEL_KEYWORD.findAll(lower).count { it.range.first < at }
+            val values = lines.getOrNull(index + 1)?.let(::referenceTokens).orEmpty()
+            return values.getOrNull(column)?.takeIf { column == 0 || values.size == labelsOnLine }
+        }
+
+        // A column of labels with no values among them: the values follow in the same order.
+        var first = index
+        while (first > 0 && isLabelOnly(lines[first - 1])) first--
+        var last = index
+        while (last + 1 < lines.size && isLabelOnly(lines[last + 1])) last++
+        val valueLine = lines.getOrNull(last + 1 + (index - first)) ?: return null
+        return referenceToken(valueLine)?.takeIf { last > index || !startsWithLabel(valueLine) }
+    }
+
+    /** [text] up to the next label in it, so another field's value isn't taken as this one's. */
+    private fun beforeNextLabel(text: String): String {
+        val keyword = LABEL_KEYWORD.find(text) ?: return text
+        val head = text.substring(0, keyword.range.first)
+        val name = LABEL_NAME.find(head) ?: return head
+        return head.substring(0, name.range.first)
+    }
+
+    /** A line that names a field but holds no value: "Referral No.", "Intermediary Code :". */
+    private fun isLabelOnly(line: String): Boolean =
+        referenceToken(line) == null && (LABEL_KEYWORD.containsMatchIn(line) || line.trimEnd().endsWith(':'))
+
+    /** A line whose value belongs to a label of its own ("Referral No. 456"). */
+    private fun startsWithLabel(line: String): Boolean = beforeNextLabel(line).isBlank()
+
     /** The first word-like token with a digit in it, e.g. "PLY/2024/1234" or "HX12345678". */
-    private fun referenceToken(text: String): String? =
-        TOKEN.findAll(text).map { it.value.trimEnd('/', '-') }.firstOrNull { token -> token.any(Char::isDigit) && token.length >= 4 }
+    private fun referenceToken(text: String): String? = referenceTokens(text).firstOrNull()
+
+    private fun referenceTokens(text: String): List<String> =
+        TOKEN.findAll(text).map { it.value.trimEnd('/', '-') }.filter { token -> token.any(Char::isDigit) && token.length >= 4 }.toList()
 
     // ---- Provider ----
 
@@ -312,6 +374,7 @@ object DocumentTextParser {
     }
 
     private const val LABEL_WINDOW = 40
+    private const val OTHER_NUMBER_WINDOW = 20
     private const val MIN_YEAR = 1950
     private const val MAX_YEARS_AHEAD = 40
 }
