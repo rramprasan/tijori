@@ -5,6 +5,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.docvault.core.util.CardNumberFormat
+import com.docvault.core.util.SensitiveClipboard
+import com.docvault.feature.cards.domain.CardRepository
+import com.docvault.feature.cards.domain.RevealResult
 import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.DocumentDetails
 import com.docvault.feature.documents.domain.DocumentRepository
@@ -15,14 +19,20 @@ import com.docvault.feature.reminders.domain.ReminderRepository
 import com.docvault.feature.reminders.domain.ReminderType
 import com.docvault.navigation.DocumentDetailRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.nio.CharBuffer
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -37,7 +47,21 @@ sealed interface DocumentDetailUiState {
 
 sealed interface DocumentDetailEvent {
     data class ReminderDeleted(val reminder: Reminder) : DocumentDetailEvent
+
+    /** Section 13: the card key still needs the device PIN (Android 8–10 after a weak biometric). */
+    data class CardNeedsCredential(val action: CardAction) : DocumentDetailEvent
+
+    /** The card key stayed locked even after the PIN. */
+    data object CardUnlockFailed : DocumentDetailEvent
+
+    /** The card number was lost with the key (screen lock removed, D117). */
+    data object CardNumberLost : DocumentDetailEvent
+
+    data object CardNumberCopied : DocumentDetailEvent
 }
+
+/** What a card prompt was for. */
+enum class CardAction { REVEAL, COPY }
 
 @HiltViewModel
 class DocumentDetailViewModel @Inject constructor(
@@ -45,6 +69,8 @@ class DocumentDetailViewModel @Inject constructor(
     private val documentRepository: DocumentRepository,
     private val reminderRepository: ReminderRepository,
     private val reminderPreferences: ReminderPreferencesRepository,
+    private val cardRepository: CardRepository,
+    private val clipboard: SensitiveClipboard,
 ) : ViewModel() {
 
     val documentId: Long = savedStateHandle.toRoute<DocumentDetailRoute>().documentId
@@ -62,6 +88,70 @@ class DocumentDetailViewModel @Inject constructor(
 
     private val _events = Channel<DocumentDetailEvent>(Channel.BUFFERED)
     val events: Flow<DocumentDetailEvent> = _events.receiveAsFlow()
+
+    /**
+     * Section 13: the card's full number, grouped, while it is shown (30 s at most). Only this
+     * on-screen text exists as a String; the digits read from the Keystore are wiped right away.
+     */
+    private val _revealedNumber = MutableStateFlow<String?>(null)
+    val revealedNumber: StateFlow<String?> = _revealedNumber.asStateFlow()
+    private var hideJob: Job? = null
+
+    init {
+        // A card's page checks that the card key still exists (screen lock removed → D117).
+        viewModelScope.launch {
+            val content = uiState.first { it !is DocumentDetailUiState.Loading } as? DocumentDetailUiState.Content
+            if (content?.details?.card != null) cardRepository.checkKey()
+        }
+    }
+
+    /**
+     * Shows the full number for 30 s. Call right after the fingerprint / PIN prompt succeeded;
+     * [afterCredential] is true once the system PIN screen was used as the fallback.
+     */
+    fun revealCardNumber(afterCredential: Boolean = false) = withCardNumber(CardAction.REVEAL, afterCredential) { digits ->
+        val network = (uiState.value as? DocumentDetailUiState.Content)?.details?.card?.network
+        _revealedNumber.value = CardNumberFormat.grouped(CharBuffer.wrap(digits), network)
+        hideJob?.cancel()
+        hideJob = viewModelScope.launch {
+            delay(REVEAL_MS)
+            _revealedNumber.value = null
+        }
+    }
+
+    /** Copies the full number (marked sensitive, cleared after 60 s). Call right after the prompt. */
+    fun copyCardNumber(label: String, afterCredential: Boolean = false) = withCardNumber(CardAction.COPY, afterCredential) { digits ->
+        clipboard.copySecret(label, digits)
+        _events.trySend(DocumentDetailEvent.CardNumberCopied)
+    }
+
+    /** Masks the number again (timer, leaving the screen or the app, the lock screen). */
+    fun hideCardNumber() {
+        hideJob?.cancel()
+        hideJob = null
+        _revealedNumber.value = null
+    }
+
+    private fun withCardNumber(action: CardAction, afterCredential: Boolean, use: (CharArray) -> Unit) {
+        viewModelScope.launch {
+            when (val result = cardRepository.revealNumber(documentId)) {
+                is RevealResult.Number -> try {
+                    use(result.digits)
+                } finally {
+                    result.digits.fill('0')
+                }
+                RevealResult.NeedsAuth -> _events.send(
+                    if (afterCredential) DocumentDetailEvent.CardUnlockFailed else DocumentDetailEvent.CardNeedsCredential(action),
+                )
+                RevealResult.KeyLost -> _events.send(DocumentDetailEvent.CardNumberLost)
+                RevealResult.NoNumber -> Unit
+            }
+        }
+    }
+
+    override fun onCleared() {
+        hideCardNumber()
+    }
 
 
     fun toggleFavorite() {
@@ -112,5 +202,10 @@ class DocumentDetailViewModel @Inject constructor(
 
     fun onNotificationPermissionAsked() {
         viewModelScope.launch { reminderPreferences.setNotificationPermissionAsked() }
+    }
+
+    private companion object {
+        /** How long a revealed card number stays on screen (section 13). */
+        const val REVEAL_MS = 30_000L
     }
 }

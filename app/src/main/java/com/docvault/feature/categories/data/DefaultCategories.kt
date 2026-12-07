@@ -13,7 +13,18 @@ data class DefaultCategory(
 )
 
 /**
- * The 10 seeded categories, in display order.
+ * A seeded category found by its [systemKey] rather than a fixed id (section 13): its id is
+ * whatever AUTOINCREMENT gives on this install, or a user's own category it adopted.
+ */
+data class SystemCategory(
+    val systemKey: String,
+    @param:StringRes val nameRes: Int,
+    val iconKey: String,
+    val colorHex: String,
+)
+
+/**
+ * The 10 seeded categories with fixed ids, in display order, plus [cards] (shown before Other).
  *
  * Icon keys are mapped to icons in the UI by `CategoryIcons` (feature/categories/ui).
  */
@@ -30,6 +41,9 @@ object DefaultCategories {
         DefaultCategory(9, R.string.category_tax, "tax", "#F9A825"),
         DefaultCategory(Category.OTHER_ID, R.string.category_other, "folder", "#757575"),
     )
+
+    /** "Cards" (section 13, D115): seeded on new installs, inserted or adopted by `MIGRATION_3_4`. */
+    val cards = SystemCategory(Category.CARDS_KEY, R.string.category_cards, "credit_card", "#00ACC1")
 
     /** SQL default for `documents.categoryId`; must equal [Category.OTHER_ID]. */
     const val OTHER_ID_SQL_DEFAULT = "10"

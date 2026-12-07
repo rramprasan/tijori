@@ -18,6 +18,10 @@ object ReminderDefaults {
     const val ON_THE_DAY = 0
     const val DAY_AFTER = -1
 
+    /** Credit card bill reminder (section 13): days before the due date, and the choices in Settings. */
+    const val CARD_BILL_DAYS_BEFORE = 3
+    val CARD_BILL_DAYS_CHOICES: List<Int> = listOf(3, 5, 7)
+
     /** Default time of day for the daily reminder check. */
     val CHECK_TIME: LocalTime = LocalTime.of(9, 0)
 

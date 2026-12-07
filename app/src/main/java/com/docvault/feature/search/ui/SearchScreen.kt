@@ -184,6 +184,7 @@ fun SearchScreen(
                         person = document.personId?.let(state.peopleById::get),
                         category = state.categoriesById[document.categoryId],
                         cover = state.covers[document.id],
+                        card = state.cards[document.id],
                         onClick = {
                             viewModel.rememberQuery()
                             onOpenDocument(document.id)

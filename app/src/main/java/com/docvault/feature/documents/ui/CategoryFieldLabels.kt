@@ -2,6 +2,7 @@ package com.docvault.feature.documents.ui
 
 import androidx.annotation.StringRes
 import com.docvault.R
+import com.docvault.feature.categories.domain.Category
 
 /** Labels of the category-dependent document fields. */
 data class FieldLabels(
@@ -10,11 +11,14 @@ data class FieldLabels(
     @param:StringRes val issueDate: Int,
     @param:StringRes val expiryDate: Int,
     @param:StringRes val amount: Int,
+    /** Hint under the title field ("e.g. HDFC Millennia"); null = none. */
+    @param:StringRes val titleHint: Int? = null,
 )
 
 /**
  * Field labels by category, e.g. Insurance → "Insurer", "Policy number", "Renewal date".
- * Keyed by the fixed ids of the seeded categories (D12), so renaming a category keeps its labels.
+ * Keyed by the fixed ids of the seeded categories (D12), or by `systemKey` for categories without a
+ * fixed id (Cards, section 13), so renaming a category keeps its labels.
  * User-created categories use [generic].
  */
 object CategoryFieldLabels {
@@ -70,5 +74,12 @@ object CategoryFieldLabels {
         ),
     )
 
-    fun forCategory(categoryId: Long?): FieldLabels = categoryId?.let(byCategoryId::get) ?: generic
+    private val bySystemKey: Map<String, FieldLabels> = mapOf(
+        Category.CARDS_KEY to generic.copy(provider = R.string.field_bank_issuer, titleHint = R.string.field_card_title_hint),
+    )
+
+    fun forCategory(categoryId: Long?, systemKey: String? = null): FieldLabels =
+        systemKey?.let(bySystemKey::get) ?: categoryId?.let(byCategoryId::get) ?: generic
+
+    fun forCategory(category: Category?): FieldLabels = forCategory(category?.id, category?.systemKey)
 }

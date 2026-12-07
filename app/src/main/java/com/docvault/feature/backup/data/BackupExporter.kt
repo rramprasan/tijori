@@ -12,6 +12,8 @@ import com.docvault.core.files.MimeTypes
 import com.docvault.feature.backup.domain.BackupError
 import com.docvault.feature.backup.domain.BackupException
 import com.docvault.feature.backup.domain.BackupResult
+import com.docvault.feature.cards.data.CardDao
+import com.docvault.feature.cards.data.CardDetailsEntity
 import com.docvault.feature.categories.data.CategoryDao
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentDao
@@ -56,6 +58,7 @@ class BackupExporter @Inject constructor(
     private val attachmentDao: AttachmentDao,
     private val reminderDao: ReminderDao,
     private val personDao: PersonDao,
+    private val cardDao: CardDao,
     private val fileStore: FileStore,
     private val cipher: BackupCipher,
 ) {
@@ -63,15 +66,18 @@ class BackupExporter @Inject constructor(
     /**
      * Writes the backup to [target], encrypted when [password] is given. [onProgress] gets
      * (bytes of files written, total bytes). On any failure the half-written file is deleted.
+     * [cardNumbers] (document id -> digits) are the full card numbers, read after a fingerprint
+     * or PIN; they are written only into an encrypted backup (section 13, Q2) and not wiped here.
      * @throws BackupException WRITE_FAILED if the target can't be written.
      */
     suspend fun export(
         target: Uri,
         password: CharArray?,
+        cardNumbers: Map<Long, CharArray>?,
         onProgress: (done: Long, total: Long) -> Unit,
     ): BackupResult = withContext(Dispatchers.IO) {
         try {
-            write(target, password, onProgress)
+            write(target, password, cardNumbers.takeIf { password != null }.orEmpty(), onProgress)
         } catch (e: Throwable) {
             withContext(NonCancellable) { discard(target) }
             when (e) {
@@ -92,9 +98,21 @@ class BackupExporter @Inject constructor(
         Unit
     }
 
-    private suspend fun write(target: Uri, password: CharArray?, onProgress: (Long, Long) -> Unit): BackupResult {
+    private suspend fun write(
+        target: Uri,
+        password: CharArray?,
+        cardNumbers: Map<Long, CharArray>,
+        onProgress: (Long, Long) -> Unit,
+    ): BackupResult {
         val snapshot = database.withTransaction {
-            Snapshot(categoryDao.getAll(), personDao.getAll(), documentDao.getAll(), attachmentDao.getAll(), reminderDao.getAll())
+            Snapshot(
+                categories = categoryDao.getAll(),
+                people = personDao.getAll(),
+                documents = documentDao.getAll(),
+                attachments = attachmentDao.getAll(),
+                reminders = reminderDao.getAll(),
+                cards = cardDao.getAll(),
+            )
         }
         val databaseVersion = database.openHelper.readableDatabase.version
         val (present, missing) = snapshot.attachments.partition { fileStore.hasFile(it.toDomain()) }
@@ -116,6 +134,7 @@ class BackupExporter @Inject constructor(
             attachmentCount = present.size,
             reminderCount = snapshot.reminders.size,
             personCount = snapshot.people.size,
+            cardCount = snapshot.cards.size,
             fileBytes = totalBytes,
         )
         val data = BackupData(
@@ -124,6 +143,8 @@ class BackupExporter @Inject constructor(
             documents = snapshot.documents.map { it.toBackup() },
             attachments = present.map { it.toBackup(entryNames.getValue(it.id)) },
             reminders = snapshot.reminders.map { it.toBackup() },
+            // The JSON holds plain digits only inside the encrypted zip (password backups).
+            cards = snapshot.cards.map { it.toBackup(cardNumbers[it.documentId]) },
         )
 
         val skipped = mutableListOf<Long>()
@@ -220,6 +241,7 @@ class BackupExporter @Inject constructor(
         val documents: List<DocumentEntity>,
         val attachments: List<AttachmentEntity>,
         val reminders: List<ReminderEntity>,
+        val cards: List<CardDetailsEntity>,
     )
 
     private companion object {

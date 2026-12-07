@@ -43,6 +43,7 @@ object CategoryIcons {
         "school" to Source.Drawable(R.drawable.ic_category_school),
         "tax" to Source.Drawable(R.drawable.ic_category_tax),
         "folder" to Source.Drawable(R.drawable.ic_category_folder),
+        "credit_card" to Source.Drawable(R.drawable.ic_category_card),
         "cart" to Source.Vector(Icons.Filled.ShoppingCart),
         "build" to Source.Vector(Icons.Filled.Build),
         "person" to Source.Vector(Icons.Filled.Person),
@@ -72,6 +73,7 @@ object CategoryIcons {
         "school" -> R.string.category_icon_school
         "tax" -> R.string.category_icon_tax
         "folder" -> R.string.category_icon_folder
+        "credit_card" -> R.string.category_icon_card
         "cart" -> R.string.category_icon_cart
         "build" -> R.string.category_icon_build
         "person" -> R.string.category_icon_person

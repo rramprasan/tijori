@@ -95,24 +95,24 @@ The database is already encrypted (SQLCipher), but its key needs no user check, 
 ## Tasks
 
 ### Session 1 — Data and crypto
-- [ ] Room v4: `categories.systemKey`, `card_details`, `MIGRATION_3_4` (insert or adopt "Cards"), update the seed. Export the `4.json` schema.
-- [ ] Domain: `Card`, `CardType`, `CardNetwork`, `CardRepository` (observe card by document, save, last-4 search, `revealNumber()` / `hasFullNumber()`).
-- [ ] `CardNumberCipher` (key pair, seal, unseal, no-screen-lock and key-lost handling) + `CardNumberFormat` (Luhn, network guess, grouping, masking).
-- [ ] `CategoryFieldLabels` lookup by `systemKey`; Cards labels in `strings.xml`.
+- [x] Room v4: `categories.systemKey`, `card_details`, `MIGRATION_3_4` (insert or adopt "Cards"), update the seed. Export the `4.json` schema.
+- [x] Domain: `Card`, `CardType`, `CardNetwork`, `CardRepository` (observe card by document, save, last-4 search, `revealNumber()` / `hasFullNumber()`).
+- [x] `CardNumberCipher` (key pair, seal, unseal, no-screen-lock and key-lost handling) + `CardNumberFormat` (Luhn, network guess, grouping, masking).
+- [x] `CategoryFieldLabels` lookup by `systemKey`; Cards labels in `strings.xml`.
 
 ### Session 2 — Screens
-- [ ] Edit form Card group, validation, "remove card details?" confirm.
-- [ ] Card face composable (light / dark, font scale 1.0 / 1.5 previews), Reveal / Copy with the prompt (including the API 26–29 fallback), 30 s auto-mask, forced `FLAG_SECURE`.
-- [ ] Block-card button, list row text, last-4 search, TalkBack labels, the "don't add the back" hint.
+- [x] Edit form Card group, validation, "remove card details?" confirm.
+- [x] Card face composable (light / dark, font scale 1.0 / 1.5 previews), Reveal / Copy with the prompt (including the API 26–29 fallback), 30 s auto-mask, forced `FLAG_SECURE`.
+- [x] Block-card button, list row text, last-4 search, TalkBack labels, the "don't add the back" hint.
 
 ### Session 3 — Reminders, backup, check
-- [ ] `ReminderType.CARD_BILL` + sync from `dueDay`; notification text with "•• 4821".
-- [ ] Backup format v3: export (number only with a password, prompt first), import (seal, match Cards by `systemKey`, card duplicates), dialog text.
+- [x] `ReminderType.CARD_BILL` + sync from `dueDay`; notification text with "•• 4821".
+- [x] Backup format v3: export (number only with a password, prompt first), import (seal, match Cards by `systemKey`, card duplicates), dialog text.
 - [ ] Check on a phone: add / reveal / copy / call, screen lock removed → message, backup with and without a password → restore on a fresh install.
-- [ ] Record decisions made while coding (next free D numbers after D117) in PROGRESS.md. Q1–Q5 are already D113–D117.
+- [x] Record decisions made while coding (D118–D129) (next free D numbers after D117) in PROGRESS.md. Q1–Q5 are already D113–D117.
 
 ## Key files
-- New: `feature/cards/{data,domain,ui}/…`, `core/security/CardNumberCipher.kt`, `core/util/CardNumberFormat.kt`, `app/schemas/…/3.json`.
+- New: `feature/cards/{data,domain,ui}/…`, `core/security/CardNumberCipher.kt`, `core/util/CardNumberFormat.kt`, `app/schemas/…/4.json`.
 - Changed: `core/database/AppDatabase.kt` (+ migration), `feature/categories/data/{CategoryEntity,DefaultCategories}.kt`, `core/database/SeedDatabaseCallback.kt`, `feature/documents/ui/CategoryFieldLabels.kt`, `feature/documents/ui/edit/*`, `feature/documents/ui/detail/*`, `feature/documents/ui/components/DocumentCard.kt`, `feature/search/*`, `feature/reminders/{domain,data,work}/*`, `feature/backup/data/*`, `feature/backup/ui/BackupDialogs.kt`, `res/values/strings.xml`.
 
 ## Done when

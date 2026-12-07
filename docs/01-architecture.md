@@ -61,8 +61,9 @@ Each feature folder holds its own `data/` (entity, DAO, repository impl), `domai
 | colorHex | String | |
 | isDefault | Boolean | seeded categories cannot be deleted |
 | sortOrder | Int | |
+| systemKey | String? | unique; marks a category the app relies on: `cards` (section 13, D118) |
 
-Seeded on first launch: Bills, Insurance, Warranty, Identity, Medical, Vehicle, Property, Education, Tax, Other.
+Seeded on first launch: Bills, Insurance, Warranty, Identity, Medical, Vehicle, Property, Education, Tax, Cards, Other (Cards has an auto id and `systemKey = cards`).
 
 ### `documents`
 | Column | Type | Notes |
@@ -99,7 +100,7 @@ Seeded on first launch: Bills, Insurance, Warranty, Identity, Medical, Vehicle, 
 |--------|------|-------|
 | id | Long PK | |
 | documentId | Long FK → documents | `ON DELETE CASCADE` |
-| type | enum | `EXPIRY`, `CUSTOM` |
+| type | enum | `EXPIRY`, `CUSTOM`, `CARD_BILL` (section 13: days before a credit card's due day, monthly, D121) |
 | offsetDays | Int? | for EXPIRY: days before `expiryDate` (0 = on the day, -1 = the day after, D30) |
 | triggerDate | LocalDate | the computed date to notify |
 | repeat | enum | `NONE`, `MONTHLY`, `YEARLY` |
@@ -107,7 +108,20 @@ Seeded on first launch: Bills, Insurance, Warranty, Identity, Medical, Vehicle, 
 | isEnabled | Boolean | |
 | lastFiredAt | Instant? | to avoid double notifications: fired = its local date ≥ `triggerDate` (D32) |
 
-Dates are stored as epoch days (`LocalDate`) and epoch millis (`Instant`) via `TypeConverter`s (D13). Search uses a Room **FTS4** table over `title, provider, referenceNumber, notes`, and a second one (`attachments_fts`) over the text read from each file (section 12); a document matches if either does. Schema changes go through `core/database/DatabaseMigrations.kt` (v1 → v2: section 12).
+### `card_details` (section 13)
+| Column | Type | Notes |
+|--------|------|-------|
+| documentId | Long PK, FK → documents | `ON DELETE CASCADE`; 1:1 with a document in Cards |
+| cardType / network | enum | `CREDIT` / `DEBIT` / `PREPAID`; `VISA`, `MASTERCARD`, `RUPAY`, … |
+| holderName | String? | |
+| last4 | String | shown everywhere, searchable |
+| numberSealed | ByteArray? | full number sealed by `CardNumberCipher` (auth-bound Keystore RSA key); null = last 4 only; 1-byte marker = lost (D119) |
+| expiryMonth / expiryYear | Int | the document's `expiryDate` is the last day of that month |
+| statementDay / dueDay | Int? | credit only; 1–28 or 31 = last day |
+| creditLimit | Long? | minor units, currency = the document's |
+| helplinePhone | String? | the bank's "block my card" number |
+
+Dates are stored as epoch days (`LocalDate`) and epoch millis (`Instant`) via `TypeConverter`s (D13). Search uses a Room **FTS4** table over `title, provider, referenceNumber, notes`, and a second one (`attachments_fts`) over the text read from each file (section 12); a document matches if either does. Schema changes go through `core/database/DatabaseMigrations.kt` (v1 → v2: section 12, v2 → v3: section 14, v3 → v4: section 13).
 
 ## File storage
 

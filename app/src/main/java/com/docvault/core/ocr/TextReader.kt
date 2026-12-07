@@ -7,6 +7,7 @@ import android.media.ExifInterface
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.docvault.core.files.MimeTypes
+import com.docvault.core.util.CardNumberFormat
 import com.docvault.core.files.PdfTools
 import com.docvault.core.security.DecryptedFileDescriptors
 import com.google.android.gms.tasks.Task
@@ -55,11 +56,13 @@ class TextReader @Inject constructor(
      */
     suspend fun read(file: File, mimeType: String, maxPdfPages: Int): String = mutex.withLock {
         try {
-            when {
+            val text = when {
                 MimeTypes.isImage(mimeType) -> readImage(file)
                 MimeTypes.isPdf(mimeType) -> readPdf(file, maxPdfPages)
                 else -> ""
             }
+            // Section 13: a card number read from a photo of a card is never stored or suggested.
+            CardNumberFormat.hideCardNumbers(text)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

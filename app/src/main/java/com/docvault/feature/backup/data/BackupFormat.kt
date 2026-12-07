@@ -1,5 +1,10 @@
 package com.docvault.feature.backup.data
 
+import com.docvault.core.util.CardNumberFormat
+import com.docvault.feature.cards.data.CardDetailsEntity
+import com.docvault.feature.cards.domain.Card
+import com.docvault.feature.cards.domain.CardNetwork
+import com.docvault.feature.cards.domain.CardType
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentEntity
@@ -16,7 +21,7 @@ import java.time.LocalDate
  * The backup zip (D42):
  * ```
  * manifest.json            BackupManifest (always the first entry)
- * data.json                BackupData: categories, people, documents, attachments, reminders
+ * data.json                BackupData: categories, people, documents, attachments, reminders, cards
  * files/<attachmentId>.<ext>   the decrypted original of each attachment
  * skipped.json             optional, last: attachment ids whose file couldn't be read while writing
  * ```
@@ -25,8 +30,11 @@ import java.time.LocalDate
  */
 internal object BackupFormat {
     const val FORMAT = "tijori-backup"
-    /** 2: family members (`people`, `BackupDocument.personId`; section 14). Version 1 still restores. */
-    const val FORMAT_VERSION = 2
+    /**
+     * 2: family members (`people`, `BackupDocument.personId`; section 14).
+     * 3: cards (`cards`, `BackupCategory.systemKey`; section 13). Versions 1 and 2 still restore.
+     */
+    const val FORMAT_VERSION = 3
 
     const val MANIFEST_ENTRY = "manifest.json"
     const val DATA_ENTRY = "data.json"
@@ -60,6 +68,8 @@ internal data class BackupManifest(
     val reminderCount: Int,
     /** Family members (format 2; 0 in older backups). */
     val personCount: Int = 0,
+    /** Cards (format 3; 0 in older backups). */
+    val cardCount: Int = 0,
     /** Plaintext bytes of all files in the backup (restore checks free space with it). */
     val fileBytes: Long,
 )
@@ -72,6 +82,8 @@ internal data class BackupData(
     val documents: List<BackupDocument> = emptyList(),
     val attachments: List<BackupAttachment> = emptyList(),
     val reminders: List<BackupReminder> = emptyList(),
+    /** Format 3 (section 13). */
+    val cards: List<BackupCard> = emptyList(),
 )
 
 @Serializable
@@ -82,6 +94,8 @@ internal data class BackupCategory(
     val colorHex: String,
     val isDefault: Boolean,
     val sortOrder: Int,
+    /** Format 3: marks a category the app relies on, e.g. "cards" (section 13). */
+    val systemKey: String? = null,
 )
 
 @Serializable
@@ -141,11 +155,33 @@ internal data class BackupReminder(
 )
 
 @Serializable
+internal data class BackupCard(
+    val documentId: Long,
+    val cardType: String,
+    val network: String,
+    val holderName: String? = null,
+    val last4: String,
+    /**
+     * The full number as plain digits, only in backups with a password (the whole zip is
+     * encrypted then). Null in plain backups: only [last4] is kept (section 13, Q2).
+     */
+    val number: String? = null,
+    val expiryMonth: Int,
+    val expiryYear: Int,
+    val statementDay: Int? = null,
+    val dueDay: Int? = null,
+    /** Minor units, currency = the document's (D6). */
+    val creditLimit: Long? = null,
+    val helplinePhone: String? = null,
+)
+
+@Serializable
 internal data class BackupSkipped(val attachmentIds: List<Long>)
 
 // --- Entities -> backup ---
 
-internal fun CategoryEntity.toBackup() = BackupCategory(id, name, iconKey, colorHex, isDefault, sortOrder)
+internal fun CategoryEntity.toBackup() =
+    BackupCategory(id, name, iconKey, colorHex, isDefault, sortOrder, systemKey)
 
 internal fun PersonEntity.toBackup() = BackupPerson(id, name, colorHex, sortOrder, createdAt.toString())
 
@@ -189,6 +225,22 @@ internal fun ReminderEntity.toBackup() = BackupReminder(
     lastFiredAt = lastFiredAt?.toString(),
 )
 
+/** [number] is the full number for a password backup, else null (only the last 4 are kept). */
+internal fun CardDetailsEntity.toBackup(number: CharArray?) = BackupCard(
+    documentId = documentId,
+    cardType = cardType.name,
+    network = network.name,
+    holderName = holderName,
+    last4 = last4,
+    number = number?.let(::String),
+    expiryMonth = expiryMonth,
+    expiryYear = expiryYear,
+    statementDay = statementDay,
+    dueDay = dueDay,
+    creditLimit = creditLimit,
+    helplinePhone = helplinePhone,
+)
+
 // --- Backup -> entities (ids and paths are filled in by the importer) ---
 // Parsing errors surface as exceptions; the importer reports them as a damaged backup.
 
@@ -221,5 +273,28 @@ internal fun BackupReminder.toEntityOrNull(documentId: Long): ReminderEntity? {
         message = message,
         isEnabled = isEnabled,
         lastFiredAt = lastFiredAt?.let(Instant::parse),
+    )
+}
+
+/**
+ * The card without its number; [numberSealed] is filled in by the importer. Unknown type or
+ * network names fall back like the database converters do.
+ */
+internal fun BackupCard.toEntity(documentId: Long, numberSealed: ByteArray?): CardDetailsEntity {
+    require(last4.length == CardNumberFormat.LAST4_LENGTH && last4.all(Char::isDigit)) { "Bad card last 4" }
+    require(expiryMonth in 1..12 && expiryYear in 1900..9999) { "Bad card expiry" }
+    return CardDetailsEntity(
+        documentId = documentId,
+        cardType = CardType.entries.firstOrNull { it.name == cardType } ?: CardType.DEBIT,
+        network = CardNetwork.entries.firstOrNull { it.name == network } ?: CardNetwork.OTHER,
+        holderName = holderName,
+        last4 = last4,
+        numberSealed = numberSealed,
+        expiryMonth = expiryMonth,
+        expiryYear = expiryYear,
+        statementDay = statementDay?.takeIf { it in Card.DAY_CHOICES },
+        dueDay = dueDay?.takeIf { it in Card.DAY_CHOICES },
+        creditLimit = creditLimit,
+        helplinePhone = helplinePhone,
     )
 }

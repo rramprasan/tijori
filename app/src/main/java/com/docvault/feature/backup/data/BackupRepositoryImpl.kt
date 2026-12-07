@@ -31,8 +31,8 @@ class BackupRepositoryImpl @Inject constructor(
 
     override suspend fun inspect(source: Uri, password: CharArray?): BackupSummary = importer.inspect(source, password)
 
-    override fun startBackup(target: Uri, password: CharArray?): UUID =
-        scheduler.enqueue(BackupOperation.BACKUP, target, password, mode = null)
+    override fun startBackup(target: Uri, password: CharArray?, cardNumbers: Map<Long, CharArray>?): UUID =
+        scheduler.enqueue(BackupOperation.BACKUP, target, password, mode = null, cardNumbers = cardNumbers)
 
     override fun startRestore(source: Uri, password: CharArray?, mode: RestoreMode): UUID =
         scheduler.enqueue(BackupOperation.RESTORE, source, password, mode)

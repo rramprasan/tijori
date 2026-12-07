@@ -13,6 +13,11 @@ import com.docvault.feature.backup.domain.BackupException
 import com.docvault.feature.backup.domain.BackupResult
 import com.docvault.feature.backup.domain.BackupSummary
 import com.docvault.feature.backup.domain.RestoreMode
+import com.docvault.core.security.CardNumberCipher
+import com.docvault.core.util.CardNumberFormat
+import com.docvault.feature.cards.data.CardDao
+import com.docvault.feature.cards.domain.CardBillDates
+import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.categories.data.CategoryDao
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.categories.domain.Category
@@ -23,6 +28,8 @@ import com.docvault.feature.people.data.PersonDao
 import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderDao
 import com.docvault.feature.reminders.data.ReminderEntity
+import com.docvault.feature.reminders.data.ReminderScheduler
+import com.docvault.feature.reminders.domain.ReminderDefaults
 import com.docvault.feature.reminders.data.toDomain
 import com.docvault.feature.reminders.domain.ReminderRepeat
 import com.docvault.feature.reminders.domain.ReminderType
@@ -41,6 +48,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeParseException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
@@ -55,7 +63,8 @@ import kotlin.coroutines.coroutineContext
  * 1. Read and check the manifest and `data.json`; check there is room for the files.
  * 2. Encrypt every file into a staging folder next to the vault (with this device's key).
  * 3. One database transaction: (Replace) delete current documents, custom categories and family
- *    members, map categories and family members, insert documents / attachments / reminders with new ids, and move each staged
+ *    members, map categories and family members, insert documents / attachments / reminders /
+ *    cards with new ids, and move each staged
  *    file into `vault/<newDocumentId>/` (a rename). If anything fails the transaction rolls back
  *    and the moved files are deleted again, so the app is left as it was.
  * 4. (Replace) delete the old documents' vault folders and thumbnails.
@@ -71,6 +80,10 @@ class BackupImporter @Inject constructor(
     private val attachmentDao: AttachmentDao,
     private val reminderDao: ReminderDao,
     private val personDao: PersonDao,
+    private val cardDao: CardDao,
+    private val cardRepository: CardRepository,
+    private val cardCipher: CardNumberCipher,
+    private val reminderScheduler: ReminderScheduler,
     private val fileStore: FileStore,
     private val cipher: BackupCipher,
 ) {
@@ -240,6 +253,11 @@ class BackupImporter @Inject constructor(
     private suspend fun write(content: Content, mode: RestoreMode): BackupResult {
         val data = content.data
         val today = LocalDate.now()
+        // Section 13: full numbers (password backups) are sealed with this phone's key before the
+        // transaction; sealing needs no fingerprint. A removed screen lock is noticed first.
+        if (data.cards.any { it.number != null }) cardRepository.checkKey()
+        val sealedNumbers = data.cards.associate { it.documentId to it.number?.let { number -> sealNumber(number, it.last4) } }
+        val backupCards = data.cards.associateBy { it.documentId }
         val moved = mutableListOf<String>()
         var oldDocumentIds: List<Long> = emptyList()
         val result = try {
@@ -259,11 +277,16 @@ class BackupImporter @Inject constructor(
                 val people = if (mode == RestoreMode.REPLACE) replacePeople(data.people) else mergePeople(data.people)
 
                 // Exact duplicates (merge): same title + reference number + category as a document
-                // that was here before the restore.
-                val existingKeys = if (mode == RestoreMode.MERGE) {
-                    documentDao.getAll().map { DuplicateKey(it.title, it.referenceNumber, it.categoryId) }.toSet()
-                } else {
-                    emptySet()
+                // that was here before the restore; for cards, the same bank + last 4 + expiry.
+                val existingKeys = HashSet<DuplicateKey>()
+                val existingCards = HashSet<CardKey>()
+                if (mode == RestoreMode.MERGE) {
+                    val existing = documentDao.getAll()
+                    existing.mapTo(existingKeys) { DuplicateKey(it.title, it.referenceNumber, it.categoryId) }
+                    val providers = existing.associate { it.id to it.provider }
+                    cardDao.getAll().mapTo(existingCards) {
+                        CardKey.of(providers[it.documentId], it.last4, it.expiryMonth, it.expiryYear)
+                    }
                 }
                 val documentIds = HashMap<Long, Long>() // backup id -> new id
                 val expiryDates = HashMap<Long, LocalDate?>() // new id -> expiry date
@@ -273,7 +296,13 @@ class BackupImporter @Inject constructor(
                     val categoryId = categories.ids[document.categoryId] ?: Category.OTHER_ID
                     val personId = document.personId?.let(people::get)
                     val entity = parseOrDamaged { document.toEntity(categoryId, personId) }
-                    if (DuplicateKey(entity.title, entity.referenceNumber, categoryId) in existingKeys) {
+                    val card = backupCards[document.id]
+                    val duplicate = if (card != null) {
+                        CardKey.of(entity.provider, card.last4, card.expiryMonth, card.expiryYear) in existingCards
+                    } else {
+                        DuplicateKey(entity.title, entity.referenceNumber, categoryId) in existingKeys
+                    }
+                    if (duplicate) {
                         duplicates++
                         continue
                     }
@@ -309,10 +338,22 @@ class BackupImporter @Inject constructor(
                     files++
                 }
 
+                val billReminders = HashMap<Long, ReminderEntity>() // new document id -> backup's CARD_BILL
                 for (reminder in data.reminders) {
                     val documentId = documentIds[reminder.documentId] ?: continue
                     val entity = parseOrDamaged { reminder.toEntityOrNull(documentId) } ?: continue
+                    if (entity.type == ReminderType.CARD_BILL) {
+                        billReminders.putIfAbsent(documentId, entity)
+                        continue
+                    }
                     entity.recomputed(expiryDates[documentId], today)?.let { reminderDao.insert(it) }
+                }
+
+                for (card in data.cards) {
+                    val documentId = documentIds[card.documentId] ?: continue
+                    val entity = parseOrDamaged { card.toEntity(documentId, sealedNumbers[card.documentId]) }
+                    cardDao.upsert(entity)
+                    restoreBillReminder(documentId, entity.dueDay, billReminders[documentId], today)
                 }
 
                 BackupResult(
@@ -349,15 +390,97 @@ class BackupImporter @Inject constructor(
 
     private data class DuplicateKey(val title: String, val referenceNumber: String?, val categoryId: Long)
 
+    /** A card already here (section 13): same bank (case and spaces ignored) + last 4 + expiry. */
+    private data class CardKey(val bank: String, val last4: String, val expiryMonth: Int, val expiryYear: Int) {
+        companion object {
+            fun of(provider: String?, last4: String, expiryMonth: Int, expiryYear: Int) =
+                CardKey(provider.orEmpty().trim().lowercase(), last4, expiryMonth, expiryYear)
+        }
+    }
+
     /**
-     * Replace: the seeded categories (fixed ids, D12) take the backup's name, icon, color and
-     * order; the backup's own categories are added. Custom categories were already deleted.
+     * Seals a full number from a password backup with this phone's card key. Null (only the last
+     * 4 kept) if it doesn't look like the card's number, the phone has no screen lock, or the
+     * Keystore fails. The digits copy is wiped; the JSON string can't be (it goes with [BackupData]).
+     */
+    private fun sealNumber(number: String, last4: String): ByteArray? {
+        val digits = number.filter(Char::isDigit).toCharArray()
+        return try {
+            val plausible = digits.size in CardNumberFormat.MIN_LENGTH..CardNumberFormat.MAX_LENGTH &&
+                String(digits, digits.size - CardNumberFormat.LAST4_LENGTH, CardNumberFormat.LAST4_LENGTH) == last4
+            if (plausible) cardCipher.seal(digits) else null
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not seal a restored card number", e)
+            null
+        } finally {
+            digits.fill('0')
+        }
+    }
+
+    /**
+     * The card's monthly bill reminder (section 13), made from its due day like a saved card's.
+     * The backup's row keeps its switch; it also keeps its state when it still points at the
+     * coming due date, so a bill already reminded about isn't reminded again.
+     */
+    private suspend fun restoreBillReminder(documentId: Long, dueDay: Int?, fromBackup: ReminderEntity?, today: LocalDate) {
+        if (dueDay != null && fromBackup != null) {
+            val nextDue = CardBillDates.nextDueOnOrAfter(today, dueDay)
+            val offset = (fromBackup.offsetDays ?: ReminderDefaults.CARD_BILL_DAYS_BEFORE).toLong()
+            val due = fromBackup.triggerDate.plusDays(offset)
+            val current = fromBackup.offsetDays != null && due >= nextDue &&
+                due == CardBillDates.dueIn(YearMonth.from(due), dueDay)
+            reminderDao.insert(
+                if (current) {
+                    fromBackup.copy(repeat = ReminderRepeat.MONTHLY)
+                } else {
+                    fromBackup.copy(
+                        offsetDays = offset.toInt(),
+                        triggerDate = nextDue.minusDays(offset),
+                        repeat = ReminderRepeat.MONTHLY,
+                        lastFiredAt = null,
+                    )
+                },
+            )
+        }
+        // Applies this phone's "days before" setting (keeping the switch) or adds the row.
+        reminderScheduler.syncCardBillReminder(documentId, dueDay, today)
+    }
+
+    /**
+     * The category here that [category] from the backup stands for, if it is one of the app's own:
+     * a seeded one by its fixed id (D12), the Cards category by its `systemKey` (section 13). In a
+     * backup from before section 13 (no `systemKey`s), a custom category named like the Cards
+     * category here is taken as Cards too ([BuiltIn.styled] false: it keeps this phone's look).
+     */
+    private fun builtInFor(category: BackupCategory, defaults: List<CategoryEntity>, legacy: Boolean): BuiltIn? {
+        val key = category.systemKey
+        val local = when {
+            key != null -> defaults.firstOrNull { it.systemKey == key }
+            category.isDefault -> defaults.firstOrNull { it.id == category.id && it.systemKey == null }
+            else -> null
+        }
+        if (local != null) return BuiltIn(local, styled = true)
+        if (!legacy) return null
+        val cards = defaults.firstOrNull { it.systemKey == Category.CARDS_KEY } ?: return null
+        return BuiltIn(cards, styled = false).takeIf { category.name.trim().equals(cards.name, ignoreCase = true) }
+    }
+
+    private class BuiltIn(val local: CategoryEntity, val styled: Boolean)
+
+    /**
+     * Replace: the seeded categories (fixed ids, D12) and Cards take the backup's name, icon,
+     * color and order; the backup's own categories are added. Custom categories were already deleted.
      */
     private suspend fun replaceCategories(backup: List<BackupCategory>): CategoryMapping {
         val defaults = categoryDao.getAll().filter { it.isDefault }
-        val defaultIds = defaults.map { it.id }.toSet()
-        val backupDefaults = backup.filter { it.isDefault && it.id in defaultIds }.associateBy { it.id }
+        val legacy = backup.none { it.systemKey != null }
+        val backupDefaults = HashMap<Long, BackupCategory>() // id here -> backup category
         val ids = HashMap<Long, Long>()
+        for (category in backup) {
+            val builtIn = builtInFor(category, defaults, legacy) ?: continue
+            ids[category.id] = builtIn.local.id
+            if (builtIn.styled) backupDefaults.putIfAbsent(builtIn.local.id, category)
+        }
         // Defaults may swap names (unique, case-insensitive): park them on temporary names first.
         defaults.forEach { categoryDao.update(it.copy(name = "$TEMP_NAME_PREFIX${it.id}")) }
         for (current in defaults) {
@@ -365,7 +488,6 @@ class BackupImporter @Inject constructor(
             val target = if (fromBackup == null) {
                 current
             } else {
-                ids[fromBackup.id] = current.id
                 current.copy(
                     name = fromBackup.name,
                     iconKey = fromBackup.iconKey,
@@ -393,17 +515,19 @@ class BackupImporter @Inject constructor(
     }
 
     /**
-     * Merge: seeded categories map by their fixed id, others by name (case-insensitive); a
-     * category that doesn't exist yet is added at the end.
+     * Merge: seeded categories map by their fixed id, Cards by its `systemKey`, others by name
+     * (case-insensitive); a category that doesn't exist yet is added at the end.
      */
     private suspend fun mergeCategories(backup: List<BackupCategory>): CategoryMapping {
-        val defaultIds = categoryDao.getAll().filter { it.isDefault }.map { it.id }.toSet()
+        val defaults = categoryDao.getAll().filter { it.isDefault }
+        val legacy = backup.none { it.systemKey != null }
         var sortOrder = categoryDao.maxSortOrder()
         val ids = HashMap<Long, Long>()
         var added = 0
         for (category in backup.sortedBy { it.sortOrder }) {
-            if (category.isDefault && category.id in defaultIds) {
-                ids[category.id] = category.id
+            val builtIn = builtInFor(category, defaults, legacy)
+            if (builtIn != null) {
+                ids[category.id] = builtIn.local.id
                 continue
             }
             val name = category.name.trim().ifEmpty { context.getString(R.string.backup_unnamed_category) }
@@ -492,6 +616,8 @@ class BackupImporter @Inject constructor(
             val offset = offsetDays
             if (expiryDate == null || offset == null) null else copy(triggerDate = expiryDate.minusDays(offset.toLong()))
         }
+        // Section 13: restored with its card instead (restoreBillReminder).
+        ReminderType.CARD_BILL -> null
         ReminderType.CUSTOM ->
             if (repeat == ReminderRepeat.NONE || triggerDate >= today) {
                 this

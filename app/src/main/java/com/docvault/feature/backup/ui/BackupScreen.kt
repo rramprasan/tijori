@@ -49,6 +49,7 @@ import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBeha
 import com.docvault.core.util.DateFormatting
 import com.docvault.feature.backup.domain.BackupJob
 import com.docvault.feature.backup.domain.BackupOperation
+import com.docvault.feature.cards.ui.rememberCardAuthenticator
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -75,6 +76,24 @@ fun BackupScreen(
     // Any type: file managers report .dvbak as octet-stream, zip or nothing at all.
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         viewModel.onRestoreSourcePicked(it)
+    }
+    // Full card numbers go into a password backup only after a fingerprint or PIN (section 13).
+    val cardAuth = rememberCardAuthenticator(R.string.backup_cards_auth_title)
+    LaunchedEffect(viewModel, cardAuth) {
+        viewModel.events.collect { event ->
+            when (event) {
+                BackupEvent.UnlockCards -> cardAuth.authenticate(
+                    onSuccess = { viewModel.onCardsUnlocked() },
+                    onFailure = { viewModel.onCardsUnlockFailed() },
+                    onCancel = viewModel::onCardsUnlockCancelled,
+                )
+                BackupEvent.ConfirmCredential -> cardAuth.confirmCredential(
+                    onSuccess = { viewModel.onCardsUnlocked(afterCredential = true) },
+                    onFailure = { viewModel.onCardsUnlockFailed() },
+                    onCancel = viewModel::onCardsUnlockCancelled,
+                )
+            }
+        }
     }
 
     val scrollBehavior = rememberDocVaultTopBarScrollBehavior()
@@ -120,6 +139,8 @@ fun BackupScreen(
         is BackupDialog.ExportOptions -> ExportOptionsDialog(
             onConfirm = viewModel::onExportConfirmed,
             onDismiss = viewModel::onExportCancelled,
+            unlockingCards = dialog.unlockingCards,
+            cardsUnlockFailed = dialog.cardsUnlockFailed,
         )
         is BackupDialog.RestorePassword -> RestorePasswordDialog(
             wrongPassword = dialog.wrongPassword,

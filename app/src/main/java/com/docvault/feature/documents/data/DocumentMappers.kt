@@ -1,5 +1,6 @@
 package com.docvault.feature.documents.data
 
+import com.docvault.feature.cards.data.toDomain
 import com.docvault.feature.categories.data.toDomain
 import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.Document
@@ -69,4 +70,5 @@ fun DocumentWithDetails.toDomain(): DocumentDetails = DocumentDetails(
     attachments = attachments.sortedWith(compareBy({ it.createdAt }, { it.id })).map { it.toDomain() },
     reminders = reminders.sortedBy { it.triggerDate }.map { it.toDomain() },
     person = person?.toDomain(),
+    card = card?.toDomain(),
 )

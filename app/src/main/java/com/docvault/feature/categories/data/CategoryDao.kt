@@ -30,6 +30,10 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY sortOrder, id")
     suspend fun getAll(): List<CategoryEntity>
 
+    /** The category the app depends on for [systemKey] (e.g. "cards", section 13). */
+    @Query("SELECT * FROM categories WHERE systemKey = :systemKey LIMIT 1")
+    suspend fun getBySystemKey(systemKey: String): CategoryEntity?
+
     /** Case-insensitive (column collation is NOCASE). */
     @Query("SELECT * FROM categories WHERE name = :name LIMIT 1")
     suspend fun getByName(name: String): CategoryEntity?

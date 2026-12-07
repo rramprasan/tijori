@@ -45,6 +45,8 @@ import com.docvault.core.designsystem.pressScale
 import com.docvault.core.designsystem.sharedContainer
 import com.docvault.core.designsystem.sharedPart
 import com.docvault.core.designsystem.urgencyColors
+import com.docvault.feature.cards.domain.Card
+import com.docvault.feature.cards.ui.cardListLine
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.categories.ui.CategoryBadge
 import com.docvault.feature.categories.ui.CategoryIcons
@@ -83,6 +85,8 @@ private const val SAVED_HIGHLIGHT_ALPHA = 0.16f
  * @param justSaved plays the soft "saved" highlight once (D5).
  * @param person the document's family member (section 14): a small initial circle on the
  *  thumbnail's corner and the name first in the subtitle ("Riya · Star Health").
+ * @param card the card details of a document in Cards (section 13): the subtitle becomes
+ *  "•• 4821 · Visa credit · Expires 08/28", and the expiry badge shows only once it is near.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -98,6 +102,7 @@ fun DocumentCard(
     sharedElements: Boolean = true,
     justSaved: Boolean = false,
     person: Person? = null,
+    card: Card? = null,
 ) {
     val terms = remember(highlight) { searchTerms(highlight) }
     val urgency = document.expiryStatus(today)?.urgency
@@ -161,13 +166,14 @@ fun DocumentCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.sharedPart(SharedKeys.documentTitle(document.id), enabled = sharedElements),
                 )
-                val detail = document.provider ?: category?.name
+                val detail = if (card != null) cardListLine(card) else document.provider ?: category?.name
                 val subtitle = if (person != null) {
                     detail?.let { stringResource(R.string.person_with_text, person.name, it) } ?: person.name
                 } else {
                     detail
                 }
-                val expiry = document.expiryDate
+                // A card's line already says "Expires 08/28": the badge only adds the warning once near.
+                val expiry = document.expiryDate?.takeIf { card == null || urgency != ExpiryUrgency.LATER }
                 if (subtitle != null || expiry != null) {
                     // Subtitle and badge share a line when they fit; the badge wraps below otherwise.
                     FlowRow(

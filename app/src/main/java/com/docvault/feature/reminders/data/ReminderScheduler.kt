@@ -1,12 +1,14 @@
 package com.docvault.feature.reminders.data
 
 import com.docvault.core.datastore.SettingsRepository
+import com.docvault.feature.cards.domain.CardBillDates
 import com.docvault.feature.reminders.domain.ReminderDefaults
 import com.docvault.feature.reminders.domain.ReminderRepeat
 import com.docvault.feature.reminders.domain.ReminderType
 import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -80,5 +82,63 @@ class ReminderScheduler @Inject constructor(
                 reminderDao.update(current.copy(triggerDate = trigger, lastFiredAt = lastFiredAt))
             }
         }
+    }
+
+    /**
+     * Keeps the credit card bill reminder of [documentId] in step with the card's [dueDay]
+     * (section 13): one [ReminderType.CARD_BILL] row, the setting's days before the next due date,
+     * repeating monthly. Null removes it (not a credit card, or no due day).
+     *
+     * Left alone while it already points at a due date on [dueDay] with the current offset, so a
+     * switched-off reminder stays off and a fired one doesn't fire again (like D31). When the day
+     * or the offset changes, it moves to the next due date and keeps its switch. If that due date
+     * is closer than the offset, it fires at the next check (the bill is still ahead).
+     */
+    suspend fun syncCardBillReminder(
+        documentId: Long,
+        dueDay: Int?,
+        today: LocalDate = LocalDate.now(),
+    ) {
+        val existing = reminderDao.getByDocumentAndType(documentId, ReminderType.CARD_BILL)
+        if (dueDay == null) {
+            if (existing.isNotEmpty()) reminderDao.deleteAll(existing)
+            return
+        }
+        if (existing.size > 1) reminderDao.deleteAll(existing.drop(1))
+        val current = existing.firstOrNull()
+        val offset = settingsRepository.settings.first().cardBillDaysBefore
+        if (current != null && current.offsetDays == offset) {
+            val due = current.triggerDate.plusDays(offset.toLong())
+            if (due == CardBillDates.dueIn(YearMonth.from(due), dueDay)) return
+        }
+        val trigger = CardBillDates.nextDueOnOrAfter(today, dueDay).minusDays(offset.toLong())
+        if (current == null) {
+            reminderDao.insert(
+                ReminderEntity(
+                    documentId = documentId,
+                    type = ReminderType.CARD_BILL,
+                    offsetDays = offset,
+                    triggerDate = trigger,
+                    repeat = ReminderRepeat.MONTHLY,
+                    message = null,
+                    isEnabled = true,
+                    lastFiredAt = null,
+                ),
+            )
+        } else {
+            reminderDao.update(
+                current.copy(offsetDays = offset, triggerDate = trigger, repeat = ReminderRepeat.MONTHLY, lastFiredAt = null),
+            )
+        }
+    }
+
+    /**
+     * After a CARD_BILL reminder fired for its due date: the trigger for the first later
+     * due date whose trigger is after [today].
+     */
+    fun nextCardBillTrigger(triggerDate: LocalDate, offsetDays: Int, dueDay: Int, today: LocalDate): LocalDate {
+        var due = CardBillDates.followingDue(triggerDate.plusDays(offsetDays.toLong()), dueDay)
+        while (due.minusDays(offsetDays.toLong()) <= today) due = CardBillDates.followingDue(due, dueDay)
+        return due.minusDays(offsetDays.toLong())
     }
 }

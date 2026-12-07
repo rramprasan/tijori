@@ -3,6 +3,8 @@ package com.docvault.feature.search.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.docvault.feature.cards.domain.Card
+import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.documents.domain.Attachment
@@ -35,6 +37,8 @@ data class SearchUiState(
     val recentSearches: List<String> = emptyList(),
     val categoriesById: Map<Long, Category> = emptyMap(),
     val covers: Map<Long, Attachment> = emptyMap(),
+    /** Card details by document id (section 13). */
+    val cards: Map<Long, Card> = emptyMap(),
     /** Document id → the text of a file whose words matched (section 12), for the result's excerpt. */
     val fileTexts: Map<Long, String> = emptyMap(),
     val today: LocalDate = LocalDate.now(),
@@ -51,6 +55,7 @@ class SearchViewModel @Inject constructor(
     documentRepository: DocumentRepository,
     private val recentSearchesRepository: RecentSearchesRepository,
     personRepository: PersonRepository,
+    cardRepository: CardRepository,
 ) : ViewModel() {
 
     private val query: StateFlow<String> = savedStateHandle.getStateFlow(KEY_QUERY, "")
@@ -73,20 +78,22 @@ class SearchViewModel @Inject constructor(
         val categoriesById: Map<Long, Category>,
         val covers: Map<Long, Attachment>,
         val peopleById: Map<Long, Person>,
+        val cards: Map<Long, Card>,
     )
 
     private val lookups: Flow<Lookups> = combine(
         categoryRepository.observeAll(),
         documentRepository.observeCoverAttachments(),
         personRepository.observeAll(),
-    ) { categories, covers, people -> Lookups(categories.associateBy { it.id }, covers, people.associateBy { it.id }) }
+        cardRepository.observeAll(),
+    ) { categories, covers, people, cards -> Lookups(categories.associateBy { it.id }, covers, people.associateBy { it.id }, cards) }
 
     val uiState: StateFlow<SearchUiState> = combine(
         query,
         results,
         recentSearchesRepository.recent,
         lookups,
-    ) { text, found, recent, (categoriesById, covers, peopleById) ->
+    ) { text, found, recent, (categoriesById, covers, peopleById, cards) ->
         SearchUiState(
             query = text,
             results = if (text.isBlank()) null else found?.first,
@@ -94,6 +101,7 @@ class SearchViewModel @Inject constructor(
             recentSearches = recent,
             categoriesById = categoriesById,
             covers = covers,
+            cards = cards,
             peopleById = peopleById,
         )
     }.stateIn(

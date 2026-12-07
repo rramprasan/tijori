@@ -185,6 +185,7 @@ fun SettingsScreen(
                 settings = prefs,
                 onDaysClick = { dialog = SettingsDialog.REMINDER_DAYS },
                 onTimeClick = { dialog = SettingsDialog.REMINDER_TIME },
+                onCardBillClick = { dialog = SettingsDialog.CARD_BILL_DAYS },
             )
             DocumentsSection(
                 peopleCount = peopleCount,
@@ -235,6 +236,15 @@ fun SettingsScreen(
             },
             onDismiss = close,
         )
+        // Section 13: days before a credit card bill is due (3 / 5 / 7).
+        SettingsDialog.CARD_BILL_DAYS -> SingleChoiceSheet(
+            title = stringResource(R.string.settings_card_bill_title),
+            options = ReminderDefaults.CARD_BILL_DAYS_CHOICES,
+            selected = appSettings?.cardBillDaysBefore ?: ReminderDefaults.CARD_BILL_DAYS_BEFORE,
+            label = { pluralStringResource(R.plurals.settings_card_bill_value, it, it) },
+            onSelect = viewModel::setCardBillDaysBefore,
+            onDismiss = close,
+        )
         SettingsDialog.CURRENCY -> CurrencyDialog(
             selected = appSettings?.defaultCurrency,
             deviceCurrency = viewModel.deviceCurrency,
@@ -279,7 +289,7 @@ fun SettingsScreen(
     }
 }
 
-private enum class SettingsDialog { THEME, REMINDER_DAYS, REMINDER_TIME, CURRENCY, LOCK_TIMEOUT, PRIVACY }
+private enum class SettingsDialog { THEME, REMINDER_DAYS, REMINDER_TIME, CARD_BILL_DAYS, CURRENCY, LOCK_TIMEOUT, PRIVACY }
 
 /** App icon, "Tijori" and "Offline · Encrypted · Version x" in quiet text, above the groups. */
 @Composable
@@ -386,6 +396,7 @@ private fun RemindersSection(
     settings: AppSettings,
     onDaysClick: () -> Unit,
     onTimeClick: () -> Unit,
+    onCardBillClick: () -> Unit,
 ) {
     val context = LocalContext.current
     GroupedSection(title = stringResource(R.string.settings_section_reminders)) {
@@ -400,6 +411,12 @@ private fun RemindersSection(
             icon = painterResource(R.drawable.ic_schedule),
             value = formatTime(context, settings.reminderTime),
             onClick = onTimeClick,
+        )
+        GroupRow(
+            title = stringResource(R.string.settings_card_bill_title),
+            icon = painterResource(R.drawable.ic_category_card),
+            value = pluralStringResource(R.plurals.settings_card_bill_value, settings.cardBillDaysBefore, settings.cardBillDaysBefore),
+            onClick = onCardBillClick,
         )
     }
 }

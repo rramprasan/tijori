@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.docvault.core.util.CalendarPeriods
+import com.docvault.feature.cards.domain.Card
+import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.documents.domain.Attachment
@@ -50,6 +52,8 @@ data class DocumentListUiState(
     val unfilteredCount: Int = 0,
     val categoriesById: Map<Long, Category> = emptyMap(),
     val covers: Map<Long, Attachment> = emptyMap(),
+    /** Card details by document id (section 13). */
+    val cards: Map<Long, Card> = emptyMap(),
     val today: LocalDate = LocalDate.now(),
     /** Family members (section 14); the person chips show only when there is at least one. */
     val people: List<Person> = emptyList(),
@@ -72,6 +76,7 @@ class DocumentListViewModel @Inject constructor(
     categoryRepository: CategoryRepository,
     documentRepository: DocumentRepository,
     personRepository: PersonRepository,
+    cardRepository: CardRepository,
 ) : ViewModel() {
 
     // On the Documents tab there are no arguments, so every property keeps its default.
@@ -98,6 +103,7 @@ class DocumentListViewModel @Inject constructor(
         val covers: Map<Long, Attachment>,
         val people: List<Person>,
         val personFilter: PersonFilter,
+        val cards: Map<Long, Card>,
     )
 
     private val lookups: Flow<Lookups> = combine(
@@ -105,7 +111,8 @@ class DocumentListViewModel @Inject constructor(
         documentRepository.observeCoverAttachments(),
         personRepository.observeAll(),
         personKey,
-    ) { categories, covers, people, key -> Lookups(categories, covers, people, decode(key).validIn(people)) }
+        cardRepository.observeAll(),
+    ) { categories, covers, people, key, cards -> Lookups(categories, covers, people, decode(key).validIn(people), cards) }
 
     private val source = when {
         route.categoryId != null -> documentRepository.observeByCategory(route.categoryId)
@@ -118,7 +125,7 @@ class DocumentListViewModel @Inject constructor(
         lookups,
         sort,
         filters,
-    ) { documents, (categories, covers, people, personFilter), sortName, filterNames ->
+    ) { documents, (categories, covers, people, personFilter, cards), sortName, filterNames ->
         val today = LocalDate.now()
         val activeSort = DocumentSort.entries.firstOrNull { it.name == sortName } ?: DocumentSort.RECENTLY_ADDED
         val activeFilters = filterNames.mapNotNullTo(mutableSetOf()) { name ->
@@ -144,6 +151,7 @@ class DocumentListViewModel @Inject constructor(
             unfilteredCount = documents.size,
             categoriesById = categoriesById,
             covers = covers,
+            cards = cards,
             today = today,
             people = people,
             personFilter = personFilter,

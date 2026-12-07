@@ -40,9 +40,11 @@ class CategoryRepositoryImpl @Inject constructor(
         if (categoryDao.isNameTaken(cleanName, excludeId = category.id)) {
             throw CategoryNameTakenException(cleanName)
         }
-        // isDefault is not editable: keep whatever the database says.
+        // isDefault and systemKey are not editable: keep whatever the database says.
         val stored = categoryDao.getById(category.id) ?: return
-        categoryDao.update(category.copy(name = cleanName, isDefault = stored.isDefault).toEntity())
+        categoryDao.update(
+            category.copy(name = cleanName, isDefault = stored.isDefault, systemKey = stored.systemKey).toEntity(),
+        )
     }
 
     override suspend fun delete(category: Category) {

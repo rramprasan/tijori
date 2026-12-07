@@ -7,6 +7,7 @@ package com.docvault.feature.categories.domain
  * @property colorHex `#RRGGBB` accent color.
  * @property isDefault seeded categories cannot be deleted.
  * @property documentCount number of documents in this category (filled by list queries; 0 otherwise).
+ * @property systemKey set for categories the app depends on ([CARDS_KEY], section 13); null otherwise.
  */
 data class Category(
     val id: Long = 0,
@@ -16,8 +17,15 @@ data class Category(
     val isDefault: Boolean = false,
     val sortOrder: Int = 0,
     val documentCount: Int = 0,
+    val systemKey: String? = null,
 ) {
+    /** The seeded "Cards" category (section 13): its documents have card details. */
+    val isCards: Boolean get() = systemKey == CARDS_KEY
+
     companion object {
+        /** [systemKey] of the "Cards" category (section 13, D115). */
+        const val CARDS_KEY = "cards"
+
         /** Id of the seeded "Other" category; documents fall back to it when their category is deleted. */
         const val OTHER_ID = 10L
     }

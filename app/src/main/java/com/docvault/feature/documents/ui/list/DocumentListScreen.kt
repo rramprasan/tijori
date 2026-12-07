@@ -203,6 +203,7 @@ fun DocumentListScreen(
                                     document = document,
                                     category = state.categoriesById[document.categoryId],
                                     cover = state.covers[document.id],
+                                    card = state.cards[document.id],
                                     onClick = { onOpenDocument(document.id) },
                                     today = state.today,
                                     justSaved = document.id == highlightedDocumentId,

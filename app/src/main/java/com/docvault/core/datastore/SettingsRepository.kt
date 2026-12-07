@@ -23,6 +23,9 @@ interface SettingsRepository {
     /** An ISO 4217 code, or null for the phone's currency. Unknown codes are stored as null. */
     suspend fun setDefaultCurrency(code: String?)
 
+    /** Credit card bill reminder offset (section 13); values outside the choices are ignored. */
+    suspend fun setCardBillDaysBefore(days: Int)
+
     suspend fun setOnboardingCompleted()
 
     /**

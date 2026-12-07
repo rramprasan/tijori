@@ -9,6 +9,8 @@ import com.docvault.core.files.FileStore
 import com.docvault.feature.documents.work.TextIndexScheduler
 import com.docvault.core.files.PdfPageRenderer
 import com.docvault.core.files.PendingFile
+import com.docvault.feature.cards.data.CardDao
+import com.docvault.feature.cards.data.CardDetailsEntity
 import com.docvault.feature.categories.data.CategoryDao
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.documents.domain.Attachment
@@ -51,6 +53,7 @@ class DocumentRepositoryImpl @Inject constructor(
     private val categoryDao: CategoryDao,
     private val textIndexScheduler: TextIndexScheduler,
     private val personDao: PersonDao,
+    private val cardDao: CardDao,
 ) : DocumentRepository {
 
     /** Rows of documents deleted with Undo still possible, by document id (process memory only). */
@@ -60,6 +63,7 @@ class DocumentRepositoryImpl @Inject constructor(
         val document: DocumentEntity,
         val attachments: List<AttachmentEntity>,
         val reminders: List<ReminderEntity>,
+        val card: CardDetailsEntity?,
     )
 
     override fun observeAll(): Flow<List<Document>> = documentDao.observeAll().mapToDomain()
@@ -86,7 +90,7 @@ class DocumentRepositoryImpl @Inject constructor(
     override fun search(query: String): Flow<List<Document>> {
         val words = searchWords(query)
         if (words.isEmpty()) return flowOf(emptyList())
-        val byText = documentDao.search(toFtsQuery(words))
+        val byText = withCardLast4(words, documentDao.search(toFtsQuery(words)))
         return personDao.observeAllWithCounts().flatMapLatest { rows ->
             val people = rows.map { it.person.toDomain() }
             val nameWords = words.associateWith { word -> PersonNames.startingWith(word, people).map { it.id } }
@@ -101,6 +105,23 @@ class DocumentRepositoryImpl @Inject constructor(
                     .sortedByDescending { it.updatedAt }
                     .map(DocumentEntity::toDomain)
             }
+        }
+    }
+
+    /**
+     * Section 13: a word of exactly 4 digits also finds the card ending in it ("4821", or "hdfc 4821"
+     * when the other words match the card's document). Added to [found], newest first.
+     */
+    private fun withCardLast4(words: List<String>, found: Flow<List<DocumentEntity>>): Flow<List<DocumentEntity>> {
+        val last4s = words.filter { word -> word.length == CARD_LAST4_LENGTH && word.all { it in '0'..'9' } }
+        if (last4s.isEmpty()) return found
+        val rest = words - last4s.toSet()
+        val candidates = if (rest.isEmpty()) documentDao.observeAll() else documentDao.search(toFtsQuery(rest))
+        return combine(found, candidates, cardDao.observeDocumentIdsByLast4(last4s)) { byText, others, cardIds ->
+            val ids = cardIds.toSet()
+            (byText + others.filter { it.id in ids })
+                .distinctBy { it.id }
+                .sortedByDescending { it.updatedAt }
         }
     }
 
@@ -168,7 +189,12 @@ class DocumentRepositoryImpl @Inject constructor(
     override suspend fun deleteWithUndo(id: Long): DeleteResult? {
         val snapshot = database.withTransaction {
             val document = documentDao.getById(id) ?: return@withTransaction null
-            val copy = DeletedDocument(document, attachmentDao.getByDocument(id), reminderDao.getByDocument(id))
+            val copy = DeletedDocument(
+                document,
+                attachmentDao.getByDocument(id),
+                reminderDao.getByDocument(id),
+                cardDao.getByDocument(id),
+            )
             documentDao.deleteById(id)
             copy
         } ?: return null
@@ -202,6 +228,8 @@ class DocumentRepositoryImpl @Inject constructor(
                 documentDao.insert(snapshot.document.copy(categoryId = categoryId, personId = personId))
                 snapshot.attachments.forEach { attachmentDao.insert(it) }
                 snapshot.reminders.forEach { reminderDao.insert(it) }
+                // Section 13: the card details (sealed number included) come back as they were.
+                snapshot.card?.let { cardDao.upsert(it) }
             }
             true
         } catch (e: CancellationException) {
@@ -295,6 +323,7 @@ class DocumentRepositoryImpl @Inject constructor(
 
     companion object {
         private const val TAG = "DocumentRepository"
+        private const val CARD_LAST4_LENGTH = 4
 
         /**
          * Turns free text into a safe FTS4 MATCH expression: every word becomes a prefix term

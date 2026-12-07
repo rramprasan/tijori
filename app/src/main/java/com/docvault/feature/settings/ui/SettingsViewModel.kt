@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalTime
+import com.docvault.feature.cards.domain.CardRepository
 import javax.inject.Inject
 
 /** Backup group of the Settings tab (section 7). */
@@ -52,6 +53,7 @@ class SettingsViewModel @Inject constructor(
     private val storageRepository: StorageRepository,
     private val reminderWorkScheduler: ReminderWorkScheduler,
     personRepository: PersonRepository,
+    private val cardRepository: CardRepository,
 ) : ViewModel() {
 
     /** How many family members there are (section 14); null until loaded. */
@@ -93,6 +95,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     // Reminders
+
+    /** Section 13: moves every credit card bill reminder to the new offset. */
+    fun setCardBillDaysBefore(days: Int) {
+        viewModelScope.launch { cardRepository.setBillReminderDaysBefore(days) }
+    }
 
     fun setReminderDaysBefore(days: Set<Int>) {
         viewModelScope.launch { settingsRepository.setReminderDaysBefore(days) }

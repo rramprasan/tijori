@@ -3,6 +3,8 @@ package com.docvault.core.database
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import com.docvault.feature.cards.data.CardDao
+import com.docvault.feature.cards.data.CardDetailsEntity
 import com.docvault.feature.categories.data.CategoryDao
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentDao
@@ -33,10 +35,12 @@ import com.docvault.feature.reminders.data.ReminderEntity
         AttachmentFtsEntity::class,
         ReminderEntity::class,
         PersonEntity::class,
+        CardDetailsEntity::class,
     ],
     // 2: text read from files + its search index (section 12, D97), see DatabaseMigrations.
     // 3: family members (`people`, `documents.personId`; section 14).
-    version = 3,
+    // 4: cards (`categories.systemKey`, `card_details`; section 13).
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -46,6 +50,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun attachmentDao(): AttachmentDao
     abstract fun reminderDao(): ReminderDao
     abstract fun personDao(): PersonDao
+    abstract fun cardDao(): CardDao
 
     companion object {
         const val NAME = "docvault.db"

@@ -78,7 +78,7 @@ class BackupWorker @AssistedInject constructor(
                 }
                 val onProgress: (Long, Long) -> Unit = { done, total -> progress.set(Progress(done, total, saving = false)) }
                 val result = when (operation) {
-                    BackupOperation.BACKUP -> exporter.export(uri, request.password, onProgress).also {
+                    BackupOperation.BACKUP -> exporter.export(uri, request.password, request.cardNumbers, onProgress).also {
                         preferences.setLastBackupAt(Instant.now())
                     }
                     BackupOperation.RESTORE -> importer.restore(
@@ -114,7 +114,7 @@ class BackupWorker @AssistedInject constructor(
             Log.w(TAG, "$operation failed", e)
             fail(operation, BackupError.UNKNOWN)
         } finally {
-            request.password?.fill('\u0000')
+            request.wipe()
         }
     }
 

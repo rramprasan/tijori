@@ -13,6 +13,12 @@ enum class ReminderType {
 
     /** Added by the user for any date, with an optional message. */
     CUSTOM,
+
+    /**
+     * Credit card bill (section 13): [Reminder.offsetDays] before the card's next due date, monthly.
+     * Kept in step with the card's due day like EXPIRY rows follow the expiry date.
+     */
+    CARD_BILL,
 }
 
 enum class ReminderRepeat { NONE, MONTHLY, YEARLY }
@@ -43,6 +49,9 @@ data class Reminder(
      */
     fun hasFired(zone: ZoneId = ZoneId.systemDefault()): Boolean =
         lastFiredAt?.atZone(zone)?.toLocalDate()?.let { it >= triggerDate } == true
+
+    /** For [ReminderType.CARD_BILL]: the bill's due date this reminder is for. */
+    val billDueDate: LocalDate get() = triggerDate.plusDays((offsetDays ?: 0).toLong())
 
     /** Fired and never coming back: nothing left to do for it. */
     fun isFinished(zone: ZoneId = ZoneId.systemDefault()): Boolean =

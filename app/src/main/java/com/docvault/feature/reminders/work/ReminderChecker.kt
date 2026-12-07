@@ -4,6 +4,9 @@ import android.content.Context
 import com.docvault.R
 import com.docvault.core.notifications.NotificationHelper
 import com.docvault.core.notifications.ReminderNotification
+import com.docvault.core.util.DateFormatting
+import com.docvault.feature.cards.domain.CardRepository
+import com.docvault.feature.cards.ui.CardTexts
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.ExpiryStatus
@@ -40,6 +43,7 @@ class ReminderChecker @Inject constructor(
     private val notificationHelper: NotificationHelper,
     private val securitySettings: SecuritySettingsRepository,
     private val personRepository: PersonRepository,
+    private val cardRepository: CardRepository,
 ) {
     private val mutex = Mutex()
 
@@ -66,6 +70,18 @@ class ReminderChecker @Inject constructor(
         val hasExpiryReminder = reminders.any { it.type == ReminderType.EXPIRY }
         val lines = buildList {
             if (hasExpiryReminder && expiry != null) add(resources.expiryText(expiry, ExpiryStatus.of(expiry, today)))
+            // Section 13: "Bill due in 3 days" for the due date this reminder is for.
+            reminders.filter { it.type == ReminderType.CARD_BILL }.forEach { reminder ->
+                val due = reminder.billDueDate
+                val days = java.time.temporal.ChronoUnit.DAYS.between(today, due).toInt()
+                add(
+                    when {
+                        days == 0 -> resources.getString(R.string.card_bill_due_today)
+                        days > 0 -> resources.getQuantityString(R.plurals.card_bill_due_in, days, days)
+                        else -> resources.getString(R.string.card_bill_was_due, DateFormatting.format(due))
+                    },
+                )
+            }
             reminders.filter { it.type == ReminderType.CUSTOM }.forEach { reminder ->
                 add(reminder.message ?: resources.getString(R.string.reminder_custom))
             }
@@ -73,8 +89,11 @@ class ReminderChecker @Inject constructor(
         // Section 14: "Passport · Riya". The name stays separate ("Riya's" breaks for some names and
         // languages). With the app lock on, no title and no name are shown (D41).
         val person = document.personId?.let { personRepository.getById(it) }
-        val title = person?.let { resources.getString(R.string.notification_title_with_person, document.title, it.name) }
-            ?: document.title
+        // Section 13: a card is "HDFC Millennia (•• 4821)"; never more of the number.
+        val card = cardRepository.observeCard(document.id).first()
+        val documentTitle = card?.let { CardTexts.titleWithLast4(resources, document.title, it) } ?: document.title
+        val title = person?.let { resources.getString(R.string.notification_title_with_person, documentTitle, it.name) }
+            ?: documentTitle
         return ReminderNotification(
             documentId = document.id,
             title = title,

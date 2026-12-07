@@ -10,6 +10,7 @@ fun CategoryEntity.toDomain(documentCount: Int = 0): Category = Category(
     isDefault = isDefault,
     sortOrder = sortOrder,
     documentCount = documentCount,
+    systemKey = systemKey,
 )
 
 fun CategoryWithCount.toDomain(): Category = category.toDomain(documentCount)
@@ -21,4 +22,5 @@ fun Category.toEntity(): CategoryEntity = CategoryEntity(
     colorHex = colorHex,
     isDefault = isDefault,
     sortOrder = sortOrder,
+    systemKey = systemKey,
 )

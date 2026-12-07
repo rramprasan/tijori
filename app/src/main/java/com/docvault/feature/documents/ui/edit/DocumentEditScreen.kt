@@ -124,6 +124,8 @@ import com.docvault.feature.categories.ui.CategoryBadge
 import com.docvault.feature.categories.ui.CategoryColors
 import com.docvault.feature.categories.ui.CategoryIcons
 import com.docvault.feature.documents.ui.CategoryFieldLabels
+import com.docvault.core.designsystem.component.ForceSecureWindow
+import com.docvault.feature.cards.ui.CardBackWarning
 import com.docvault.feature.documents.ui.components.AddFilesTile
 import com.docvault.feature.documents.ui.components.AttachmentThumbnail
 import com.docvault.feature.documents.ui.components.FileTileHeight
@@ -161,6 +163,10 @@ fun DocumentEditScreen(
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var showAddFiles by rememberSaveable { mutableStateOf(false) }
     var showPersonPicker by rememberSaveable { mutableStateOf(false) }
+    // Section 13: moving a card to another category asks first (its card details go).
+    var confirmLeaveCards by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Card forms never show in screenshots or Recents, whatever "Hide in recent apps" says.
+    ForceSecureWindow(enabled = state.isCard || state.storedCard != null)
     var scanStarting by remember { mutableStateOf(false) }
     val reducedMotion = LocalReducedMotion.current
     val focusManager = LocalFocusManager.current
@@ -212,6 +218,9 @@ fun DocumentEditScreen(
             when (event) {
                 is DocumentEditEvent.Saved -> {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    if (event.cardNumberDropped) {
+                        Toast.makeText(context, R.string.card_no_lock_note, Toast.LENGTH_LONG).show()
+                    }
                     // The screen closes right away, so file problems are reported with a toast.
                     context.resources.summaryFor(event.failures)?.let {
                         Toast.makeText(context, it, Toast.LENGTH_LONG).show()
@@ -289,6 +298,10 @@ fun DocumentEditScreen(
                         viewModel = viewModel,
                         onAddFiles = { showAddFiles = true },
                         onPickPerson = { showPersonPicker = true },
+                        onSelectCategory = { id ->
+                            val leavingCards = state.storedCard != null && state.categories.firstOrNull { it.id == id }?.isCards != true
+                            if (leavingCards) confirmLeaveCards = id else viewModel.updateForm { it.copy(categoryId = id) }
+                        },
                     )
                 }
             }
@@ -322,6 +335,21 @@ fun DocumentEditScreen(
             onChange = viewModel::updatePersonDraft,
             onSave = viewModel::savePersonDraft,
             onDismiss = viewModel::dismissPersonDraft,
+        )
+    }
+
+    confirmLeaveCards?.let { categoryId ->
+        ConfirmDialog(
+            title = stringResource(R.string.card_leave_title),
+            text = stringResource(R.string.card_leave_body),
+            confirmLabel = stringResource(R.string.card_leave_confirm),
+            dismissLabel = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
+                confirmLeaveCards = null
+                viewModel.updateForm { it.copy(categoryId = categoryId) }
+            },
+            onDismiss = { confirmLeaveCards = null },
         )
     }
 
@@ -366,12 +394,14 @@ private fun EditForm(
     viewModel: DocumentEditViewModel,
     onAddFiles: () -> Unit,
     onPickPerson: () -> Unit,
+    onSelectCategory: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val form = state.form
-    val labels = CategoryFieldLabels.forCategory(form.categoryId)
     val fieldModifier = Modifier.fillMaxWidth()
     val category = state.categories.firstOrNull { it.id == form.categoryId }
+    val labels = CategoryFieldLabels.forCategory(category?.id ?: form.categoryId, category?.systemKey)
+    val isCard = state.isCard
 
     Column(
         modifier = modifier
@@ -385,6 +415,7 @@ private fun EditForm(
             TitleHeader(
                 category = category,
                 title = form.title,
+                hint = labels.titleHint?.let { stringResource(it) },
                 titleMissing = state.errors.titleMissing,
                 onTitleChange = { value -> viewModel.updateForm { it.copy(title = value) } },
             )
@@ -392,7 +423,7 @@ private fun EditForm(
                 categories = state.categories,
                 selectedId = form.categoryId,
                 isError = state.errors.categoryMissing,
-                onSelect = { id -> viewModel.updateForm { it.copy(categoryId = id) } },
+                onSelect = onSelectCategory,
             )
             // Section 14: whose document it is. Quiet while no family member exists (D104).
             PersonRow(person = state.person, onClick = onPickPerson)
@@ -407,7 +438,22 @@ private fun EditForm(
             )
         }
 
+        // Section 13: the card group replaces the dates (the expiry date comes from MM / YY).
+        if (isCard) {
+            CardFormSection(
+                state = state,
+                onNumberChange = viewModel::setCardNumber,
+                onCardChange = viewModel::updateCard,
+                modifier = Modifier.padding(horizontal = Dimens.screenPadding),
+            )
+        }
+
         Column {
+            if (isCard) {
+                CardBackWarning(
+                    Modifier.padding(horizontal = Dimens.screenPadding + Dimens.space4).padding(bottom = Dimens.space8),
+                )
+            }
             FilesSection(state, viewModel, onAddFiles)
             // Section 12: what the new files' text suggests, as chips to tap (D98). Its gap comes and
             // goes with it, so the form doesn't keep an empty gap when there is nothing to suggest.
@@ -420,7 +466,7 @@ private fun EditForm(
             )
         }
 
-        GroupedSection(
+        if (!isCard) GroupedSection(
             title = stringResource(R.string.edit_section_dates),
             padded = true,
             modifier = Modifier.padding(horizontal = Dimens.screenPadding),
@@ -450,16 +496,20 @@ private fun EditForm(
             padded = true,
             modifier = Modifier.padding(horizontal = Dimens.screenPadding),
         ) {
-            OutlinedTextField(
-                value = form.referenceNumber,
-                onValueChange = { value -> viewModel.updateForm { it.copy(referenceNumber = value) } },
-                label = { Text(stringResource(labels.reference)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
-                colors = groupFieldColors(),
-                modifier = fieldModifier,
-            )
-            AmountRow(state = state, amountLabel = stringResource(labels.amount), viewModel = viewModel)
+            // A card has no reference number (it is searchable plain text; the number must never go
+            // there) and its money is the credit limit in the card group.
+            if (!isCard) {
+                OutlinedTextField(
+                    value = form.referenceNumber,
+                    onValueChange = { value -> viewModel.updateForm { it.copy(referenceNumber = value) } },
+                    label = { Text(stringResource(labels.reference)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                    colors = groupFieldColors(),
+                    modifier = fieldModifier,
+                )
+                AmountRow(state = state, amountLabel = stringResource(labels.amount), viewModel = viewModel)
+            }
             OutlinedTextField(
                 value = form.notes,
                 onValueChange = { value -> viewModel.updateForm { it.copy(notes = value) } },
@@ -528,6 +578,7 @@ private fun TitleHeader(
     title: String,
     titleMissing: Boolean,
     onTitleChange: (String) -> Unit,
+    hint: String? = null,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         CategoryBadge(
@@ -547,6 +598,7 @@ private fun TitleHeader(
             } else {
                 null
             },
+            placeholder = hint?.let { { Text(it, style = MaterialTheme.typography.headlineSmall) } },
             textStyle = MaterialTheme.typography.headlineSmall,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
             colors = TextFieldDefaults.colors(

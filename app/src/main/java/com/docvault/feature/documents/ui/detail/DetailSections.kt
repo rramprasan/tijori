@@ -68,6 +68,11 @@ import com.docvault.feature.documents.ui.components.FileTileHeight
 import com.docvault.feature.documents.ui.components.FileTileWidth
 import com.docvault.feature.reminders.domain.Reminder
 import com.docvault.feature.reminders.domain.ReminderType
+import com.docvault.feature.cards.domain.Card
+import com.docvault.feature.cards.ui.CardTexts
+import com.docvault.feature.cards.ui.cardDay
+import com.docvault.feature.cards.ui.cardKind
+import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.reminders.ui.ReminderIconTile
 import com.docvault.feature.reminders.ui.ReminderRow
 import com.docvault.feature.reminders.ui.automaticRemindersSummary
@@ -188,9 +193,11 @@ internal fun KeyFactsCard(
     document: Document,
     onCopy: (label: String, value: String) -> Unit,
     modifier: Modifier = Modifier,
+    category: Category? = null,
+    card: Card? = null,
 ) {
-    val labels = CategoryFieldLabels.forCategory(document.categoryId)
-    val facts = buildList {
+    val labels = CategoryFieldLabels.forCategory(document.categoryId, category?.systemKey)
+    val facts = if (card != null) cardFacts(document, card, labels.provider) else buildList {
         document.expiryDate?.let { add(Fact(stringResource(labels.expiryDate), DateFormatting.format(it), numeric = true)) }
         document.amount?.let { add(Fact(stringResource(labels.amount), Money.format(it, document.currency), numeric = true)) }
         document.referenceNumber?.let { add(Fact(stringResource(labels.reference), it, numeric = true, copyable = true)) }
@@ -226,6 +233,20 @@ internal fun KeyFactsCard(
             facts.filter { it.fullWidth }.forEach { fact -> FactCell(fact, onCopy, Modifier.fillMaxWidth()) }
         }
     }
+}
+
+/** Section 13: a card's facts (its number is on the card face above, never here). */
+@Composable
+private fun cardFacts(document: Document, card: Card, providerLabel: Int): List<Fact> = buildList {
+    add(Fact(stringResource(R.string.card_field_expiry), CardTexts.expiryShort(card), numeric = true))
+    add(Fact(stringResource(R.string.card_field_kind), cardKind(card)))
+    document.provider?.let { add(Fact(stringResource(providerLabel), it)) }
+    card.holderName?.let { add(Fact(stringResource(R.string.card_field_holder), it)) }
+    card.dueDay?.let { add(Fact(stringResource(R.string.card_field_due_day), cardDay(it))) }
+    card.statementDay?.let { add(Fact(stringResource(R.string.card_field_statement_day), cardDay(it))) }
+    card.creditLimit?.let { add(Fact(stringResource(R.string.card_field_limit), Money.format(it, document.currency), numeric = true)) }
+    card.helplinePhone?.let { add(Fact(stringResource(R.string.card_field_helpline), it, numeric = true, copyable = true)) }
+    document.notes?.let { add(Fact(stringResource(R.string.field_notes), it, fullWidth = true)) }
 }
 
 @Composable
@@ -332,6 +353,7 @@ internal fun DetailReminderRows(
 ) {
     val automatic = reminders.filter { it.type == ReminderType.EXPIRY }
     val custom = reminders.filter { it.type == ReminderType.CUSTOM }
+    val bills = reminders.filter { it.type == ReminderType.CARD_BILL }
     val collapsible = automatic.size >= 2
     if (collapsible) {
         AutomaticRemindersSummary(
@@ -351,6 +373,15 @@ internal fun DetailReminderRows(
                 onDelete = { onDelete(reminder) },
             )
         }
+    }
+    // Section 13: the credit card bill reminder follows the due day; only its switch is the user's.
+    bills.forEach { reminder ->
+        ReminderRow(
+            reminder = reminder,
+            today = today,
+            onToggle = { onToggle(reminder, it) },
+            onDelete = { onDelete(reminder) },
+        )
     }
     custom.forEach { reminder ->
         ReminderRow(

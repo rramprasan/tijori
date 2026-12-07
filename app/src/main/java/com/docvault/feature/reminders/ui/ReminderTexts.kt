@@ -11,7 +11,7 @@ import com.docvault.feature.reminders.domain.ReminderType
 import java.time.LocalDate
 import java.util.Locale
 
-/** "30 days before" / "On the day" / "The day after" / the custom message. */
+/** "30 days before" / "On the day" / "The day after" / the custom message / "Bill due on 18 Dec". */
 @Composable
 fun reminderTitle(reminder: Reminder): String = when (reminder.type) {
     ReminderType.EXPIRY -> when (val days = reminder.offsetDays) {
@@ -25,6 +25,8 @@ fun reminderTitle(reminder: Reminder): String = when (reminder.type) {
         }
     }
     ReminderType.CUSTOM -> reminder.message ?: stringResource(R.string.reminder_custom)
+    // Section 13: the due date this reminder is for, "Bill due on 18 Dec".
+    ReminderType.CARD_BILL -> stringResource(R.string.reminder_card_bill, DateFormatting.format(reminder.billDueDate))
 }
 
 /** "12 Dec 2026 · Every year · Off" / "Due now" / "1 Dec 2026 · Sent". */

@@ -14,6 +14,10 @@ import com.docvault.core.ocr.DocumentTextParser
 import com.docvault.core.ocr.TextSuggestions
 import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.scanner.DocumentScanner
+import com.docvault.feature.cards.domain.Card
+import com.docvault.feature.cards.domain.CardNetwork
+import com.docvault.feature.cards.domain.CardRepository
+import com.docvault.core.util.CardNumberFormat
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.documents.domain.Attachment
@@ -35,6 +39,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -72,10 +77,30 @@ data class DocumentEditUiState(
     val suggestedPersonId: Long? = null,
     /** A family member being added from the "For" sheet. */
     val personDraft: PersonDraft? = null,
+    /** Section 13: the digits typed into the card number field (memory only, never saved state). */
+    val cardNumber: String = "",
+    /** The card as stored (editing a card); null for a new one. */
+    val storedCard: Card? = null,
+    /** False on phones without a screen lock: only the last 4 digits can be kept. */
+    val canKeepFullNumbers: Boolean = true,
 ) {
+    /** The Cards category is chosen: the card group replaces the dates, amount and reference. */
+    val isCard: Boolean get() = categories.firstOrNull { it.id == form.categoryId }?.isCards == true
+
+    val cardNetwork: CardNetwork get() = form.card.effectiveNetwork(cardNumber, storedCard?.network)
+
+    /** A full number was typed that fails the Luhn check: a warning, saving still works. */
+    val cardNumberSuspicious: Boolean
+        get() = cardNumber.length >= CardNumberFormat.MIN_LENGTH && !CardNumberFormat.isLuhnValid(cardNumber)
+
     /** The suggestions that would change the form, in the order they are shown. */
     val visibleSuggestions: List<SuggestionField>
-        get() = if (suggestionsDismissed) emptyList() else suggestions.fieldsDifferentFrom(form, suggestedPersonId)
+        get() = when {
+            suggestionsDismissed -> emptyList()
+            // Section 13: a card has no dates, reference or amount fields to fill.
+            isCard -> suggestions.fieldsDifferentFrom(form, suggestedPersonId).filter { it in CARD_SUGGESTIONS }
+            else -> suggestions.fieldsDifferentFrom(form, suggestedPersonId)
+        }
 
     val person: Person? get() = form.personId?.let { id -> people.firstOrNull { it.id == id } }
 
@@ -83,8 +108,16 @@ data class DocumentEditUiState(
     val canCombineImages: Boolean get() = newFiles.count { it.isImage } >= 2
 }
 
+private val CARD_SUGGESTIONS = setOf(SuggestionField.PERSON, SuggestionField.PROVIDER)
+
 sealed interface DocumentEditEvent {
-    data class Saved(val documentId: Long, val isNew: Boolean, val failures: List<FileImportException>) : DocumentEditEvent
+    /** [cardNumberDropped]: a full card number was typed but only its last 4 digits could be kept (no screen lock). */
+    data class Saved(
+        val documentId: Long,
+        val isNew: Boolean,
+        val failures: List<FileImportException>,
+        val cardNumberDropped: Boolean = false,
+    ) : DocumentEditEvent
     data class FileErrors(val failures: List<FileImportException>) : DocumentEditEvent
     data object CameraUnavailable : DocumentEditEvent
     /** The scanner couldn't start or its result couldn't be read: offer "Take photo" instead. */
@@ -106,6 +139,7 @@ class DocumentEditViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val documentScanner: DocumentScanner,
     private val personRepository: PersonRepository,
+    private val cardRepository: CardRepository,
 ) : ViewModel() {
 
     /** Checked once: Play services doesn't come or go while the form is open. */
@@ -197,7 +231,13 @@ class DocumentEditViewModel @Inject constructor(
         Flags(nf, saving, combine, errors, text)
     }
 
-    private val formState: Flow<Pair<DocumentForm, DocumentForm?>> = combine(form, initialForm) { f, i -> f to i }
+    /** Section 13: kept here only, so the number never reaches saved state or disk unsealed. */
+    private val cardNumber = MutableStateFlow("")
+    private val storedCard = MutableStateFlow<Card?>(null)
+
+    private data class FormState(val form: DocumentForm, val initial: DocumentForm?, val cardNumber: String, val storedCard: Card?)
+
+    private val formState: Flow<FormState> = combine(form, initialForm, cardNumber, storedCard, ::FormState)
 
     val uiState: StateFlow<DocumentEditUiState> = combine(
         formState,
@@ -205,13 +245,14 @@ class DocumentEditViewModel @Inject constructor(
         existingFiles,
         newFiles,
         flags,
-    ) { (current, initial), (categories, people, draft), existing, added, flags ->
+    ) { (current, initial, number, card), (categories, people, draft), existing, added, flags ->
+        val isCard = categories.firstOrNull { it.id == current.categoryId }?.isCards == true
         DocumentEditUiState(
             isNew = documentId == null,
             isLoading = initial == null && !flags.notFound,
             notFound = flags.notFound,
             form = current,
-            errors = if (flags.showErrors) current.validate() else FormErrors(),
+            errors = if (flags.showErrors) current.validate(isCard, number, card != null) else FormErrors(),
             categories = categories,
             existingFiles = existing,
             newFiles = added,
@@ -224,8 +265,11 @@ class DocumentEditViewModel @Inject constructor(
             people = people,
             suggestedPersonId = flags.text.personId,
             personDraft = draft,
+            cardNumber = number,
+            storedCard = card,
+            canKeepFullNumbers = cardRepository.canKeepFullNumbers(),
             hasChanges = initial != null &&
-                (current != initial || added.isNotEmpty() || removedIds.value.isNotEmpty()),
+                (current != initial || added.isNotEmpty() || removedIds.value.isNotEmpty() || number.isNotEmpty()),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DocumentEditUiState(isNew = documentId == null, scannerAvailable = scannerAvailable))
 
@@ -255,7 +299,12 @@ class DocumentEditViewModel @Inject constructor(
                 if (document == null) {
                     notFound.value = true
                 } else {
-                    val initial = document.toForm(defaultCurrency)
+                    // Section 13: a card's fields come from its card details (the key is checked first).
+                    cardRepository.checkKey()
+                    val card = cardRepository.observeCard(documentId).first()
+                    storedCard.value = card
+                    val base = document.toForm(defaultCurrency)
+                    val initial = if (card != null) base.copy(card = card.toCardForm(document.currency)) else base
                     initialForm.value = initial
                     if (restored == null) setForm(initial)
                 }
@@ -265,6 +314,15 @@ class DocumentEditViewModel @Inject constructor(
 
     fun updateForm(transform: (DocumentForm) -> DocumentForm) {
         setForm(transform(form.value))
+    }
+
+    fun updateCard(transform: (CardForm) -> CardForm) {
+        updateForm { it.copy(card = transform(it.card)) }
+    }
+
+    /** Section 13: digits only, at most 19. */
+    fun setCardNumber(input: String) {
+        cardNumber.value = CardNumberFormat.digitsOf(input)
     }
 
     /** Fills one field from the files' text (section 12, D98). */
@@ -402,7 +460,9 @@ class DocumentEditViewModel @Inject constructor(
     fun save() {
         if (isSaving.value || initialForm.value == null) return
         val current = form.value
-        if (current.validate().any) {
+        val isCard = uiState.value.isCard
+        val number = cardNumber.value
+        if (current.validate(isCard, number, storedCard.value != null).any) {
             savedStateHandle[KEY_SHOW_ERRORS] = true
             return
         }
@@ -413,7 +473,17 @@ class DocumentEditViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val cleaned = current.copy(currency = current.currency.trim().uppercase())
-                val id = documentRepository.save(cleaned.toDocument(documentId ?: 0L))
+                val id = documentRepository.save(cleaned.toDocument(documentId ?: 0L, isCard))
+                // Section 13: the card details follow the category; the typed number is sealed and wiped.
+                var cardNumberDropped = false
+                if (isCard) {
+                    val input = cleaned.toCardInput(number, storedCard.value?.network)
+                    val typedFull = input.number != null
+                    cardNumberDropped = !cardRepository.save(id, input) && typedFull
+                    cardNumber.value = ""
+                } else if (storedCard.value != null) {
+                    cardRepository.delete(id)
+                }
 
                 removedIds.value.forEach { attachmentId ->
                     documentRepository.getAttachment(attachmentId)?.let { documentRepository.deleteAttachment(it) }
@@ -456,7 +526,7 @@ class DocumentEditViewModel @Inject constructor(
                 savedStateHandle[KEY_SCANS] = arrayListOf<String>()
                 initialForm.value = cleaned
                 setForm(cleaned)
-                _events.send(DocumentEditEvent.Saved(id, isNew = documentId == null, failures = failures))
+                _events.send(DocumentEditEvent.Saved(id, isNew = documentId == null, failures = failures, cardNumberDropped = cardNumberDropped))
             } finally {
                 isSaving.value = false
             }
@@ -465,6 +535,7 @@ class DocumentEditViewModel @Inject constructor(
 
     /** Drops the staged files of this form and leaves the document unchanged. */
     fun discard() {
+        cardNumber.value = ""
         val files = uiState.value.newFiles + scanPdfs(scanGroups()).values
         savedStateHandle[KEY_NEW_FILES] = arrayListOf<String>()
         savedStateHandle[KEY_SCANS] = arrayListOf<String>()

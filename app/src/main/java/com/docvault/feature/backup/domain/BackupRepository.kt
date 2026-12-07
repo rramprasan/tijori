@@ -28,8 +28,12 @@ interface BackupRepository {
      */
     suspend fun inspect(source: Uri, password: CharArray?): BackupSummary
 
-    /** Starts writing a backup into [target] (from the "create document" picker). Returns the job id. */
-    fun startBackup(target: Uri, password: CharArray?): UUID
+    /**
+     * Starts writing a backup into [target] (from the "create document" picker). Returns the job id.
+     * [cardNumbers] (document id -> digits, read after a fingerprint or PIN) go into a password
+     * backup only; they are taken over and wiped when the job ends.
+     */
+    fun startBackup(target: Uri, password: CharArray?, cardNumbers: Map<Long, CharArray>? = null): UUID
 
     /** Starts restoring the backup at [source]. Returns the job id. */
     fun startRestore(source: Uri, password: CharArray?, mode: RestoreMode): UUID

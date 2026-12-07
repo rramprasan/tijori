@@ -7,6 +7,9 @@ import com.docvault.core.database.DatabaseEncryption
 import com.docvault.core.database.DatabaseMigrations
 import com.docvault.core.database.SeedDatabaseCallback
 import com.docvault.feature.backup.data.BackupRepositoryImpl
+import com.docvault.feature.cards.data.CardDao
+import com.docvault.feature.cards.data.CardRepositoryImpl
+import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.backup.domain.BackupRepository
 import com.docvault.feature.categories.data.CategoryDao
 import com.docvault.feature.categories.data.CategoryRepositoryImpl
@@ -55,7 +58,7 @@ object DatabaseModule {
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
             .openHelperFactory(encryption.openHelperFactory())
             .addCallback(SeedDatabaseCallback(context))
-            .addMigrations(*DatabaseMigrations.ALL)
+            .addMigrations(*DatabaseMigrations.all(context))
             // No fallbackToDestructiveMigration(): user data must survive schema changes.
             .build()
 
@@ -73,6 +76,9 @@ object DatabaseModule {
 
     @Provides
     fun providePersonDao(db: AppDatabase): PersonDao = db.personDao()
+
+    @Provides
+    fun provideCardDao(db: AppDatabase): CardDao = db.cardDao()
 }
 
 /** Binds repository interfaces (domain) to their implementations (data: Room, DataStore). */
@@ -123,4 +129,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindPersonRepository(impl: PersonRepositoryImpl): PersonRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCardRepository(impl: CardRepositoryImpl): CardRepository
 }

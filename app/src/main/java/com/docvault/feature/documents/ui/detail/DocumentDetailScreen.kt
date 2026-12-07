@@ -72,6 +72,14 @@ import androidx.compose.ui.unit.max
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.docvault.core.designsystem.LocalAppCovered
+import com.docvault.core.designsystem.component.ForceSecureWindow
+import com.docvault.feature.cards.ui.CardAuthFailure
+import com.docvault.feature.cards.ui.CardDetailSection
+import com.docvault.feature.cards.ui.rememberCardAuthenticator
 import com.docvault.feature.people.ui.PersonChip
 import com.docvault.core.designsystem.component.DocVaultBottomSheet
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
@@ -150,9 +158,36 @@ fun DocumentDetailScreen(
     // resting place (not scrolled under the bar).
     val atTop by remember(scrollBehavior) { derivedStateOf { scrollBehavior.state.collapsedFraction < AT_TOP_FRACTION } }
 
+    // Section 13: a card's number behind a fingerprint / PIN, shown for 30 s at most.
+    val revealedNumber by viewModel.revealedNumber.collectAsStateWithLifecycle()
+    val cardAuth = rememberCardAuthenticator()
+    val cardNumberLabel = stringResource(R.string.card_number_label)
+    fun onCardAuthFailed(failure: CardAuthFailure) {
+        val message = if (failure == CardAuthFailure.NO_SCREEN_LOCK) R.string.card_auth_no_lock else R.string.card_auth_failed
+        scope.launch { snackbarHostState.showSnackbar(context.getString(message), SnackbarKind.WARNING) }
+    }
+    fun runCardAction(action: CardAction, afterCredential: Boolean = false) = when (action) {
+        CardAction.REVEAL -> viewModel.revealCardNumber(afterCredential)
+        CardAction.COPY -> viewModel.copyCardNumber(cardNumberLabel, afterCredential)
+    }
+    // Masks again when the app goes to the background, the lock screen covers it or the page closes.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.hideCardNumber() }
+    val covered = LocalAppCovered.current
+    LaunchedEffect(covered) { if (covered) viewModel.hideCardNumber() }
+    DisposableEffect(viewModel) { onDispose { viewModel.hideCardNumber() } }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
+                is DocumentDetailEvent.CardNeedsCredential ->
+                    cardAuth.confirmCredential(onSuccess = { runCardAction(event.action, afterCredential = true) }, onFailure = ::onCardAuthFailed)
+                DocumentDetailEvent.CardUnlockFailed -> onCardAuthFailed(CardAuthFailure.FAILED)
+                DocumentDetailEvent.CardNumberLost -> launch {
+                    snackbarHostState.showSnackbar(context.getString(R.string.card_number_reenter_note), SnackbarKind.WARNING)
+                }
+                DocumentDetailEvent.CardNumberCopied -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    launch { snackbarHostState.showSnackbar(context.getString(R.string.card_number_copied), SnackbarKind.SUCCESS) }
+                }
                 is DocumentDetailEvent.ReminderDeleted -> launch {
                     val result = snackbarHostState.showSnackbar(
                         message = context.getString(R.string.reminder_deleted),
@@ -167,6 +202,8 @@ fun DocumentDetailScreen(
     }
 
     val details = (state as? DocumentDetailUiState.Content)?.details
+    // Section 13: a card's page never shows in screenshots or Recents, whatever the setting says.
+    ForceSecureWindow(enabled = details?.card != null || details?.category?.isCards == true)
     val hasEnabledReminders = details?.reminders?.any { it.isEnabled && !it.isFinished() } == true
     // The first time a document has reminders (just saved with an expiry date, or a reminder was
     // added), ask for the notification permission once (Android 13+).
@@ -276,6 +313,10 @@ fun DocumentDetailScreen(
                 onOpenCategory = onOpenCategory,
                 onOpenPerson = onOpenPerson,
                 onCopy = ::copy,
+                revealedNumber = revealedNumber,
+                onRevealCard = { cardAuth.authenticate(onSuccess = { runCardAction(CardAction.REVEAL) }, onFailure = ::onCardAuthFailed) },
+                onHideCard = viewModel::hideCardNumber,
+                onCopyCard = { cardAuth.authenticate(onSuccess = { runCardAction(CardAction.COPY) }, onFailure = ::onCardAuthFailed) },
                 notificationAccess = notificationAccess,
                 onAddReminder = { reminderDialog = NEW_REMINDER },
                 onEditReminder = { reminderDialog = it.id },
@@ -406,6 +447,10 @@ private fun DetailContent(
     onOpenCategory: (Long) -> Unit,
     onOpenPerson: (Long) -> Unit,
     onCopy: (label: String, value: String) -> Unit,
+    revealedNumber: String?,
+    onRevealCard: () -> Unit,
+    onHideCard: () -> Unit,
+    onCopyCard: () -> Unit,
     notificationAccess: NotificationAccess,
     onAddReminder: () -> Unit,
     onEditReminder: (Reminder) -> Unit,
@@ -443,6 +488,21 @@ private fun DetailContent(
             }
         }
 
+        // Section 13: the card face, Show / Copy number and "Card lost? Call the bank".
+        details.card?.let { card ->
+            item(key = "card") {
+                CardDetailSection(
+                    card = card,
+                    bank = document.provider,
+                    revealedNumber = revealedNumber,
+                    onReveal = onRevealCard,
+                    onHide = onHideCard,
+                    onCopy = onCopyCard,
+                    modifier = sideMargin,
+                )
+            }
+        }
+
         item(key = "files") {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
                 DetailSectionTitle(stringResource(R.string.detail_files), sideMargin)
@@ -466,7 +526,7 @@ private fun DetailContent(
         item(key = "facts") {
             Column(sideMargin, verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
                 DetailSectionTitle(stringResource(R.string.detail_facts))
-                KeyFactsCard(document = document, onCopy = onCopy)
+                KeyFactsCard(document = document, onCopy = onCopy, category = details.category, card = details.card)
             }
         }
 

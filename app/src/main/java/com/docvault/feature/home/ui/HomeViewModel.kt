@@ -2,6 +2,8 @@ package com.docvault.feature.home.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.docvault.feature.cards.domain.Card
+import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.documents.domain.Attachment
@@ -32,6 +34,8 @@ data class HomeUiState(
     val favorites: List<Document> = emptyList(),
     /** First attachment per document id, for thumbnails. */
     val covers: Map<Long, Attachment> = emptyMap(),
+    /** Card details by document id (section 13): card rows show "•• 4821 · Visa credit". */
+    val cards: Map<Long, Card> = emptyMap(),
     /** Documents shown (those of [personFilter]). */
     val documentCount: Int = 0,
     /** All documents, whoever they belong to (the empty-vault hero shows only when this is 0). */
@@ -55,16 +59,26 @@ class HomeViewModel @Inject constructor(
     categoryRepository: CategoryRepository,
     documentRepository: DocumentRepository,
     personRepository: PersonRepository,
+    cardRepository: CardRepository,
 ) : ViewModel() {
 
     /** Whose documents Home shows (D102: this screen only, not saved; Everyone after a restart). */
     private val personFilter = MutableStateFlow<PersonFilter>(PersonFilter.Everyone)
 
-    private val lookups: Flow<Triple<List<Category>, Map<Long, Attachment>, List<Person>>> = combine(
+    private data class Lookups(
+        val categories: List<Category>,
+        val covers: Map<Long, Attachment>,
+        val people: List<Person>,
+        val cards: Map<Long, Card>,
+    )
+
+    private val lookups: Flow<Lookups> = combine(
         categoryRepository.observeAll(),
         documentRepository.observeCoverAttachments(),
         personRepository.observeAll(),
-    ) { categories, covers, people -> Triple(categories, covers, people) }
+        cardRepository.observeAll(),
+        ::Lookups,
+    )
 
     /**
      * Everything is worked out from all documents (newest change first) in memory, so one person
@@ -75,7 +89,7 @@ class HomeViewModel @Inject constructor(
         documentRepository.observeAll(),
         lookups,
         personFilter,
-    ) { all, (categories, covers, people), requested ->
+    ) { all, (categories, covers, people, cards), requested ->
         val today = LocalDate.now()
         val filter = requested.validIn(people)
         val documents = all.filter { filter.matches(it.personId) }
@@ -91,6 +105,7 @@ class HomeViewModel @Inject constructor(
             recent = documents.take(RECENT_LIMIT),
             favorites = documents.filter { it.isFavorite },
             covers = covers,
+            cards = cards,
             documentCount = documents.size,
             totalDocumentCount = all.size,
             people = people,

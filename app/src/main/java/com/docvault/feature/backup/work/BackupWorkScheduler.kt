@@ -26,7 +26,8 @@ import javax.inject.Singleton
  *
  * The password never goes into the work request: WorkManager stores input data in its own
  * plain database. It is kept here in memory, keyed by the work id, and handed to the worker once.
- * If the process dies, the password is gone and the worker reports INTERRUPTED (D44).
+ * If the process dies, the password is gone and the worker reports INTERRUPTED (D44). Full card
+ * numbers for a password backup (section 13) are handled the same way.
  */
 @Singleton
 class BackupWorkScheduler @Inject constructor(
@@ -35,10 +36,25 @@ class BackupWorkScheduler @Inject constructor(
     private val workManager: WorkManager get() = WorkManager.getInstance(context)
     private val requests = ConcurrentHashMap<UUID, Request>()
 
-    /** What the worker needs besides its input data. [password] is a private copy the worker wipes. */
-    class Request(val password: CharArray?)
+    /**
+     * What the worker needs besides its input data. [password] is a private copy and
+     * [cardNumbers] (document id -> digits) are handed over; the worker wipes both.
+     */
+    class Request(val password: CharArray?, val cardNumbers: Map<Long, CharArray>?) {
+        fun wipe() {
+            password?.fill('\u0000')
+            cardNumbers?.values?.forEach { it.fill('\u0000') }
+        }
+    }
 
-    fun enqueue(operation: BackupOperation, uri: Uri, password: CharArray?, mode: RestoreMode?): UUID {
+    /** [cardNumbers] is taken over (not copied): the caller must not use or wipe it afterwards. */
+    fun enqueue(
+        operation: BackupOperation,
+        uri: Uri,
+        password: CharArray?,
+        mode: RestoreMode?,
+        cardNumbers: Map<Long, CharArray>? = null,
+    ): UUID {
         val work = OneTimeWorkRequestBuilder<BackupWorker>()
             .setInputData(
                 workDataOf(
@@ -49,7 +65,7 @@ class BackupWorkScheduler @Inject constructor(
             )
             .addTag(TAG_PREFIX + operation.name)
             .build()
-        requests[work.id] = Request(password?.copyOf())
+        requests[work.id] = Request(password?.copyOf(), cardNumbers)
         // KEEP: the screen only offers to start while nothing is running.
         workManager.enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, work)
         return work.id

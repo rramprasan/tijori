@@ -1,8 +1,8 @@
 # Tijori (DocVault) — Progress
 
 **Last updated:** 2026-12-07
-**Current focus:** Section 14 (family members) is coded and checked on the emulator (Room v3, backup format v2); not yet on a real phone, no TalkBack pass, not committed. Section 12 is still waiting for its real-phone check. Still not done from earlier sections: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
-**Next up:** Section 13 (credit & debit cards): Q1–Q5 answered (D113–D117), ready to code as Room v3 → v4 and backup format v2 → v3. Before that, try sections 12 and 14 on your phone
+**Current focus:** Section 13 (credit & debit cards) is coded (Room v4, backup format v3) and builds; the v3 → v4 migration was checked on the emulator, but the card screens, the prompt and backups with cards have not been tried on any device yet. Not committed. Sections 12 and 14 are still waiting for their real-phone check. Still not done from earlier sections: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
+**Next up:** Try section 13 on your phone (the "Check on a phone" task in `13-cards.md`: add / reveal / copy / call, screen lock removed, backups with and without a password restored on a fresh install), together with sections 12 and 14. Then the open questions below
 **Tests:** Skipped for now
 
 ## Status legend
@@ -26,7 +26,7 @@
 | 11 | [Signature look & motion](sections/11-signature-ui-motion.md) | ✅ | post-v1 | "Minimal, with moments". Q1–Q4 answered (D66, D67, D69, D70). Session 1: A (foundation) and C (living Home) done. Session 2: B (untouched screens) and F (craft) done, except F's font-scale 2.0 audit and skeleton loading states. Session 3: D (the five signature moments) done, plus E's screen transitions and Home / Documents list animations. Session 4: E (motion everywhere else) and G (check) done on the emulator. Marked done 2026-12-06. Frame check passed on a Galaxy S23 (0.9 / 3.9 / 4.4 % janky) |
 
 | 12 | [Text recognition: autofill & search in files](sections/12-text-recognition.md) | ✅ | post-v1 | Q1–Q3 answered (D96–D98). ML Kit Text Recognition bundled; DB v2 (read text + FTS index); suggestions in Add/Edit; Search finds words inside files. Verified on API 36 emulator (debug + release); not yet on a real phone |
-| 13 | [Credit & debit cards](sections/13-cards.md) | ⬜ | post-v1 | Planned 2026-12-06. Q1–Q5 answered 2026-12-07 (D113–D117), ready to code. Card number behind a second lock (auth-bound Keystore key); never CVV / PIN. Now Room v3 → v4 and backup format v2 → v3 (section 14 went first) |
+| 13 | [Credit & debit cards](sections/13-cards.md) | 🟨 | post-v1 | Q1–Q5 answered (D113–D117), coded 2026-12-07 (D118–D129). Room v4 (`categories.systemKey`, `card_details`), backup format v3. Card number sealed with an auth-bound Keystore key, shown / copied only after a fingerprint or PIN; never CVV / PIN. Builds; migration checked on the emulator. Left: the phone check (card flows, prompt, backups) |
 | 14 | [Family members](sections/14-family-members.md) | ✅ | post-v1 | Q1–Q5 answered (D101–D105). Room v3 (`people`, `documents.personId`), backup format v2. One person (or no one) per document; filters on Home, Documents, Reminders; name search; "· Name" in notifications; hidden until a person is added. Verified on API 36 emulator (debug; release builds). Not yet: TalkBack pass, real phone |
 
 **MVP** = sections 1–5 done. **v1.0** = sections 1–8 done.
@@ -34,6 +34,60 @@
 ## Work log
 
 Newest first. One entry per session.
+
+### 2026-12-07 — Section 13 (credit & debit cards)
+- Done (all three sessions' code tasks):
+  - Data: Room v4. `categories.systemKey` (unique) and a `card_details` table (1:1 with a document, `ON DELETE CASCADE`). `MIGRATION_3_4` adds both and inserts "Cards" before Other, or adopts a category already named "Cards" (D118). The seed adds Cards on new installs. `4.json` exported and compared with the migration SQL.
+  - Crypto: `CardNumberCipher`, an RSA-2048 Keystore key (OAEP) that needs a fingerprint / PIN within 30 s to open. Sealing uses the public key, so no prompt. A removed screen lock or invalidated key marks numbers "enter again" (D117, D119).
+  - `CardNumberFormat` (Luhn, network guess, grouping, masking), `SensitiveClipboard` (marked sensitive, cleared after 60 s), and `SecureWindow` (Card screens always set `FLAG_SECURE`).
+  - Screens:
+    - Edit form "Card" group: number with grouping and network guess, MM/YY expiry, holder, type, network, statement / due day, limit, helpline. Reference and amount are hidden. "Remove card details?" when moving a card out of Cards.
+    - Detail: card face with Show / Hide, Copy and "Card lost? Call the bank". The number hides again after 30 s, on leaving the app, or behind the lock cover.
+    - Lists: "Visa credit · •• 4821" line. Search: a 4-digit word finds cards by last 4.
+  - Reminders: `CARD_BILL` reminders built from the due day (no drift), a Settings row for 3 / 5 / 7 days before, and the notification shows "(•• 4821)" after the title (D121).
+  - Text recognition: card-like numbers in file text are masked before indexing (D122).
+  - Backup format v3 (D128, D129):
+    - `cards` and `BackupCategory.systemKey` are new in the format.
+    - Full numbers go in only when the backup has a password, after a fingerprint / PIN on the backup screen. The numbers reach the worker in memory and are wiped when the job ends.
+    - Restore seals numbers with this phone's key and matches Cards by `systemKey`. In Merge, the same bank + last 4 + expiry counts as a duplicate. The bill reminder is restored with its switch.
+    - Version 1 and 2 backups still restore.
+- Checked: `assembleDebug` passes, and `compileDebugKotlin` has no warnings in the new code. The release manifest has no INTERNET and keeps `allowBackup="false"`; its permissions are unchanged.
+  - Installed the debug build over the emulator's older install: the migration kept all 4 documents and Home opened, no crash.
+  - The emulator then went offline (twice), so the card screens, the prompt and a backup with cards were **not** tried on any device.
+- Lint: `lintDebug` reports 12 `LocalContextGetResourceValueCall` errors (`context.getString` in snackbar callbacks). The pattern was already there at HEAD in Detail, Edit, Settings and Viewer; this section added 3 more in Detail. Lint isn't part of the build; see Known issues.
+- Files:
+  - New:
+    - `feature/cards/domain/{Card,CardBillDates,CardRepository}.kt`
+    - `feature/cards/data/{CardDetailsEntity,CardDao,CardRepositoryImpl}.kt`
+    - `feature/cards/ui/{CardTexts,CardFace,CardAuth,CardDetailSection}.kt`
+    - `feature/documents/ui/edit/CardFormSection.kt`
+    - `core/security/CardNumberCipher.kt`
+    - `core/util/{CardNumberFormat,SensitiveClipboard}.kt`
+    - `core/designsystem/component/SecureWindow.kt`
+    - `res/drawable/ic_category_card.xml`
+    - `app/schemas/…/4.json`
+  - Changed:
+    - `core/database/{AppDatabase,Converters,DatabaseMigrations,SeedDatabaseCallback}.kt`
+    - `core/di/DatabaseModule.kt`
+    - `core/datastore/{AppSettings,SettingsRepository,SettingsRepositoryImpl}.kt`
+    - `core/ocr/TextReader.kt`
+    - `feature/categories/{data,domain,ui}/*`
+    - `feature/documents/data/{DocumentMappers,DocumentRepositoryImpl,DocumentWithDetails}.kt`
+    - `feature/documents/domain/DocumentDetails.kt`
+    - `feature/documents/ui/CategoryFieldLabels.kt`
+    - `feature/documents/ui/components/DocumentCard.kt`
+    - `feature/documents/ui/detail/*`
+    - `feature/documents/ui/edit/*`
+    - `feature/documents/ui/list/*`
+    - `feature/home/ui/*`
+    - `feature/search/ui/*`
+    - `feature/reminders/{domain,data,work,ui}/*`
+    - `feature/settings/ui/*`
+    - `feature/backup/{data,domain,ui,work}/*`
+    - `MainActivity.kt`
+    - `res/values/strings.xml`
+    - docs
+- Not done: the phone check, TalkBack on the card face and form, nothing committed.
 
 ### 2026-12-07 — Section 14 (family members), and the section 13 answers
 - Order: you chose family members (14) first, so it took Room v3 / backup format v2; section 13 moves to v4 / v3.
@@ -552,8 +606,25 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 | D115 | 2026-12-07 | Section 13 Q3: cards live in a **new seeded "Cards" category**, not a new tab. |
 | D116 | 2026-12-07 | Section 13 Q4: credit card bill due day is **1–28 or "Last day of month"**; the 29th–31st drift is fixed later with an anchor-day column. |
 | D117 | 2026-12-07 | Section 13 Q5: if the screen lock is removed and the card key is lost, **accept it and handle it**: keep everything but the full number, show "Card number needs to be entered again"; a password backup brings it back. |
+| D118 | 2026-12-07 | Section 13: the Cards category is found by `categories.systemKey = "cards"` (unique), never by name or id. The v3 → v4 migration adopts an existing category named "Cards" (any case) instead of adding a second one; the adopted category becomes a default (can't be deleted). |
+| D119 | 2026-12-07 | Section 13: `card_details.numberSealed` is null for "last 4 only" and a 1-byte marker for "number lost with the key, enter it again", so the two cases show different notes. |
+| D120 | 2026-12-07 | Section 13: the typed card number lives only in the edit screen's ViewModel memory (never `SavedStateHandle`), so it's lost if Android kills the app mid-edit. On edit the field starts empty and empty keeps the stored number. The field takes 4 digits (last 4 only) or 12–19 digits. |
+| D121 | 2026-12-07 | Section 13: the `CARD_BILL` reminder is recomputed from the card's due day each time it fires (no month-end drift). The setting is 3 / 5 / 7 days before (default 3); changing it moves every bill reminder and keeps each switch. A deleted bill reminder comes back on the next card save. Title "Bill due on <date>". |
+| D122 | 2026-12-07 | Section 13: card-like numbers in text read from files (12–19 digits that pass Luhn) are masked to "•••• 1234" before they are stored or indexed. Text read before this update is not re-masked (open question). |
+| D123 | 2026-12-07 | Section 13: a revealed number exists as a String only while it is on screen (30 s, or until the app is left or covered). The password backup's JSON holds plain digits only inside the encrypted zip, and restore keeps that string in memory until it is collected. |
+| D124 | 2026-12-07 | Section 13: in lists, a card's subtitle is "Visa credit · •• 4821" (bank before it as usual), and its expiry badge shows only when the expiry is near. |
+| D125 | 2026-12-07 | Section 13: Show and Copy always ask for a fingerprint / PIN, even inside the key's 30 s. Android 11+ uses one prompt with strong biometric or PIN. Android 8–10 ask for a strong biometric with a "Use PIN" button that opens the system's confirm-PIN screen. A copied number is marked sensitive and cleared after 60 s if still on the clipboard. |
+| D126 | 2026-12-07 | Section 13: the number field is kept from autofill with Compose's `isSensitiveData`. Compose has no "don't autofill" content type. |
+| D127 | 2026-12-07 | Section 13: the card form hides Reference number and Amount; file-text suggestions offer only the bank and the holder. |
+| D128 | 2026-12-07 | Section 13 backup: with a password and at least one full number, the backup screen asks for a fingerprint / PIN before the worker starts. The prompt is titled "Back up card numbers"; closing it returns to the password dialog, and a failure shows a note there. The numbers reach the worker in memory like the password (D44) and are wiped when the job ends. Without a password, or if a number can't be sealed on restore, only the last 4 are kept. |
+| D129 | 2026-12-07 | Section 13 restore: Cards is matched by `systemKey`. In backups from before section 13, a custom category named like Cards here is merged into Cards (which keeps this phone's look). In Merge, a card is a duplicate when bank (case and spaces ignored) + last 4 + expiry month / year match. The bill reminder keeps its switch, and also its fired state while it still points at the coming due date. Otherwise it's recomputed, then this phone's days-before setting applies. |
 
 ## Open questions
+
+- [ ] Section 13: file text read **before** this update can still hold a full card number (the masking only applies to new reads, D122). Re-read all files once after the update (the section 12 index job can do it), or leave it?
+- [ ] Section 13: the number field is marked sensitive for autofill (D126). Check on your phone that neither the keyboard nor an autofill service offers to save the number.
+- [ ] Section 13: a number that was already "enter again" (key lost), or any number in a plain backup, restores as "last 4 only" and doesn't keep the "enter again" note. Fine?
+- [ ] Section 13: restoring a password backup on a phone with no screen lock quietly keeps only the last 4 digits. Say so after the restore?
 
 - [ ] Section 14: the Documents tab keeps its person filter while you switch tabs and come back (the screen stays in the back stack). Only a restart resets it (D102). Fine, or reset it when the tab is re-entered?
 - [ ] Section 14: the Expiring soon cards on Home don't show the person's avatar (only the full document cards do). Add it, or leave those cards minimal?
@@ -631,7 +702,7 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 
 ## Known issues
 
-_None yet._
+- [ ] Lint: 12 `LocalContextGetResourceValueCall` errors from `context.getString(...)` in snackbar callbacks (Detail, Edit, Settings, Viewer; 3 of them new in section 13). They don't break the build, but `lintDebug` fails. Fix them together by reading the strings with `stringResource` / `LocalResources` in composition?
 
 - [x] Section 11 B: when the viewer's chrome hides, the system bars go too and the pages move up by the status bar's height. → fixed in session 4: the bars' space stays reserved (D93).
 - [ ] Section 7: PBKDF2 uses 310,000 iterations (OWASP 2021 level; 2023 guidance is 600,000). Fast on the emulator; check the "Checking the backup…" time on a low-end phone before raising it.

@@ -55,6 +55,9 @@ private const val MIN_PASSWORD_LENGTH = 6
 internal fun ExportOptionsDialog(
     onConfirm: (password: String?) -> Unit,
     onDismiss: () -> Unit,
+    /** Waiting for the fingerprint / PIN that lets card numbers into the backup (section 13). */
+    unlockingCards: Boolean = false,
+    cardsUnlockFailed: Boolean = false,
 ) {
     var usePassword by rememberSaveable { mutableStateOf(true) }
     var password by remember { mutableStateOf("") }
@@ -121,9 +124,21 @@ internal fun ExportOptionsDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
+                    if (cardsUnlockFailed) {
+                        Text(
+                            text = stringResource(R.string.backup_cards_auth_failed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 } else {
                     Text(
                         text = stringResource(R.string.backup_password_none_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.backup_cards_without_password),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -132,6 +147,7 @@ internal fun ExportOptionsDialog(
         },
         confirmButton = {
             TextButton(
+                enabled = !unlockingCards,
                 onClick = {
                     submitted = true
                     if (valid) onConfirm(if (usePassword) password else null)

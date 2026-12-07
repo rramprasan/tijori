@@ -10,16 +10,20 @@ import com.docvault.feature.backup.domain.BackupJob
 import com.docvault.feature.backup.domain.BackupRepository
 import com.docvault.feature.backup.domain.BackupSummary
 import com.docvault.feature.backup.domain.RestoreMode
+import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.documents.domain.DocumentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -29,8 +33,15 @@ import javax.inject.Inject
 
 /** A dialog step of the backup / restore flow. */
 sealed interface BackupDialog {
-    /** The file was created by the picker; ask for an optional password. */
-    data class ExportOptions(val target: Uri) : BackupDialog
+    /**
+     * The file was created by the picker; ask for an optional password. [unlockingCards]: waiting
+     * for the fingerprint / PIN that lets full card numbers into a password backup (section 13).
+     */
+    data class ExportOptions(
+        val target: Uri,
+        val unlockingCards: Boolean = false,
+        val cardsUnlockFailed: Boolean = false,
+    ) : BackupDialog
 
     data class RestorePassword(val source: Uri, val wrongPassword: Boolean) : BackupDialog
 
@@ -39,6 +50,15 @@ sealed interface BackupDialog {
 
     /** The picked file can't be restored. */
     data class Error(val error: BackupError) : BackupDialog
+}
+
+/** One-off requests to the screen. */
+sealed interface BackupEvent {
+    /** Show the fingerprint / PIN prompt, then call [BackupViewModel.onCardsUnlocked]. */
+    data object UnlockCards : BackupEvent
+
+    /** The prompt succeeded but the card key is still locked: ask for the PIN screen. */
+    data object ConfirmCredential : BackupEvent
 }
 
 data class BackupUiState(
@@ -59,6 +79,7 @@ data class BackupUiState(
 class BackupViewModel @Inject constructor(
     private val repository: BackupRepository,
     documentRepository: DocumentRepository,
+    private val cardRepository: CardRepository,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -67,6 +88,12 @@ class BackupViewModel @Inject constructor(
 
     /** Kept in memory only, between the password check and the start of the restore. */
     private var restorePassword: CharArray? = null
+
+    /** Kept in memory only, while the card numbers are being unlocked for a password backup. */
+    private var exportPassword: CharArray? = null
+
+    private val _events = Channel<BackupEvent>(Channel.BUFFERED)
+    val events: Flow<BackupEvent> = _events.receiveAsFlow()
 
     private val documentCount: StateFlow<Int> = documentRepository.observeCount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
@@ -106,18 +133,82 @@ class BackupViewModel @Inject constructor(
         if (target != null) dialog.value = BackupDialog.ExportOptions(target)
     }
 
-    /** [password] null = no password. */
+    /**
+     * [password] null = no password: card numbers are left out (only their last 4 digits).
+     * With a password and saved full card numbers, the screen first asks for a fingerprint or PIN.
+     */
     fun onExportConfirmed(password: String?) {
         val options = dialog.value as? BackupDialog.ExportOptions ?: return
-        val chars = password?.toCharArray()
-        savedStateHandle[KEY_JOB_ID] = repository.startBackup(options.target, chars).toString()
-        chars?.fill('\u0000')
+        if (options.unlockingCards) return
+        if (password == null) {
+            startBackup(options.target, password = null, cardNumbers = null)
+            return
+        }
+        val chars = password.toCharArray()
+        dialog.value = options.copy(unlockingCards = true, cardsUnlockFailed = false)
+        viewModelScope.launch {
+            // Notices a removed screen lock first, so lost numbers don't ask for a prompt.
+            cardRepository.checkKey()
+            val hasNumbers = cardRepository.hasFullNumbers()
+            if (dialog.value !is BackupDialog.ExportOptions) {
+                chars.fill('\u0000') // Cancelled meanwhile.
+                return@launch
+            }
+            if (hasNumbers) {
+                clearExportPassword()
+                exportPassword = chars
+                _events.send(BackupEvent.UnlockCards)
+            } else {
+                startBackup(options.target, chars, cardNumbers = null)
+            }
+        }
+    }
+
+    /** The fingerprint / PIN prompt succeeded: read every card number within the key's 30 s. */
+    fun onCardsUnlocked(afterCredential: Boolean = false) {
+        val options = dialog.value as? BackupDialog.ExportOptions ?: return
+        val password = exportPassword ?: return
+        viewModelScope.launch {
+            val numbers = cardRepository.revealAll()
+            if (exportPassword !== password) {
+                numbers?.values?.forEach { it.fill('\u0000') } // Cancelled meanwhile.
+                return@launch
+            }
+            when {
+                numbers != null -> {
+                    exportPassword = null
+                    startBackup(options.target, password, numbers)
+                }
+                afterCredential -> onCardsUnlockFailed()
+                else -> _events.send(BackupEvent.ConfirmCredential)
+            }
+        }
+    }
+
+    fun onCardsUnlockFailed() {
+        clearExportPassword()
+        val options = dialog.value as? BackupDialog.ExportOptions ?: return
+        dialog.value = options.copy(unlockingCards = false, cardsUnlockFailed = true)
+    }
+
+    /** The prompt was closed: back to the password dialog, which still has what was typed. */
+    fun onCardsUnlockCancelled() {
+        clearExportPassword()
+        val options = dialog.value as? BackupDialog.ExportOptions ?: return
+        dialog.value = options.copy(unlockingCards = false)
+    }
+
+    /** Takes over [password] and [cardNumbers] (the scheduler keeps its own password copy). */
+    private fun startBackup(target: Uri, password: CharArray?, cardNumbers: Map<Long, CharArray>?) {
+        savedStateHandle[KEY_JOB_ID] = repository.startBackup(target, password, cardNumbers).toString()
+        password?.fill('\u0000')
         dialog.value = null
     }
 
     /** The picker already created an empty file: remove it again. */
     fun onExportCancelled() {
         val options = dialog.value as? BackupDialog.ExportOptions ?: return
+        clearExportPassword()
         dialog.value = null
         viewModelScope.launch { repository.discardBackupFile(options.target) }
     }
@@ -189,8 +280,14 @@ class BackupViewModel @Inject constructor(
         restorePassword = null
     }
 
+    private fun clearExportPassword() {
+        exportPassword?.fill('\u0000')
+        exportPassword = null
+    }
+
     override fun onCleared() {
         clearPassword()
+        clearExportPassword()
     }
 
     private companion object {

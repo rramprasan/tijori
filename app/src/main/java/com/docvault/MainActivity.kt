@@ -38,6 +38,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.docvault.core.datastore.ThemeMode
 import com.docvault.core.designsystem.DocVaultTheme
 import com.docvault.core.designsystem.LocalAppCovered
+import com.docvault.core.designsystem.component.SecureWindow
+import kotlinx.coroutines.flow.combine
 import com.docvault.core.designsystem.LocalReducedMotion
 import com.docvault.core.designsystem.Motion
 import com.docvault.core.designsystem.isDarkTheme
@@ -81,7 +83,8 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null && !fromHistory) handleIntent(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
-                viewModel.hideInRecents.collect { hide ->
+                // Card screens (section 13) force it on while they are open, whatever the setting says.
+                combine(viewModel.hideInRecents, SecureWindow.requests) { hide, forced -> hide || forced > 0 }.collect { hide ->
                     if (hide) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     } else {

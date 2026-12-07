@@ -47,6 +47,7 @@
     <string name="category_education">Education</string>
     <string name="category_tax">Tax</string>
     <string name="category_other">Other</string>
+    <string name="category_cards">Cards</string>
 
     <!-- Common actions -->
     <string name="action_back">Back</string>
@@ -214,6 +215,7 @@
     </plurals>
     <string name="reminder_on_the_day">On the day</string>
     <string name="reminder_custom">Reminder</string>
+    <string name="reminder_card_bill">Bill due on %1$s</string>
 
     <!-- Reminders (section 5) -->
     <string name="reminders_title">Reminders</string>
@@ -348,6 +350,8 @@
     <string name="field_registration_number">Registration / policy number</string>
     <string name="field_institution">Institution</string>
     <string name="field_certificate_number">Certificate / roll number</string>
+    <string name="field_bank_issuer">Bank / issuer</string>
+    <string name="field_card_title_hint">e.g. HDFC Millennia</string>
     <string name="field_filing_date">Filing date</string>
 
     <!-- Search -->
@@ -572,6 +576,7 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="category_icon_place">Place</string>
     <string name="category_icon_email">Email</string>
     <string name="category_icon_phone">Phone</string>
+    <string name="category_icon_card">Card</string>
     <string name="categories_color_option">Color %1$d of %2$d</string>
 
     <!-- Section 14: family members. -->
@@ -618,4 +623,82 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="home_person_empty_body">Pick %1$s in “For” when you add or edit a document.</string>
     <string name="home_shared_empty_title">No shared documents</string>
     <string name="home_shared_empty_body">Documents with no one set in “For” show here.</string>
+
+    <!-- Section 13: credit & debit cards -->
+    <string name="card_group">Card</string>
+    <string name="card_word">card</string>
+    <string name="card_type_credit">Credit</string>
+    <string name="card_type_debit">Debit</string>
+    <string name="card_type_prepaid">Prepaid</string>
+    <string name="card_kind_credit">%1$s credit</string>
+    <string name="card_kind_debit">%1$s debit</string>
+    <string name="card_kind_prepaid">%1$s prepaid</string>
+    <string name="card_network_visa">Visa</string>
+    <string name="card_network_mastercard">Mastercard</string>
+    <string name="card_network_rupay">RuPay</string>
+    <string name="card_network_amex">Amex</string>
+    <string name="card_network_diners">Diners Club</string>
+    <string name="card_network_discover">Discover</string>
+    <string name="card_network_other">Other</string>
+    <string name="card_list_line">%1$s · %2$s · Expires %3$s</string>
+    <string name="card_title_with_last4">%1$s (%2$s)</string>
+    <string name="card_spoken">%1$s card ending in %2$s</string>
+    <string name="card_day">Day %1$d</string>
+    <string name="card_day_last">Last day of month</string>
+    <string name="card_day_none">Not set</string>
+    <string name="card_face_valid_thru">Valid thru</string>
+    <string name="card_number_label">Card number</string>
+    <string name="card_number_shown_cd">Card number shown</string>
+    <string name="card_number_reenter">Card number needs to be entered again</string>
+    <string name="card_number_reenter_note">Card number needs to be entered again: the screen lock was removed, so it can’t be read. Edit the card to enter it, or restore a backup made with a password.</string>
+    <string name="card_last4_only_note">Only the last 4 digits are saved. Edit the card to add the full number.</string>
+    <string name="card_reveal">Show number</string>
+    <string name="card_hide">Hide number</string>
+    <string name="card_copy_number">Copy number</string>
+    <string name="card_number_copied">Card number copied. It will be cleared in a minute.</string>
+    <string name="card_block_call">Card lost? Call the bank · %1$s</string>
+    <string name="card_no_dialer">No phone app to call with</string>
+    <string name="card_back_warning">Don’t add the back of the card: it shows the CVV.</string>
+    <string name="card_auth_title">Show card number</string>
+    <string name="card_auth_subtitle">Confirm it’s you</string>
+    <string name="card_auth_use_pin">Use PIN</string>
+    <string name="card_auth_no_lock">Set a screen lock on your phone to keep full card numbers.</string>
+    <string name="card_auth_failed">Couldn’t unlock the card number. Try again.</string>
+    <string name="card_field_number">Card number</string>
+    <string name="card_field_number_required">Card number *</string>
+    <string name="card_number_hint">The full number, or just the last 4 digits. Never the CVV or PIN.</string>
+    <string name="card_number_keep_hint">Ends in %1$s. Leave empty to keep it.</string>
+    <string name="card_error_number">Enter the full number or just the last 4 digits</string>
+    <string name="card_warning_luhn">Check the number: it doesn’t look right</string>
+    <string name="card_no_lock_note">Set a screen lock to save the full number. For now only the last 4 digits are kept.</string>
+    <string name="card_field_expiry">Expires</string>
+    <string name="card_field_expiry_required">Expiry (MM / YY) *</string>
+    <string name="card_field_expiry_placeholder">MM / YY</string>
+    <string name="card_error_expiry">Enter the month and year, e.g. 08 / 28</string>
+    <string name="card_field_holder">Name on card</string>
+    <string name="card_field_type">Type</string>
+    <string name="card_field_network">Network</string>
+    <string name="card_field_kind">Card</string>
+    <string name="card_field_statement_day">Statement day</string>
+    <string name="card_field_due_day">Bill due day</string>
+    <string name="card_field_limit">Credit limit</string>
+    <string name="card_field_helpline">Bank helpline</string>
+    <string name="card_field_helpline_hint">To block the card if it’s lost</string>
+    <string name="card_leave_title">Remove card details?</string>
+    <string name="card_leave_body">Card details will be removed: the number, expiry and bill reminder. The document and its files stay.</string>
+    <string name="card_leave_confirm">Remove</string>
+    <string name="card_bill_due_today">Bill due today</string>
+    <plurals name="card_bill_due_in">
+        <item quantity="one">Bill due in %d day</item>
+        <item quantity="other">Bill due in %d days</item>
+    </plurals>
+    <string name="card_bill_was_due">Bill was due on %1$s</string>
+    <string name="settings_card_bill_title">Credit card bills</string>
+    <plurals name="settings_card_bill_value">
+        <item quantity="one">%d day before the due date</item>
+        <item quantity="other">%d days before the due date</item>
+    </plurals>
+    <string name="backup_cards_without_password">Without a password, card numbers are left out (only the last 4 digits are kept).</string>
+    <string name="backup_cards_auth_title">Back up card numbers</string>
+    <string name="backup_cards_auth_failed">Card numbers need your fingerprint or PIN to go into the backup. Try again, or back up without a password.</string>
 </resources>

@@ -1,6 +1,8 @@
 package com.docvault.feature.reminders.data
 
+import com.docvault.feature.cards.data.CardDao
 import com.docvault.feature.reminders.domain.Reminder
+import com.docvault.feature.reminders.domain.ReminderType
 import com.docvault.feature.reminders.domain.ReminderRepository
 import com.docvault.feature.reminders.domain.UpcomingReminder
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +16,8 @@ import javax.inject.Singleton
 @Singleton
 class ReminderRepositoryImpl @Inject constructor(
     private val reminderDao: ReminderDao,
+    private val cardDao: CardDao,
+    private val scheduler: ReminderScheduler,
 ) : ReminderRepository {
 
     override fun observeForDocument(documentId: Long): Flow<List<Reminder>> =
@@ -65,8 +69,23 @@ class ReminderRepositoryImpl @Inject constructor(
     override suspend fun markFired(reminders: List<Reminder>, firedAt: Instant, today: LocalDate) {
         if (reminders.isEmpty()) return
         reminderDao.setAllFired(
-            nextTriggerDates = reminders.associate { it.id to (it.nextTriggerAfter(today) ?: it.triggerDate) },
+            nextTriggerDates = reminders.associate { it.id to nextTrigger(it, today) },
             firedAt = firedAt,
         )
+    }
+
+    /**
+     * Credit card bills (section 13) follow the card's due day, so "last day of month" and the
+     * 29th–31st never drift; everything else steps by its repeat.
+     */
+    private suspend fun nextTrigger(reminder: Reminder, today: LocalDate): LocalDate {
+        if (reminder.type == ReminderType.CARD_BILL) {
+            val dueDay = cardDao.getDueDay(reminder.documentId)
+            val offset = reminder.offsetDays
+            if (dueDay != null && offset != null) {
+                return scheduler.nextCardBillTrigger(reminder.triggerDate, offset, dueDay, today)
+            }
+        }
+        return reminder.nextTriggerAfter(today) ?: reminder.triggerDate
     }
 }

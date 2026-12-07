@@ -38,6 +38,9 @@ class SettingsRepositoryImpl @Inject constructor(
                     ?.let { LocalTime.of(it / 60, it % 60) }
                     ?: defaults.reminderTime,
                 defaultCurrency = Money.currencyOrNull(prefs[KEY_CURRENCY])?.currencyCode,
+                cardBillDaysBefore = prefs[KEY_CARD_BILL_DAYS]
+                    ?.takeIf { it in ReminderDefaults.CARD_BILL_DAYS_CHOICES }
+                    ?: defaults.cardBillDaysBefore,
             )
         }
         .distinctUntilChanged()
@@ -72,6 +75,11 @@ class SettingsRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun setCardBillDaysBefore(days: Int) {
+        if (days !in ReminderDefaults.CARD_BILL_DAYS_CHOICES) return
+        dataStore.edit { it[KEY_CARD_BILL_DAYS] = days }
+    }
+
     override suspend fun setOnboardingCompleted() {
         dataStore.edit { it[KEY_ONBOARDING_DONE] = true }
     }
@@ -99,6 +107,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val KEY_REMINDER_DAYS = stringSetPreferencesKey("reminder_days_before")
         val KEY_REMINDER_MINUTE = intPreferencesKey("reminder_time_minute_of_day")
         val KEY_CURRENCY = stringPreferencesKey("default_currency")
+        val KEY_CARD_BILL_DAYS = intPreferencesKey("card_bill_days_before")
         val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
         val KEY_OPENING_PLAYED_VERSION = intPreferencesKey("opening_played_version")
     }

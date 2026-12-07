@@ -31,4 +31,6 @@ data class AppSettings(
     val reminderDaysBefore: Set<Int> = ReminderDefaults.DAYS_BEFORE.toSet(),
     val reminderTime: LocalTime = ReminderDefaults.CHECK_TIME,
     val defaultCurrency: String? = null,
+    /** Days before a credit card bill is due for its reminder (section 13): one of [ReminderDefaults.CARD_BILL_DAYS_CHOICES]. */
+    val cardBillDaysBefore: Int = ReminderDefaults.CARD_BILL_DAYS_BEFORE,
 )
