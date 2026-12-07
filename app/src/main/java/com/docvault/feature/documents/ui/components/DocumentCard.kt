@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -49,10 +52,14 @@ import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.ExpiryUrgency
 import com.docvault.feature.documents.domain.expiryStatus
+import com.docvault.feature.people.domain.Person
+import com.docvault.feature.people.ui.PersonAvatar
 import java.time.LocalDate
 
 private val ThumbnailSize = 56.dp
 private val UrgencyStripWidth = 4.dp
+private val PersonBadgeSize = 22.dp
+private val PersonBadgeOffset = DpOffset(6.dp, 6.dp)
 
 /** `shapes.medium` (D57): the corner radius the document page grows out of (D3). */
 internal val DocumentCardCorner = 16.dp
@@ -74,6 +81,8 @@ private const val SAVED_HIGHLIGHT_ALPHA = 0.16f
  * @param sharedElements the card grows into the document's page (container transform, D3). Only
  *  one card per document on a screen may have it.
  * @param justSaved plays the soft "saved" highlight once (D5).
+ * @param person the document's family member (section 14): a small initial circle on the
+ *  thumbnail's corner and the name first in the subtitle ("Riya · Star Health").
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -88,6 +97,7 @@ fun DocumentCard(
     fileText: String? = null,
     sharedElements: Boolean = true,
     justSaved: Boolean = false,
+    person: Person? = null,
 ) {
     val terms = remember(highlight) { searchTerms(highlight) }
     val urgency = document.expiryStatus(today)?.urgency
@@ -114,21 +124,34 @@ fun DocumentCard(
             horizontalArrangement = Arrangement.spacedBy(Dimens.space16),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (cover != null) {
-                AttachmentThumbnail(
-                    attachment = cover,
-                    modifier = Modifier
-                        .sharedPart(SharedKeys.documentThumb(document.id), enabled = sharedElements)
-                        .size(ThumbnailSize),
-                    shape = MaterialTheme.shapes.medium,
-                )
-            } else {
-                CategoryBadge(
-                    iconKey = category?.iconKey ?: CategoryIcons.FALLBACK_KEY,
-                    colorHex = category?.colorHex ?: "#757575",
-                    size = ThumbnailSize,
-                    shape = MaterialTheme.shapes.medium,
-                )
+            Box {
+                if (cover != null) {
+                    AttachmentThumbnail(
+                        attachment = cover,
+                        modifier = Modifier
+                            .sharedPart(SharedKeys.documentThumb(document.id), enabled = sharedElements)
+                            .size(ThumbnailSize),
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                } else {
+                    CategoryBadge(
+                        iconKey = category?.iconKey ?: CategoryIcons.FALLBACK_KEY,
+                        colorHex = category?.colorHex ?: "#757575",
+                        size = ThumbnailSize,
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                }
+                if (person != null) {
+                    PersonAvatar(
+                        person = person,
+                        size = PersonBadgeSize,
+                        ring = true,
+                        contentDescription = stringResource(R.string.person_for_cd, person.name),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(PersonBadgeOffset.x, PersonBadgeOffset.y),
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
                 Text(
@@ -138,7 +161,12 @@ fun DocumentCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.sharedPart(SharedKeys.documentTitle(document.id), enabled = sharedElements),
                 )
-                val subtitle = document.provider ?: category?.name
+                val detail = document.provider ?: category?.name
+                val subtitle = if (person != null) {
+                    detail?.let { stringResource(R.string.person_with_text, person.name, it) } ?: person.name
+                } else {
+                    detail
+                }
                 val expiry = document.expiryDate
                 if (subtitle != null || expiry != null) {
                     // Subtitle and badge share a line when they fit; the badge wraps below otherwise.

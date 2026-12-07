@@ -49,6 +49,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -95,9 +96,11 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     onOpenBackup: () -> Unit,
     onOpenLicenses: () -> Unit,
+    onOpenPeople: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val peopleCount by viewModel.peopleCount.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
     val security by viewModel.security.collectAsStateWithLifecycle()
     val backup by viewModel.backup.collectAsStateWithLifecycle()
@@ -184,6 +187,8 @@ fun SettingsScreen(
                 onTimeClick = { dialog = SettingsDialog.REMINDER_TIME },
             )
             DocumentsSection(
+                peopleCount = peopleCount,
+                onOpenPeople = onOpenPeople,
                 currency = prefs.defaultCurrency,
                 deviceCurrency = viewModel.deviceCurrency,
                 onCurrencyClick = { dialog = SettingsDialog.CURRENCY },
@@ -399,9 +404,11 @@ private fun RemindersSection(
     }
 }
 
-/** Default currency and storage (used space, clear the thumbnail cache). */
+/** Family members (section 14), default currency and storage (used space, clear the thumbnail cache). */
 @Composable
 private fun DocumentsSection(
+    peopleCount: Int?,
+    onOpenPeople: () -> Unit,
     currency: String?,
     deviceCurrency: String,
     onCurrencyClick: () -> Unit,
@@ -411,6 +418,16 @@ private fun DocumentsSection(
     val context = LocalContext.current
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
     GroupedSection(title = stringResource(R.string.settings_section_documents)) {
+        GroupRow(
+            title = stringResource(R.string.settings_people),
+            icon = painterResource(R.drawable.ic_group),
+            value = when (peopleCount) {
+                null -> null
+                0 -> stringResource(R.string.settings_people_none)
+                else -> pluralStringResource(R.plurals.settings_people_count, peopleCount, peopleCount)
+            },
+            onClick = onOpenPeople,
+        )
         GroupRow(
             title = stringResource(R.string.settings_currency),
             icon = painterResource(R.drawable.ic_category_receipt),

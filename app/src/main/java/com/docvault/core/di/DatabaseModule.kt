@@ -17,6 +17,9 @@ import com.docvault.feature.documents.data.DocumentRepositoryImpl
 import com.docvault.feature.documents.data.PendingFilesRepositoryImpl
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.PendingFilesRepository
+import com.docvault.feature.people.data.PersonDao
+import com.docvault.feature.people.data.PersonRepositoryImpl
+import com.docvault.feature.people.domain.PersonRepository
 import com.docvault.feature.reminders.data.ReminderDao
 import com.docvault.feature.reminders.data.ReminderPreferencesRepositoryImpl
 import com.docvault.feature.reminders.data.ReminderRepositoryImpl
@@ -67,6 +70,9 @@ object DatabaseModule {
 
     @Provides
     fun provideReminderDao(db: AppDatabase): ReminderDao = db.reminderDao()
+
+    @Provides
+    fun providePersonDao(db: AppDatabase): PersonDao = db.personDao()
 }
 
 /** Binds repository interfaces (domain) to their implementations (data: Room, DataStore). */
@@ -113,4 +119,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindBackupRepository(impl: BackupRepositoryImpl): BackupRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPersonRepository(impl: PersonRepositoryImpl): PersonRepository
 }

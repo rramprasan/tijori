@@ -86,6 +86,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.docvault.feature.people.domain.Person
+import com.docvault.feature.people.ui.PersonAvatar
+import com.docvault.feature.people.ui.PersonEditorSheet
+import com.docvault.feature.people.ui.PersonPickerSheet
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.PreviewSurface
@@ -155,6 +160,7 @@ fun DocumentEditScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var showAddFiles by rememberSaveable { mutableStateOf(false) }
+    var showPersonPicker by rememberSaveable { mutableStateOf(false) }
     var scanStarting by remember { mutableStateOf(false) }
     val reducedMotion = LocalReducedMotion.current
     val focusManager = LocalFocusManager.current
@@ -282,6 +288,7 @@ fun DocumentEditScreen(
                         state = state,
                         viewModel = viewModel,
                         onAddFiles = { showAddFiles = true },
+                        onPickPerson = { showPersonPicker = true },
                     )
                 }
             }
@@ -296,6 +303,25 @@ fun DocumentEditScreen(
             onTakePhoto = launchTakePhoto,
             onPickFiles = { pickFiles.launch(MimeTypes.PICKER_TYPES) },
             onDismiss = { showAddFiles = false },
+        )
+    }
+
+    // Section 14: "Whose document is it?" and "Add family member" (adds and picks in one go).
+    if (showPersonPicker) {
+        PersonPickerSheet(
+            people = state.people,
+            selectedId = state.form.personId,
+            onSelect = viewModel::setPerson,
+            onAddPerson = viewModel::startAddPerson,
+            onDismiss = { showPersonPicker = false },
+        )
+    }
+    state.personDraft?.let { draft ->
+        PersonEditorSheet(
+            draft = draft,
+            onChange = viewModel::updatePersonDraft,
+            onSave = viewModel::savePersonDraft,
+            onDismiss = viewModel::dismissPersonDraft,
         )
     }
 
@@ -339,6 +365,7 @@ private fun EditForm(
     state: DocumentEditUiState,
     viewModel: DocumentEditViewModel,
     onAddFiles: () -> Unit,
+    onPickPerson: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val form = state.form
@@ -367,6 +394,8 @@ private fun EditForm(
                 isError = state.errors.categoryMissing,
                 onSelect = { id -> viewModel.updateForm { it.copy(categoryId = id) } },
             )
+            // Section 14: whose document it is. Quiet while no family member exists (D104).
+            PersonRow(person = state.person, onClick = onPickPerson)
             OutlinedTextField(
                 value = form.provider,
                 onValueChange = { value -> viewModel.updateForm { it.copy(provider = value) } },
@@ -445,6 +474,44 @@ private fun EditForm(
                 onCheckedChange = { checked -> viewModel.updateForm { it.copy(isFavorite = checked) } },
             )
         }
+    }
+}
+
+/** "For": the family member's circle and name, or "Everyone"; opens the "For" sheet. */
+@Composable
+private fun PersonRow(person: Person?, onClick: () -> Unit) {
+    val value = person?.name ?: stringResource(R.string.person_filter_everyone)
+    val label = stringResource(R.string.person_for)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = Dimens.minTouchTarget)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.person_picker_title), onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = Dimens.space4),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (person != null) {
+            PersonAvatar(person, size = 32.dp)
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_group),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp).size(24.dp),
+            )
+        }
+        Spacer(Modifier.width(Dimens.space12))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.bodyLarge)
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

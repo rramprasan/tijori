@@ -8,6 +8,7 @@ import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.ExpiryStatus
 import com.docvault.feature.documents.ui.components.expiryText
+import com.docvault.feature.people.domain.PersonRepository
 import com.docvault.feature.reminders.domain.Reminder
 import com.docvault.feature.reminders.domain.ReminderRepository
 import com.docvault.feature.reminders.domain.ReminderType
@@ -38,6 +39,7 @@ class ReminderChecker @Inject constructor(
     private val documentRepository: DocumentRepository,
     private val notificationHelper: NotificationHelper,
     private val securitySettings: SecuritySettingsRepository,
+    private val personRepository: PersonRepository,
 ) {
     private val mutex = Mutex()
 
@@ -58,7 +60,7 @@ class ReminderChecker @Inject constructor(
         posted
     }
 
-    private fun notificationFor(document: Document, reminders: List<Reminder>, today: LocalDate): ReminderNotification {
+    private suspend fun notificationFor(document: Document, reminders: List<Reminder>, today: LocalDate): ReminderNotification {
         val resources = context.resources
         val expiry = document.expiryDate
         val hasExpiryReminder = reminders.any { it.type == ReminderType.EXPIRY }
@@ -68,9 +70,14 @@ class ReminderChecker @Inject constructor(
                 add(reminder.message ?: resources.getString(R.string.reminder_custom))
             }
         }.distinct().ifEmpty { listOf(resources.getString(R.string.reminder_custom)) }
+        // Section 14: "Passport · Riya". The name stays separate ("Riya's" breaks for some names and
+        // languages). With the app lock on, no title and no name are shown (D41).
+        val person = document.personId?.let { personRepository.getById(it) }
+        val title = person?.let { resources.getString(R.string.notification_title_with_person, document.title, it.name) }
+            ?: document.title
         return ReminderNotification(
             documentId = document.id,
-            title = document.title,
+            title = title,
             lines = lines,
             offerRenewal = hasExpiryReminder && expiry != null,
         )

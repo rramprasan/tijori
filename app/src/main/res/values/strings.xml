@@ -573,4 +573,49 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="category_icon_email">Email</string>
     <string name="category_icon_phone">Phone</string>
     <string name="categories_color_option">Color %1$d of %2$d</string>
+
+    <!-- Section 14: family members. -->
+    <string name="people_title">Family members</string>
+    <string name="people_add">Add family member</string>
+    <string name="people_edit_title">Edit family member</string>
+    <string name="people_name">Name</string>
+    <!-- Offered as the first name when no one has been added yet (D104). -->
+    <string name="people_name_suggestion_me">Me</string>
+    <string name="people_color">Color</string>
+    <string name="people_error_blank">Enter a name</string>
+    <string name="people_error_taken">Someone already has this name</string>
+    <string name="people_empty_title">No family members yet</string>
+    <string name="people_empty_body">Add the people whose papers you keep, like Amma or Riya. Each document can then say whose it is, and Home, Documents and Reminders can show one person’s papers.</string>
+    <string name="people_note">A name and a color, nothing more. Documents with no one set are shared by the household.</string>
+    <string name="people_edit">Edit %1$s</string>
+    <string name="people_move_up">Move %1$s up</string>
+    <string name="people_move_down">Move %1$s down</string>
+    <string name="people_delete">Delete %1$s</string>
+    <string name="people_delete_title">Delete “%1$s”?</string>
+    <string name="people_delete_body_empty">No documents are set to %1$s.</string>
+    <plurals name="people_delete_body">
+        <item quantity="one">%1$d document for %2$s will stay, with no one set.</item>
+        <item quantity="other">%1$d documents for %2$s will stay, with no one set.</item>
+    </plurals>
+    <string name="person_filter_everyone">Everyone</string>
+    <string name="person_filter_shared">Shared</string>
+    <string name="person_filter_label">Show documents for</string>
+    <string name="person_for">For</string>
+    <!-- TalkBack on a document card's initial circle and the Detail chip: "For Riya". -->
+    <string name="person_for_cd">For %1$s</string>
+    <string name="person_picker_title">Whose document is it?</string>
+    <string name="person_picker_everyone_hint">No one in particular: shared by the household</string>
+    <!-- "Riya · Star Health" (cards), "Passport · Riya" (notifications), "Riya · Renewal · in 3 days" (reminders). -->
+    <string name="person_with_text">%1$s · %2$s</string>
+    <string name="notification_title_with_person">%1$s · %2$s</string>
+    <string name="settings_people">Family members</string>
+    <string name="settings_people_none">None yet: say whose each document is</string>
+    <plurals name="settings_people_count">
+        <item quantity="one">%d person</item>
+        <item quantity="other">%d people</item>
+    </plurals>
+    <string name="home_person_empty_title">Nothing for %1$s yet</string>
+    <string name="home_person_empty_body">Pick %1$s in “For” when you add or edit a document.</string>
+    <string name="home_shared_empty_title">No shared documents</string>
+    <string name="home_shared_empty_body">Documents with no one set in “For” show here.</string>
 </resources>

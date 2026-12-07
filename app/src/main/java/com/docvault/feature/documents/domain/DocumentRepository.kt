@@ -28,8 +28,9 @@ interface DocumentRepository {
     fun observeDetails(id: Long): Flow<DocumentDetails?>
 
     /**
-     * Full-text search over title, provider, reference number and notes.
-     * Every word must match, as a prefix ("ins pol" finds "Insurance policy").
+     * Full-text search over title, provider, reference number, notes and the files' read text.
+     * Every word must match, as a prefix ("ins pol" finds "Insurance policy"). A word that starts
+     * a family member's name matches their documents (section 14).
      * A blank query emits an empty list.
      */
     fun search(query: String): Flow<List<Document>>

@@ -20,6 +20,8 @@ data class DocumentForm(
     val currency: String = "",
     val notes: String = "",
     val isFavorite: Boolean = false,
+    /** The family member it belongs to (section 14); null = Everyone / no one. */
+    val personId: Long? = null,
 )
 
 /** Which fields fail validation (shown after the first Save attempt). */
@@ -54,6 +56,7 @@ fun Document.toForm(defaultCurrency: String): DocumentForm = DocumentForm(
     currency = currency ?: defaultCurrency,
     notes = notes.orEmpty(),
     isFavorite = isFavorite,
+    personId = personId,
 )
 
 /**
@@ -74,6 +77,7 @@ fun DocumentForm.toDocument(id: Long): Document {
         currency = if (minor != null) currency else null,
         notes = notes,
         isFavorite = isFavorite,
+        personId = personId,
     )
 }
 
@@ -93,6 +97,7 @@ internal fun SavedStateHandle.writeForm(form: DocumentForm) {
     this[PREFIX + "currency"] = form.currency
     this[PREFIX + "notes"] = form.notes
     this[PREFIX + "favorite"] = form.isFavorite
+    this[PREFIX + "personId"] = form.personId
     this[KEY_PRESENT] = true
 }
 
@@ -109,5 +114,6 @@ internal fun SavedStateHandle.readForm(): DocumentForm? {
         currency = get<String>(PREFIX + "currency").orEmpty(),
         notes = get<String>(PREFIX + "notes").orEmpty(),
         isFavorite = get<Boolean>(PREFIX + "favorite") ?: false,
+        personId = get<Long>(PREFIX + "personId"),
     )
 }

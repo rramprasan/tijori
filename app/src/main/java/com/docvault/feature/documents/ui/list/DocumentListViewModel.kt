@@ -10,10 +10,14 @@ import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentRepository
+import com.docvault.feature.people.domain.Person
+import com.docvault.feature.people.domain.PersonFilter
+import com.docvault.feature.people.domain.PersonRepository
 import com.docvault.navigation.DocumentListRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
@@ -47,7 +51,15 @@ data class DocumentListUiState(
     val categoriesById: Map<Long, Category> = emptyMap(),
     val covers: Map<Long, Attachment> = emptyMap(),
     val today: LocalDate = LocalDate.now(),
-)
+    /** Family members (section 14); the person chips show only when there is at least one. */
+    val people: List<Person> = emptyList(),
+    val personFilter: PersonFilter = PersonFilter.Everyone,
+) {
+    val peopleById: Map<Long, Person> = people.associateBy { it.id }
+
+    /** A new document added from this list starts with the filtered person. */
+    val filteredPersonId: Long? get() = (personFilter as? PersonFilter.Of)?.personId
+}
 
 /**
  * Documents of one category, favorites, or all of them, with sort and filter chips.
@@ -59,6 +71,7 @@ class DocumentListViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     categoryRepository: CategoryRepository,
     documentRepository: DocumentRepository,
+    personRepository: PersonRepository,
 ) : ViewModel() {
 
     // On the Documents tab there are no arguments, so every property keeps its default.
@@ -74,6 +87,26 @@ class DocumentListViewModel @Inject constructor(
         if (route.expiredOnly) arrayListOf(DocumentFilter.EXPIRED.name) else arrayListOf(),
     )
 
+    /** "all", "shared" or "p:<id>" (saved state needs plain types); the route picks where it starts. */
+    private val personKey = savedStateHandle.getStateFlow(
+        KEY_PERSON,
+        encode(PersonFilter.of(route.personId, route.sharedOnly)),
+    )
+
+    private data class Lookups(
+        val categories: List<Category>,
+        val covers: Map<Long, Attachment>,
+        val people: List<Person>,
+        val personFilter: PersonFilter,
+    )
+
+    private val lookups: Flow<Lookups> = combine(
+        categoryRepository.observeAll(),
+        documentRepository.observeCoverAttachments(),
+        personRepository.observeAll(),
+        personKey,
+    ) { categories, covers, people, key -> Lookups(categories, covers, people, decode(key).validIn(people)) }
+
     private val source = when {
         route.categoryId != null -> documentRepository.observeByCategory(route.categoryId)
         route.favoritesOnly -> documentRepository.observeFavorites()
@@ -82,18 +115,19 @@ class DocumentListViewModel @Inject constructor(
 
     val uiState: StateFlow<DocumentListUiState> = combine(
         source,
-        categoryRepository.observeAll(),
-        documentRepository.observeCoverAttachments(),
+        lookups,
         sort,
         filters,
-    ) { documents, categories, covers, sortName, filterNames ->
+    ) { documents, (categories, covers, people, personFilter), sortName, filterNames ->
         val today = LocalDate.now()
         val activeSort = DocumentSort.entries.firstOrNull { it.name == sortName } ?: DocumentSort.RECENTLY_ADDED
         val activeFilters = filterNames.mapNotNullTo(mutableSetOf()) { name ->
             DocumentFilter.entries.firstOrNull { it.name == name }
         }
         val categoriesById = categories.associateBy { it.id }
-        val visible = documents.filter { it.matches(activeFilters, today) }.sortedWith(activeSort.comparator())
+        val visible = documents
+            .filter { personFilter.matches(it.personId) && it.matches(activeFilters, today) }
+            .sortedWith(activeSort.comparator())
         DocumentListUiState(
             isLoading = false,
             categoryId = route.categoryId,
@@ -111,12 +145,22 @@ class DocumentListViewModel @Inject constructor(
             categoriesById = categoriesById,
             covers = covers,
             today = today,
+            people = people,
+            personFilter = personFilter,
         )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        DocumentListUiState(categoryId = route.categoryId, favoritesOnly = route.favoritesOnly),
+        DocumentListUiState(
+            categoryId = route.categoryId,
+            favoritesOnly = route.favoritesOnly,
+            personFilter = PersonFilter.of(route.personId, route.sharedOnly),
+        ),
     )
+
+    fun setPersonFilter(filter: PersonFilter) {
+        savedStateHandle[KEY_PERSON] = encode(filter)
+    }
 
     fun setSort(sort: DocumentSort) {
         savedStateHandle[KEY_SORT] = sort.name
@@ -146,6 +190,21 @@ class DocumentListViewModel @Inject constructor(
     companion object {
         private const val KEY_SORT = "list_sort"
         private const val KEY_FILTERS = "list_filters"
+        private const val KEY_PERSON = "list_person"
+        private const val PERSON_PREFIX = "p:"
+
+        private fun encode(filter: PersonFilter): String = when (filter) {
+            PersonFilter.Everyone -> "all"
+            PersonFilter.Shared -> "shared"
+            is PersonFilter.Of -> PERSON_PREFIX + filter.personId
+        }
+
+        private fun decode(key: String): PersonFilter = when {
+            key == "shared" -> PersonFilter.Shared
+            key.startsWith(PERSON_PREFIX) -> key.removePrefix(PERSON_PREFIX).toLongOrNull()?.let { PersonFilter.Of(it) }
+                ?: PersonFilter.Everyone
+            else -> PersonFilter.Everyone
+        }
 
         /**
          * Splits an expiry-sorted list into Expired · This week · This month · Later · No expiry date.

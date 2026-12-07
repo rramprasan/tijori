@@ -27,6 +27,7 @@ class ReminderRepositoryImpl @Inject constructor(
                     reminder = row.reminder.toDomain(),
                     documentTitle = row.documentTitle,
                     documentExpiryDate = row.documentExpiryDate,
+                    personId = row.documentPersonId,
                 )
             }.filterNot { it.reminder.isFinished(zone) }
         }

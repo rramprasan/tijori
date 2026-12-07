@@ -3,6 +3,7 @@ package com.docvault.feature.backup.data
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentEntity
+import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderEntity
 import com.docvault.feature.reminders.domain.ReminderRepeat
 import com.docvault.feature.reminders.domain.ReminderType
@@ -15,7 +16,7 @@ import java.time.LocalDate
  * The backup zip (D42):
  * ```
  * manifest.json            BackupManifest (always the first entry)
- * data.json                BackupData: categories, documents, attachments, reminders
+ * data.json                BackupData: categories, people, documents, attachments, reminders
  * files/<attachmentId>.<ext>   the decrypted original of each attachment
  * skipped.json             optional, last: attachment ids whose file couldn't be read while writing
  * ```
@@ -24,7 +25,8 @@ import java.time.LocalDate
  */
 internal object BackupFormat {
     const val FORMAT = "tijori-backup"
-    const val FORMAT_VERSION = 1
+    /** 2: family members (`people`, `BackupDocument.personId`; section 14). Version 1 still restores. */
+    const val FORMAT_VERSION = 2
 
     const val MANIFEST_ENTRY = "manifest.json"
     const val DATA_ENTRY = "data.json"
@@ -56,6 +58,8 @@ internal data class BackupManifest(
     val documentCount: Int,
     val attachmentCount: Int,
     val reminderCount: Int,
+    /** Family members (format 2; 0 in older backups). */
+    val personCount: Int = 0,
     /** Plaintext bytes of all files in the backup (restore checks free space with it). */
     val fileBytes: Long,
 )
@@ -63,6 +67,8 @@ internal data class BackupManifest(
 @Serializable
 internal data class BackupData(
     val categories: List<BackupCategory> = emptyList(),
+    /** Format 2 (section 14). */
+    val people: List<BackupPerson> = emptyList(),
     val documents: List<BackupDocument> = emptyList(),
     val attachments: List<BackupAttachment> = emptyList(),
     val reminders: List<BackupReminder> = emptyList(),
@@ -76,6 +82,16 @@ internal data class BackupCategory(
     val colorHex: String,
     val isDefault: Boolean,
     val sortOrder: Int,
+)
+
+@Serializable
+internal data class BackupPerson(
+    val id: Long,
+    val name: String,
+    val colorHex: String,
+    val sortOrder: Int,
+    /** ISO-8601 instant. */
+    val createdAt: String,
 )
 
 @Serializable
@@ -94,6 +110,8 @@ internal data class BackupDocument(
     val isFavorite: Boolean = false,
     val createdAt: String,
     val updatedAt: String,
+    /** The family member's backup id (format 2); null = no one. */
+    val personId: Long? = null,
 )
 
 @Serializable
@@ -129,6 +147,8 @@ internal data class BackupSkipped(val attachmentIds: List<Long>)
 
 internal fun CategoryEntity.toBackup() = BackupCategory(id, name, iconKey, colorHex, isDefault, sortOrder)
 
+internal fun PersonEntity.toBackup() = BackupPerson(id, name, colorHex, sortOrder, createdAt.toString())
+
 internal fun DocumentEntity.toBackup() = BackupDocument(
     id = id,
     title = title,
@@ -143,6 +163,7 @@ internal fun DocumentEntity.toBackup() = BackupDocument(
     isFavorite = isFavorite,
     createdAt = createdAt.toString(),
     updatedAt = updatedAt.toString(),
+    personId = personId,
 )
 
 internal fun AttachmentEntity.toBackup(file: String) = BackupAttachment(
@@ -171,7 +192,7 @@ internal fun ReminderEntity.toBackup() = BackupReminder(
 // --- Backup -> entities (ids and paths are filled in by the importer) ---
 // Parsing errors surface as exceptions; the importer reports them as a damaged backup.
 
-internal fun BackupDocument.toEntity(categoryId: Long) = DocumentEntity(
+internal fun BackupDocument.toEntity(categoryId: Long, personId: Long?) = DocumentEntity(
     title = title.trim().ifEmpty { throw IllegalArgumentException("Document without a title") },
     categoryId = categoryId,
     provider = provider,
@@ -184,6 +205,7 @@ internal fun BackupDocument.toEntity(categoryId: Long) = DocumentEntity(
     isFavorite = isFavorite,
     createdAt = Instant.parse(createdAt),
     updatedAt = Instant.parse(updatedAt),
+    personId = personId,
 )
 
 /** Null for reminder kinds this version doesn't know (skipped rather than failing the restore). */

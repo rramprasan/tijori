@@ -53,6 +53,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.docvault.R
+import com.docvault.feature.people.domain.PersonFilter
+import com.docvault.feature.people.ui.PeopleScreen
 import com.docvault.ShareResult
 import com.docvault.core.designsystem.LocalNavAnimatedVisibilityScope
 import com.docvault.core.designsystem.LocalReducedMotion
@@ -198,7 +200,18 @@ fun DocVaultNavHost(
     }
 
     val openDocument: (Long) -> Unit = { id -> navController.navigate(DocumentDetailRoute(id)) }
-    val addDocument: (Long?) -> Unit = { categoryId -> navController.navigate(DocumentEditRoute(categoryId = categoryId)) }
+    val addDocument: (Long?, Long?) -> Unit = { categoryId, personId ->
+        navController.navigate(DocumentEditRoute(categoryId = categoryId, personId = personId))
+    }
+    // Section 14: lists opened from Home keep its person filter.
+    val openList: (DocumentListRoute, PersonFilter) -> Unit = { route, filter ->
+        navController.navigate(
+            route.copy(
+                personId = (filter as? PersonFilter.Of)?.personId,
+                sharedOnly = filter == PersonFilter.Shared,
+            ),
+        )
+    }
     val openSearch: () -> Unit = { navController.navigate(SearchRoute) { launchSingleTop = true } }
     val onHighlightShown: () -> Unit = { highlightedDocument.value = null }
 
@@ -282,12 +295,18 @@ fun DocVaultNavHost(
                         Destination(tabBottom) {
                             HomeScreen(
                                 onOpenDocument = openDocument,
-                                onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
-                                onOpenAllDocuments = { navController.navigateToTopLevel(TopLevelDestination.DOCUMENTS) },
-                                onOpenFavorites = { navController.navigate(DocumentListRoute(favoritesOnly = true)) },
-                                onOpenExpiring = { navController.navigate(DocumentListRoute(sortByExpiry = true)) },
-                                onOpenExpired = { navController.navigate(DocumentListRoute(expiredOnly = true)) },
-                                onAddDocument = { addDocument(null) },
+                                onOpenCategory = { id, filter -> openList(DocumentListRoute(categoryId = id), filter) },
+                                onOpenAllDocuments = { filter ->
+                                    if (filter == PersonFilter.Everyone) {
+                                        navController.navigateToTopLevel(TopLevelDestination.DOCUMENTS)
+                                    } else {
+                                        openList(DocumentListRoute(), filter)
+                                    }
+                                },
+                                onOpenFavorites = { filter -> openList(DocumentListRoute(favoritesOnly = true), filter) },
+                                onOpenExpiring = { filter -> openList(DocumentListRoute(sortByExpiry = true), filter) },
+                                onOpenExpired = { filter -> openList(DocumentListRoute(expiredOnly = true), filter) },
+                                onAddDocument = { personId -> addDocument(null, personId) },
                                 onSearch = openSearch,
                                 onManageCategories = { navController.navigate(CategoriesRoute) { launchSingleTop = true } },
                                 highlightedDocumentId = highlightedDocument.value,
@@ -317,6 +336,7 @@ fun DocVaultNavHost(
                             SettingsScreen(
                                 onOpenBackup = { navController.navigate(BackupRoute) { launchSingleTop = true } },
                                 onOpenLicenses = { navController.navigate(LicensesRoute) { launchSingleTop = true } },
+                                onOpenPeople = { navController.navigate(PeopleRoute) { launchSingleTop = true } },
                             )
                         }
                     }
@@ -347,6 +367,7 @@ fun DocVaultNavHost(
                                 onEdit = { id -> navController.navigate(DocumentEditRoute(documentId = id)) },
                                 onOpenAttachment = { id -> navController.navigate(ViewerRoute(id)) },
                                 onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
+                                onOpenPerson = { id -> navController.navigate(DocumentListRoute(personId = id)) },
                             )
                         }
                     }
@@ -379,6 +400,9 @@ fun DocVaultNavHost(
                     }
                     composable<CategoriesRoute> {
                         Destination(screenBottom, roundWhenLeaving = true) { CategoriesScreen(onBack = { navController.popBackStack() }) }
+                    }
+                    composable<PeopleRoute> {
+                        Destination(screenBottom, roundWhenLeaving = true) { PeopleScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable<ViewerRoute> {
                         Destination(screenBottom) { ViewerScreen(onBack = { navController.popBackStack() }) }

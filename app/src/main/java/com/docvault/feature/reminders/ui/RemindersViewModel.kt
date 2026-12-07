@@ -3,6 +3,9 @@ package com.docvault.feature.reminders.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.docvault.core.util.CalendarPeriods
+import com.docvault.feature.people.domain.Person
+import com.docvault.feature.people.domain.PersonFilter
+import com.docvault.feature.people.domain.PersonRepository
 import com.docvault.feature.reminders.domain.Reminder
 import com.docvault.feature.reminders.domain.ReminderPreferencesRepository
 import com.docvault.feature.reminders.domain.ReminderRepeat
@@ -35,7 +38,12 @@ data class RemindersUiState(
     /** Null while loading (see [ReminderPreferencesRepository.notificationPermissionAsked]). */
     val permissionAsked: Boolean? = null,
     val isCheckRunning: Boolean = false,
+    /** Family members (section 14); the person chips show only when there is at least one. */
+    val people: List<Person> = emptyList(),
+    val personFilter: PersonFilter = PersonFilter.Everyone,
 ) {
+    val peopleById: Map<Long, Person> = people.associateBy { it.id }
+
     val hasEnabledReminders: Boolean get() = sections.any { section -> section.items.any { it.reminder.isEnabled } }
 }
 
@@ -51,27 +59,41 @@ class RemindersViewModel @Inject constructor(
     private val reminderRepository: ReminderRepository,
     private val preferences: ReminderPreferencesRepository,
     private val workScheduler: ReminderWorkScheduler,
+    personRepository: PersonRepository,
 ) : ViewModel() {
 
     private val isCheckRunning = MutableStateFlow(false)
+
+    /** Whose reminders the tab shows (D102: this screen only, not saved). */
+    private val personFilter = MutableStateFlow<PersonFilter>(PersonFilter.Everyone)
+
+    private val people: Flow<Pair<List<Person>, PersonFilter>> =
+        combine(personRepository.observeAll(), personFilter) { people, filter -> people to filter.validIn(people) }
 
     val uiState: StateFlow<RemindersUiState> = combine(
         reminderRepository.observeUpcoming(),
         preferences.notificationPermissionAsked,
         isCheckRunning,
-    ) { upcoming, asked, checking ->
+        people,
+    ) { upcoming, asked, checking, (people, filter) ->
         val today = LocalDate.now()
         RemindersUiState(
             isLoading = false,
-            sections = groupByPeriod(upcoming, today),
+            sections = groupByPeriod(upcoming.filter { filter.matches(it.personId) }, today),
             today = today,
             permissionAsked = asked,
             isCheckRunning = checking,
+            people = people,
+            personFilter = filter,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RemindersUiState())
 
     private val _events = Channel<RemindersEvent>(Channel.BUFFERED)
     val events: Flow<RemindersEvent> = _events.receiveAsFlow()
+
+    fun setPersonFilter(filter: PersonFilter) {
+        personFilter.value = filter
+    }
 
     fun setEnabled(reminder: Reminder, enabled: Boolean) {
         viewModelScope.launch { reminderRepository.setEnabled(reminder.id, enabled) }

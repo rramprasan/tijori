@@ -181,6 +181,7 @@ fun SearchScreen(
                 else -> items(results, key = { it.id }) { document ->
                     DocumentCard(
                         document = document,
+                        person = document.personId?.let(state.peopleById::get),
                         category = state.categoriesById[document.categoryId],
                         cover = state.covers[document.id],
                         onClick = {

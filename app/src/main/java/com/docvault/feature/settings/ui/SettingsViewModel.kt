@@ -7,6 +7,7 @@ import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.datastore.ThemeMode
 import com.docvault.core.util.Money
 import com.docvault.feature.backup.domain.BackupRepository
+import com.docvault.feature.people.domain.PersonRepository
 import com.docvault.feature.reminders.work.ReminderWorkScheduler
 import com.docvault.feature.security.data.AppLockManager
 import com.docvault.feature.security.domain.LockTimeout
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -49,7 +51,12 @@ class SettingsViewModel @Inject constructor(
     private val backupRepository: BackupRepository,
     private val storageRepository: StorageRepository,
     private val reminderWorkScheduler: ReminderWorkScheduler,
+    personRepository: PersonRepository,
 ) : ViewModel() {
+
+    /** How many family members there are (section 14); null until loaded. */
+    val peopleCount: StateFlow<Int?> = personRepository.observeAll().map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Null until loaded. */
     val settings: StateFlow<AppSettings?> = settingsRepository.settings

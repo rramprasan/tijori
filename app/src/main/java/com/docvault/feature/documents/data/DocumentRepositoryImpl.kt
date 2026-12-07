@@ -17,13 +17,19 @@ import com.docvault.feature.documents.domain.AttachmentImportResult
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentDetails
 import com.docvault.feature.documents.domain.DocumentRepository
+import com.docvault.feature.people.data.PersonDao
+import com.docvault.feature.people.data.toDomain
+import com.docvault.feature.people.domain.PersonNames
 import com.docvault.feature.reminders.data.ReminderDao
 import com.docvault.feature.reminders.data.ReminderEntity
 import com.docvault.feature.reminders.data.ReminderScheduler
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.io.IOException
@@ -33,6 +39,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class DocumentRepositoryImpl @Inject constructor(
     private val database: AppDatabase,
@@ -43,6 +50,7 @@ class DocumentRepositoryImpl @Inject constructor(
     private val reminderDao: ReminderDao,
     private val categoryDao: CategoryDao,
     private val textIndexScheduler: TextIndexScheduler,
+    private val personDao: PersonDao,
 ) : DocumentRepository {
 
     /** Rows of documents deleted with Undo still possible, by document id (process memory only). */
@@ -70,14 +78,36 @@ class DocumentRepositoryImpl @Inject constructor(
     override fun observeDetails(id: Long): Flow<DocumentDetails?> =
         documentDao.observeWithDetails(id).map { it?.toDomain() }
 
+    /**
+     * FTS over the documents and their files' text, plus family members' names (section 14): a
+     * word that starts a person's name matches their documents, so "riya" finds all of Riya's and
+     * "riya pass" finds her passport. The name isn't in the FTS index (it would go stale on rename).
+     */
     override fun search(query: String): Flow<List<Document>> {
-        val ftsQuery = toFtsQuery(query) ?: return flowOf(emptyList())
-        return documentDao.search(ftsQuery).mapToDomain()
+        val words = searchWords(query)
+        if (words.isEmpty()) return flowOf(emptyList())
+        val byText = documentDao.search(toFtsQuery(words))
+        return personDao.observeAllWithCounts().flatMapLatest { rows ->
+            val people = rows.map { it.person.toDomain() }
+            val nameWords = words.associateWith { word -> PersonNames.startingWith(word, people).map { it.id } }
+                .filterValues { it.isNotEmpty() }
+            if (nameWords.isEmpty()) return@flatMapLatest byText.mapToDomain()
+            val personIds = nameWords.values.flatten().toSet()
+            val rest = words - nameWords.keys
+            val candidates = if (rest.isEmpty()) documentDao.observeAll() else documentDao.search(toFtsQuery(rest))
+            combine(byText, candidates) { found, others ->
+                (found + others.filter { it.personId in personIds })
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.updatedAt }
+                    .map(DocumentEntity::toDomain)
+            }
+        }
     }
 
     override fun searchFileText(query: String): Flow<Map<Long, String>> {
-        val ftsQuery = toFtsQuery(query) ?: return flowOf(emptyMap())
-        return documentDao.searchFileText(ftsQuery).map { matches ->
+        val words = searchWords(query)
+        if (words.isEmpty()) return flowOf(emptyMap())
+        return documentDao.searchFileText(toFtsQuery(words)).map { matches ->
             // The first matching file of each document is enough for an excerpt.
             matches.filter { !it.text.isNullOrBlank() }
                 .distinctBy { it.documentId }
@@ -100,6 +130,8 @@ class DocumentRepositoryImpl @Inject constructor(
             currency = document.currency.trimToNull()?.uppercase(),
             notes = document.notes.trimToNull(),
             updatedAt = now,
+            // The person may have been deleted while the form was open (the foreign key would fail).
+            personId = document.personId?.takeIf { personDao.getById(it) != null },
         )
         // The document and its automatic expiry reminders change together.
         return database.withTransaction {
@@ -165,7 +197,9 @@ class DocumentRepositoryImpl @Inject constructor(
                 // The category may have been deleted meanwhile: then the document goes to Other.
                 val categoryId = snapshot.document.categoryId
                     .takeIf { categoryDao.getById(it) != null } ?: Category.OTHER_ID
-                documentDao.insert(snapshot.document.copy(categoryId = categoryId))
+                // Likewise the family member: then no one is set.
+                val personId = snapshot.document.personId?.takeIf { personDao.getById(it) != null }
+                documentDao.insert(snapshot.document.copy(categoryId = categoryId, personId = personId))
                 snapshot.attachments.forEach { attachmentDao.insert(it) }
                 snapshot.reminders.forEach { reminderDao.insert(it) }
             }
@@ -268,14 +302,16 @@ class DocumentRepositoryImpl @Inject constructor(
          * dropped so user input can never form FTS operators or a syntax error.
          * Returns null when nothing searchable remains.
          */
-        internal fun toFtsQuery(input: String): String? {
-            val words = input
-                .map { if (it.isLetterOrDigit()) it else ' ' }
-                .joinToString("")
-                .split(' ')
-                .filter { it.isNotEmpty() }
-            if (words.isEmpty()) return null
-            return words.joinToString(" ") { "$it*" }
-        }
+        internal fun toFtsQuery(input: String): String? = searchWords(input).takeIf { it.isNotEmpty() }?.let(::toFtsQuery)
+
+        /** The searchable words of [input] (letters and digits; everything else separates words). */
+        internal fun searchWords(input: String): List<String> = input
+            .map { if (it.isLetterOrDigit()) it else ' ' }
+            .joinToString("")
+            .split(' ')
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+        private fun toFtsQuery(words: List<String>): String = words.joinToString(" ") { "$it*" }
     }
 }

@@ -41,7 +41,6 @@ import com.docvault.core.designsystem.pressScale
 import com.docvault.core.ocr.TextSuggestions
 import com.docvault.core.util.DateFormatting
 import com.docvault.core.util.Money
-import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.documents.ui.CategoryFieldLabels
 import java.time.LocalDate
 
@@ -107,7 +106,7 @@ internal fun SuggestionsCard(
                     fields.forEach { field ->
                         SuggestionChip(
                             label = suggestionLabel(field, state.form.categoryId),
-                            value = suggestionValue(field, state.suggestions, state.categories, state.form.currency),
+                            value = suggestionValue(field, state),
                             onClick = { onApply(field) },
                         )
                     }
@@ -145,6 +144,7 @@ private fun suggestionLabel(field: SuggestionField, categoryId: Long?): String {
     return stringResource(
         when (field) {
             SuggestionField.CATEGORY -> R.string.edit_suggestion_category
+            SuggestionField.PERSON -> R.string.person_for
             SuggestionField.PROVIDER -> labels.provider
             SuggestionField.EXPIRY_DATE -> labels.expiryDate
             SuggestionField.ISSUE_DATE -> labels.issueDate
@@ -154,20 +154,19 @@ private fun suggestionLabel(field: SuggestionField, categoryId: Long?): String {
     )
 }
 
-private fun suggestionValue(
-    field: SuggestionField,
-    found: TextSuggestions,
-    categories: List<Category>,
-    formCurrency: String,
-): String = when (field) {
-    SuggestionField.CATEGORY -> categories.firstOrNull { it.id == found.categoryId }?.name.orEmpty()
-    SuggestionField.PROVIDER -> found.provider.orEmpty()
-    SuggestionField.EXPIRY_DATE -> found.expiryDate?.let(DateFormatting::format).orEmpty()
-    SuggestionField.ISSUE_DATE -> found.issueDate?.let(DateFormatting::format).orEmpty()
-    SuggestionField.REFERENCE -> found.referenceNumber.orEmpty()
-    SuggestionField.AMOUNT -> {
-        val currency = found.currency ?: formCurrency
-        found.amount?.let { amount -> Money.parseToMinor(amount, currency)?.let { Money.format(it, currency) } ?: amount }.orEmpty()
+private fun suggestionValue(field: SuggestionField, state: DocumentEditUiState): String {
+    val found = state.suggestions
+    return when (field) {
+        SuggestionField.CATEGORY -> state.categories.firstOrNull { it.id == found.categoryId }?.name.orEmpty()
+        SuggestionField.PERSON -> state.people.firstOrNull { it.id == state.suggestedPersonId }?.name.orEmpty()
+        SuggestionField.PROVIDER -> found.provider.orEmpty()
+        SuggestionField.EXPIRY_DATE -> found.expiryDate?.let(DateFormatting::format).orEmpty()
+        SuggestionField.ISSUE_DATE -> found.issueDate?.let(DateFormatting::format).orEmpty()
+        SuggestionField.REFERENCE -> found.referenceNumber.orEmpty()
+        SuggestionField.AMOUNT -> {
+            val currency = found.currency ?: state.form.currency
+            found.amount?.let { amount -> Money.parseToMinor(amount, currency)?.let { Money.format(it, currency) } ?: amount }.orEmpty()
+        }
     }
 }
 

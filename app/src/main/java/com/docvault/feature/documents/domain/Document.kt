@@ -11,6 +11,7 @@ import java.time.LocalDate
  * @property amount money in minor units (paise / cents), never floating point (D6).
  * @property createdAt set by the repository on first save.
  * @property updatedAt set by the repository on every save.
+ * @property personId the family member it belongs to; null = no one / shared (section 14, D101).
  */
 data class Document(
     val id: Long = 0,
@@ -26,4 +27,5 @@ data class Document(
     val isFavorite: Boolean = false,
     val createdAt: Instant = Instant.EPOCH,
     val updatedAt: Instant = Instant.EPOCH,
+    val personId: Long? = null,
 )

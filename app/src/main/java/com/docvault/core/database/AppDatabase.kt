@@ -11,6 +11,8 @@ import com.docvault.feature.documents.data.AttachmentFtsEntity
 import com.docvault.feature.documents.data.DocumentDao
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.documents.data.DocumentFtsEntity
+import com.docvault.feature.people.data.PersonDao
+import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderDao
 import com.docvault.feature.reminders.data.ReminderEntity
 
@@ -30,9 +32,11 @@ import com.docvault.feature.reminders.data.ReminderEntity
         AttachmentEntity::class,
         AttachmentFtsEntity::class,
         ReminderEntity::class,
+        PersonEntity::class,
     ],
     // 2: text read from files + its search index (section 12, D97), see DatabaseMigrations.
-    version = 2,
+    // 3: family members (`people`, `documents.personId`; section 14).
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -41,6 +45,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun documentDao(): DocumentDao
     abstract fun attachmentDao(): AttachmentDao
     abstract fun reminderDao(): ReminderDao
+    abstract fun personDao(): PersonDao
 
     companion object {
         const val NAME = "docvault.db"

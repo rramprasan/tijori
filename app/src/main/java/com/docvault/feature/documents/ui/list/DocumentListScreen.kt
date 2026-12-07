@@ -73,20 +73,21 @@ import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBeha
 import com.docvault.core.designsystem.pressScale
 import com.docvault.feature.documents.ui.components.DocumentCard
 import com.docvault.feature.documents.ui.components.SAVED_HIGHLIGHT_MS
+import com.docvault.feature.people.ui.PersonFilterRow
 import kotlinx.coroutines.delay
 
 /**
  * A list of documents with a sort chip and filter chips. Sorted by expiry date, the list is split
  * under sticky headers (Expired · This week · This month · Later · No expiry date).
  * @param onBack null on the Documents tab (no back arrow there).
- * @param onAddDocument receives the category to preselect (the list's category, if any).
+ * @param onAddDocument receives the category and family member to preselect (the list's, if any).
  * @param highlightedDocumentId a document that was just saved: its card glows softly once (D5).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DocumentListScreen(
     onOpenDocument: (documentId: Long) -> Unit,
-    onAddDocument: (categoryId: Long?) -> Unit,
+    onAddDocument: (categoryId: Long?, personId: Long?) -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
@@ -102,7 +103,7 @@ fun DocumentListScreen(
         }
     }
     val listState = rememberLazyListState()
-    ScrollToStartOnChange(listState, key = state.sort.name + state.filters.sorted().joinToString())
+    ScrollToStartOnChange(listState, key = state.sort.name + state.filters.sorted().joinToString() + state.personFilter)
 
     val title = when {
         state.categoryId != null -> state.categoryName.orEmpty()
@@ -128,7 +129,7 @@ fun DocumentListScreen(
         floatingActionButton = {
             // Add document grows out of it (D4).
             FloatingActionButton(
-                onClick = { onAddDocument(state.categoryId) },
+                onClick = { onAddDocument(state.categoryId, state.filteredPersonId) },
                 modifier = Modifier.sharedContainer(SharedKeys.ADD_DOCUMENT, cornerRadius = FabCornerRadius),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.action_add_document))
@@ -136,6 +137,13 @@ fun DocumentListScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            // Section 14: whose documents, above the sort / filter chips (only once a person exists).
+            PersonFilterRow(
+                people = state.people,
+                selected = state.personFilter,
+                onSelect = viewModel::setPersonFilter,
+                modifier = Modifier.padding(bottom = Dimens.space4),
+            )
             ChipRow(
                 sort = state.sort,
                 filters = state.filters,
@@ -160,7 +168,7 @@ fun DocumentListScreen(
                             if (state.unfilteredCount == 0) R.string.documents_empty_body else R.string.documents_filtered_empty_body,
                         ),
                         actionLabel = if (state.unfilteredCount == 0) stringResource(R.string.action_add_document) else null,
-                        onAction = { onAddDocument(state.categoryId) },
+                        onAction = { onAddDocument(state.categoryId, state.filteredPersonId) },
                         modifier = Modifier.padding(top = 48.dp),
                     )
                 } else {
@@ -198,6 +206,7 @@ fun DocumentListScreen(
                                     onClick = { onOpenDocument(document.id) },
                                     today = state.today,
                                     justSaved = document.id == highlightedDocumentId,
+                                    person = document.personId?.let(state.peopleById::get),
                                     modifier = animateListItem(Modifier.riseIn(entrance, firstRow + i)),
                                 )
                             }

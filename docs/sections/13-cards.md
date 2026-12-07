@@ -11,9 +11,9 @@
 - **ATM / card PIN.**
 - **Photos of the card's back** are not blocked, but adding a file to a card shows a one-line warning: "Don't add the back of the card: it shows the CVV."
 
-## Questions (answer before coding)
+## Questions (answered 2026-12-07: all as recommended, D113–D117)
 
-| # | Question | Recommendation |
+| # | Question | Answer |
 |---|----------|----------------|
 | Q1 | Store the **full card number** at all, or only the last 4 digits? | **Full number, behind the second lock** (see Design → Crypto). Last 4 only is the fallback on phones with no screen lock. |
 | Q2 | Backups **without a password**: what happens to card numbers? | **Leave full numbers out** and keep only the last 4. The backup dialog says so. A plain zip must never contain a full card number. |
@@ -23,8 +23,8 @@
 
 ## Design
 
-### Data model (Room v2 → v3; v2 is the text-recognition migration from section 12)
-If section 14 (family members) is coded first, this becomes Room v3 → v4 and backup format v2 → v3.
+### Data model (Room v3 → v4; section 14 took v3)
+Section 14 (family members) was coded first (D112), so this is Room v3 → v4 and backup format v2 → v3.
 
 - `categories` gets a nullable **`systemKey`** column. The migration inserts **Cards** (`systemKey = "cards"`, `isDefault = true`, icon `credit_card`, placed before Other). If the user already has a custom category named "Cards" (the name is unique, NOCASE), it is **adopted** instead: that row gets `systemKey = "cards"`. Fresh installs seed it with the rest.
   - Why not a fixed id like D12: custom categories are AUTOINCREMENT, so id 11+ may already belong to the user.
@@ -85,17 +85,17 @@ The database is already encrypted (SQLCipher), but its key needs no user check, 
 - **Card expiry:** free, via `documents.expiryDate` (default 30 / 7 / 1 days before).
 - **Bill due (credit cards):** new `ReminderType.CARD_BILL`, kept in sync from `dueDay` the way EXPIRY rows follow `expiryDate`. The first trigger is the next due date minus 3 days (offset setting: 3 / 5 / 7), repeat MONTHLY, message "Bill due on the 18th". Turning it off keeps it off (like D31).
 
-### Backup & restore (format version 1 → 2)
-- `manifest.json`: `formatVersion = 2`, new `cardCount`.
+### Backup & restore (format version 2 → 3)
+- `manifest.json`: `formatVersion = 3`, new `cardCount`.
 - `data.json`: `BackupCategory.systemKey` (optional) and new `cards: List<BackupCard>`. `BackupCard.number` is the **plain digits only when the backup has a password**; otherwise it is null and only the last 4 digits are kept (Q2). The password dialog adds: "Without a password, card numbers are left out (only the last 4 digits are kept)."
 - **Export with a password** and at least one full number: the backup screen asks for a fingerprint or PIN before starting. It then reads all numbers within the 30 s window and gives them to the worker in memory, the way the password is handled now (D42–D46). They are never written to disk except inside the encrypted zip.
-- **Import:** numbers are sealed with this phone's public key, with no prompt, so the background worker is fine. Version 1 backups still restore. The Cards category is matched by `systemKey`. Merge treats a card as a duplicate when it has the same bank + last 4 + expiry.
-- An older app version opening a version 2 backup shows the existing "made by a newer version" error.
+- **Import:** numbers are sealed with this phone's public key, with no prompt, so the background worker is fine. Version 1 and 2 backups still restore. Cards keep the document's `personId` (section 14) like any other document. The Cards category is matched by `systemKey`. Merge treats a card as a duplicate when it has the same bank + last 4 + expiry.
+- An older app version opening a version 3 backup shows the existing "made by a newer version" error.
 
 ## Tasks
 
 ### Session 1 — Data and crypto
-- [ ] Room v3: `categories.systemKey`, `card_details`, the migration (insert or adopt "Cards"), update the seed. Export the `3.json` schema.
+- [ ] Room v4: `categories.systemKey`, `card_details`, `MIGRATION_3_4` (insert or adopt "Cards"), update the seed. Export the `4.json` schema.
 - [ ] Domain: `Card`, `CardType`, `CardNetwork`, `CardRepository` (observe card by document, save, last-4 search, `revealNumber()` / `hasFullNumber()`).
 - [ ] `CardNumberCipher` (key pair, seal, unseal, no-screen-lock and key-lost handling) + `CardNumberFormat` (Luhn, network guess, grouping, masking).
 - [ ] `CategoryFieldLabels` lookup by `systemKey`; Cards labels in `strings.xml`.
@@ -107,9 +107,9 @@ The database is already encrypted (SQLCipher), but its key needs no user check, 
 
 ### Session 3 — Reminders, backup, check
 - [ ] `ReminderType.CARD_BILL` + sync from `dueDay`; notification text with "•• 4821".
-- [ ] Backup format v2: export (number only with a password, prompt first), import (seal, match Cards by `systemKey`, card duplicates), dialog text.
+- [ ] Backup format v3: export (number only with a password, prompt first), import (seal, match Cards by `systemKey`, card duplicates), dialog text.
 - [ ] Check on a phone: add / reveal / copy / call, screen lock removed → message, backup with and without a password → restore on a fresh install.
-- [ ] Record decisions (next free D numbers; D101–D105 are section 14) and answers to Q1–Q5 in PROGRESS.md.
+- [ ] Record decisions made while coding (next free D numbers after D117) in PROGRESS.md. Q1–Q5 are already D113–D117.
 
 ## Key files
 - New: `feature/cards/{data,domain,ui}/…`, `core/security/CardNumberCipher.kt`, `core/util/CardNumberFormat.kt`, `app/schemas/…/3.json`.

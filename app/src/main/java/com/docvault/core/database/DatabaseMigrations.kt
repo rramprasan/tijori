@@ -40,5 +40,27 @@ object DatabaseMigrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_1_2)
+    /**
+     * 2 → 3 (section 14, D101–D105): the `people` table and `documents.personId` (foreign key,
+     * `ON DELETE SET NULL`, indexed). SQLite can add a column with a REFERENCES clause when its
+     * default is NULL, so `documents` (and `documents_fts`'s triggers) don't need to be rebuilt.
+     * No rows are added: upgraded and fresh installs both start with no family members.
+     */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `people` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL COLLATE NOCASE, `colorHex` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_people_name` ON `people` (`name`)")
+            db.execSQL(
+                "ALTER TABLE `documents` ADD COLUMN `personId` INTEGER " +
+                    "REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_documents_personId` ON `documents` (`personId`)")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 }

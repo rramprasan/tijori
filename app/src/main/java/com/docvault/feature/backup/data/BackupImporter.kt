@@ -19,6 +19,8 @@ import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.documents.data.AttachmentDao
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentDao
+import com.docvault.feature.people.data.PersonDao
+import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderDao
 import com.docvault.feature.reminders.data.ReminderEntity
 import com.docvault.feature.reminders.data.toDomain
@@ -52,8 +54,8 @@ import kotlin.coroutines.coroutineContext
  *
  * 1. Read and check the manifest and `data.json`; check there is room for the files.
  * 2. Encrypt every file into a staging folder next to the vault (with this device's key).
- * 3. One database transaction: (Replace) delete current documents and custom categories, map
- *    categories, insert documents / attachments / reminders with new ids, and move each staged
+ * 3. One database transaction: (Replace) delete current documents, custom categories and family
+ *    members, map categories and family members, insert documents / attachments / reminders with new ids, and move each staged
  *    file into `vault/<newDocumentId>/` (a rename). If anything fails the transaction rolls back
  *    and the moved files are deleted again, so the app is left as it was.
  * 4. (Replace) delete the old documents' vault folders and thumbnails.
@@ -68,6 +70,7 @@ class BackupImporter @Inject constructor(
     private val documentDao: DocumentDao,
     private val attachmentDao: AttachmentDao,
     private val reminderDao: ReminderDao,
+    private val personDao: PersonDao,
     private val fileStore: FileStore,
     private val cipher: BackupCipher,
 ) {
@@ -245,12 +248,15 @@ class BackupImporter @Inject constructor(
                     oldDocumentIds = documentDao.getAllIds()
                     documentDao.deleteAll() // Attachments and reminders go by cascade.
                     categoryDao.deleteCustom()
+                    personDao.deleteAll()
                 }
                 val categories = if (mode == RestoreMode.REPLACE) {
                     replaceCategories(data.categories)
                 } else {
                     mergeCategories(data.categories)
                 }
+                // Section 14: format 1 backups have no people; their documents get no one.
+                val people = if (mode == RestoreMode.REPLACE) replacePeople(data.people) else mergePeople(data.people)
 
                 // Exact duplicates (merge): same title + reference number + category as a document
                 // that was here before the restore.
@@ -265,7 +271,8 @@ class BackupImporter @Inject constructor(
                 for (document in data.documents) {
                     if (document.id in documentIds) continue
                     val categoryId = categories.ids[document.categoryId] ?: Category.OTHER_ID
-                    val entity = parseOrDamaged { document.toEntity(categoryId) }
+                    val personId = document.personId?.let(people::get)
+                    val entity = parseOrDamaged { document.toEntity(categoryId, personId) }
                     if (DuplicateKey(entity.title, entity.referenceNumber, categoryId) in existingKeys) {
                         duplicates++
                         continue
@@ -417,6 +424,51 @@ class BackupImporter @Inject constructor(
             added++
         }
         return CategoryMapping(ids, added)
+    }
+
+    /** Replace: the backup's family members as they are (the current ones were deleted). Backup id → new id. */
+    private suspend fun replacePeople(backup: List<BackupPerson>): Map<Long, Long> {
+        val ids = HashMap<Long, Long>()
+        for (person in backup.sortedBy { it.sortOrder }) {
+            if (person.id in ids) continue
+            val name = person.name.trim()
+            if (name.isEmpty()) continue
+            // Names are unique (NOCASE): a hand-edited backup with two "Riya"s maps both to one.
+            val existing = personDao.getByName(name)
+            ids[person.id] = existing?.id ?: personDao.insert(
+                PersonEntity(
+                    name = name,
+                    colorHex = person.colorHex,
+                    sortOrder = person.sortOrder,
+                    createdAt = parseOrDamaged { Instant.parse(person.createdAt) },
+                ),
+            )
+        }
+        return ids
+    }
+
+    /**
+     * Merge: family members are matched by name (case-insensitive); a matched person keeps this
+     * phone's color. Names not found are added at the end. Backup id → id here.
+     */
+    private suspend fun mergePeople(backup: List<BackupPerson>): Map<Long, Long> {
+        var sortOrder = personDao.maxSortOrder()
+        val ids = HashMap<Long, Long>()
+        for (person in backup.sortedBy { it.sortOrder }) {
+            if (person.id in ids) continue
+            val name = person.name.trim()
+            if (name.isEmpty()) continue
+            val existing = personDao.getByName(name)
+            ids[person.id] = existing?.id ?: personDao.insert(
+                PersonEntity(
+                    name = name,
+                    colorHex = person.colorHex,
+                    sortOrder = ++sortOrder,
+                    createdAt = parseOrDamaged { Instant.parse(person.createdAt) },
+                ),
+            )
+        }
+        return ids
     }
 
     /** [name], or "name (2)", "name (3)" ... if another category already uses it. */

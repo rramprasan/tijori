@@ -92,6 +92,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.vectorResource
+import com.docvault.feature.people.domain.PersonFilter
+import com.docvault.feature.people.ui.PersonFilterRow
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.LocalBrandColors
@@ -194,12 +197,12 @@ private val HairlineHeight = 2.dp
 @Composable
 fun HomeScreen(
     onOpenDocument: (documentId: Long) -> Unit,
-    onOpenCategory: (categoryId: Long) -> Unit,
-    onOpenAllDocuments: () -> Unit,
-    onOpenFavorites: () -> Unit,
-    onOpenExpiring: () -> Unit,
-    onOpenExpired: () -> Unit,
-    onAddDocument: () -> Unit,
+    onOpenCategory: (categoryId: Long, PersonFilter) -> Unit,
+    onOpenAllDocuments: (PersonFilter) -> Unit,
+    onOpenFavorites: (PersonFilter) -> Unit,
+    onOpenExpiring: (PersonFilter) -> Unit,
+    onOpenExpired: (PersonFilter) -> Unit,
+    onAddDocument: (personId: Long?) -> Unit,
     onSearch: () -> Unit,
     onManageCategories: () -> Unit,
     modifier: Modifier = Modifier,
@@ -229,16 +232,18 @@ fun HomeScreen(
         state = state,
         entrance = entrance,
         highlightedDocumentId = highlightedDocumentId,
+        // Lists opened from Home keep its person filter (section 14); a new document starts with that person.
         actions = HomeActions(
             onOpenDocument = onOpenDocument,
-            onOpenCategory = onOpenCategory,
-            onOpenAllDocuments = onOpenAllDocuments,
-            onOpenFavorites = onOpenFavorites,
-            onOpenExpiring = onOpenExpiring,
-            onOpenExpired = onOpenExpired,
-            onAddDocument = onAddDocument,
+            onOpenCategory = { id -> onOpenCategory(id, state.personFilter) },
+            onOpenAllDocuments = { onOpenAllDocuments(state.personFilter) },
+            onOpenFavorites = { onOpenFavorites(state.personFilter) },
+            onOpenExpiring = { onOpenExpiring(state.personFilter) },
+            onOpenExpired = { onOpenExpired(state.personFilter) },
+            onAddDocument = { onAddDocument((state.personFilter as? PersonFilter.Of)?.personId) },
             onSearch = onSearch,
             onManageCategories = onManageCategories,
+            onPersonFilter = viewModel::setPersonFilter,
         ),
         modifier = modifier,
     )
@@ -287,6 +292,7 @@ private class HomeActions(
     val onAddDocument: () -> Unit = {},
     val onSearch: () -> Unit = {},
     val onManageCategories: () -> Unit = {},
+    val onPersonFilter: (PersonFilter) -> Unit = {},
 )
 
 @Composable
@@ -322,7 +328,7 @@ private fun HomeContent(
         },
     ) { padding ->
         val topInset = padding.calculateTopPadding()
-        val countUp = rememberStatsCountUp(ready = !state.isLoading, hasDocuments = state.documentCount > 0)
+        val countUp = rememberStatsCountUp(ready = !state.isLoading, hasDocuments = state.totalDocumentCount > 0)
         // Nothing for 200 ms, then a skeleton of this layout; the content cross-fades in (section 11 E).
         LoadingContent(
             loading = state.isLoading,
@@ -444,8 +450,20 @@ private fun HomeList(
                 modifier = Modifier.entranceRise(entrance, step = 1).padding(top = Dimens.space4),
             )
         }
+        // Section 14: Everyone · each person · Shared, only once a family member exists (D102).
+        if (state.people.isNotEmpty()) {
+            item(key = "people") {
+                PersonFilterRow(
+                    people = state.people,
+                    selected = state.personFilter,
+                    onSelect = actions.onPersonFilter,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.entranceRise(entrance, step = 1),
+                )
+            }
+        }
 
-        if (state.documentCount == 0) {
+        if (state.totalDocumentCount == 0) {
             item(key = "empty") {
                 EmptyState(
                     icon = Icons.Outlined.Lock,
@@ -454,6 +472,27 @@ private fun HomeList(
                     actionLabel = stringResource(R.string.action_add_document),
                     onAction = actions.onAddDocument,
                     hero = true,
+                    modifier = Modifier.entranceRise(entrance, step = 2),
+                )
+            }
+        } else if (state.documentCount == 0) {
+            // A person (or Shared) with no documents yet.
+            item(key = "empty_person") {
+                val person = (state.personFilter as? PersonFilter.Of)?.let { state.peopleById[it.personId] }
+                EmptyState(
+                    icon = ImageVector.vectorResource(R.drawable.ic_group),
+                    title = if (person != null) {
+                        stringResource(R.string.home_person_empty_title, person.name)
+                    } else {
+                        stringResource(R.string.home_shared_empty_title)
+                    },
+                    body = if (person != null) {
+                        stringResource(R.string.home_person_empty_body, person.name)
+                    } else {
+                        stringResource(R.string.home_shared_empty_body)
+                    },
+                    actionLabel = stringResource(R.string.action_add_document),
+                    onAction = actions.onAddDocument,
                     modifier = Modifier.entranceRise(entrance, step = 2),
                 )
             }
@@ -531,6 +570,7 @@ private fun HomeList(
                             today = state.today,
                             sharedElements = sharedSection == SECTION_FAVORITES,
                             justSaved = document.id == highlightedDocumentId,
+                            person = document.personId?.let(state.peopleById::get),
                             modifier = animateListItem(Modifier.width(FavoriteCardWidth)),
                         )
                     }
@@ -556,6 +596,7 @@ private fun HomeList(
                     today = state.today,
                     sharedElements = sharedSection == SECTION_RECENT,
                     justSaved = document.id == highlightedDocumentId,
+                    person = document.personId?.let(state.peopleById::get),
                     modifier = animateListItem(Modifier.entranceRise(entrance, step = 5)),
                 )
             }
@@ -1105,6 +1146,7 @@ private fun previewState(): HomeUiState {
         recent = listOf(PreviewSamples.warranty, PreviewSamples.carInsurance),
         favorites = listOf(PreviewSamples.carInsurance),
         documentCount = 12,
+        totalDocumentCount = 12,
     )
 }
 

@@ -4,6 +4,7 @@ import com.docvault.feature.categories.data.toDomain
 import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentDetails
+import com.docvault.feature.people.data.toDomain
 import com.docvault.feature.reminders.data.toDomain
 
 fun DocumentEntity.toDomain(): Document = Document(
@@ -20,6 +21,7 @@ fun DocumentEntity.toDomain(): Document = Document(
     isFavorite = isFavorite,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    personId = personId,
 )
 
 fun Document.toEntity(): DocumentEntity = DocumentEntity(
@@ -36,6 +38,7 @@ fun Document.toEntity(): DocumentEntity = DocumentEntity(
     isFavorite = isFavorite,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    personId = personId,
 )
 
 fun AttachmentEntity.toDomain(): Attachment = Attachment(
@@ -65,4 +68,5 @@ fun DocumentWithDetails.toDomain(): DocumentDetails = DocumentDetails(
     category = category?.toDomain(),
     attachments = attachments.sortedWith(compareBy({ it.createdAt }, { it.id })).map { it.toDomain() },
     reminders = reminders.sortedBy { it.triggerDate }.map { it.toDomain() },
+    person = person?.toDomain(),
 )

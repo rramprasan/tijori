@@ -51,9 +51,9 @@ data class PersonEntity(
 - **Home:** a **person row** under the search pill: Everyone · each person · Shared, as small initial circles with names, scrolling sideways. Picking one filters the hero stats, Expiring soon, Favorites, Recent and the category tile counts. Tapping a category tile then opens that category's list for that person. Not saved (Q2).
 - **Documents list:** the person filter as a chip row (same choices) above the existing sort / filter chips. `DocumentListRoute` gets `personId: Long?` and `sharedOnly: Boolean` so Home can open the list already filtered. Kept in `SavedStateHandle` like the other filters.
 - **Document card:** a small initial circle in the person's color at the thumbnail's corner, and the name first in the subtitle ("Riya · Star Health"). TalkBack: "For Riya".
-- **Detail:** a "For" fact row with the circle and name. Tapping it opens the Documents list filtered to that person.
+- **Detail:** a "For Riya" chip with the circle, next to the category chip (D106; planned as a fact row). Tapping it opens the Documents list filtered to that person.
 - **Reminders:** each row's subtitle starts with the person's name. The same person chip row at the top filters the list. Not saved (Q2).
-- **Search:** typing a person's name finds their documents, with a small query: `personId IN (SELECT id FROM people WHERE name LIKE :prefix || '%')`, merged with the FTS results. Results show the name like the document card does.
+- **Search:** typing a person's name finds their documents: a word that starts any word of a person's name matches (D109; done in memory rather than the planned `LIKE` query), merged with the FTS results. Results show the name like the document card does.
 - **Colors:** chosen from `CategoryStyle.palette`. New people get the next color nobody uses yet. The initial circle uses the same tinting as category badges, so it reads in light and dark themes.
 
 ### Reminders and notifications
@@ -68,25 +68,25 @@ data class PersonEntity(
 - **Merge:** a person is matched **by name** (NOCASE). Names not found are added; a matched person keeps this phone's color.
 - Version 1 backups restore with no one set on any document. An older app opening a version 2 backup shows the existing "made by a newer version" error.
 
-## Tasks
+## Tasks (done 2026-12-07, except the TalkBack check)
 
 ### Session 1 — Data
-- [ ] Room v3: `people`, `documents.personId` (foreign key, index), `MIGRATION_2_3`. Export the `3.json` schema and check the migrated database against it.
-- [ ] Domain: `Person`, `PersonRepository`. `Document.personId` through the entity, mappers, repository and DAO queries (filtered versions of observe-all / recent / favorites / expiring / by category, or one filter applied in the view models).
-- [ ] Backup format v2: export and import (Replace and Merge, the id map, matching by name), and version 1 still restores.
+- [x] Room v3: `people`, `documents.personId` (foreign key, index), `MIGRATION_2_3`. Export the `3.json` schema and check the migrated database against it.
+- [x] Domain: `Person`, `PersonRepository`. `Document.personId` through the entity, mappers, repository and DAO queries (filtered versions of observe-all / recent / favorites / expiring / by category, or one filter applied in the view models).
+- [x] Backup format v2: export and import (Replace and Merge, the id map, matching by name), and version 1 still restores.
 
 ### Session 2 — Screens
-- [ ] Settings → Family members screen and the add / edit sheet; delete confirm (Q5).
-- [ ] Add / Edit "For" row and sheet; the "For: …" suggestion chip.
-- [ ] Person row on Home, chip rows on Documents and Reminders, the `DocumentListRoute` arguments.
-- [ ] Initial circle on document cards, the Detail fact row, name search, TalkBack labels, notification title.
-- [ ] Hide all of it while there are no people (see "When person features show").
+- [x] Settings → Family members screen and the add / edit sheet; delete confirm (Q5).
+- [x] Add / Edit "For" row and sheet; the "For: …" suggestion chip.
+- [x] Person row on Home, chip rows on Documents and Reminders, the `DocumentListRoute` arguments.
+- [x] Initial circle on document cards, the Detail fact row, name search, TalkBack labels, notification title.
+- [x] Hide all of it while there are no people (see "When person features show").
 
 ### Session 3 — Check
-- [ ] On the emulator: upgrade from the current build (documents kept, no one set, nothing new visible), add two people, assign, filter on every screen, rename (cards update), delete (documents stay), a reminder notification shows "· Riya".
-- [ ] Backup with people → Replace on a fresh install, and Merge into a phone that already has a "Riya". Restore a version 1 backup.
-- [ ] Light / dark, font scale 2.0 (the person row and chips scroll, nothing clipped), TalkBack on the new rows.
-- [ ] Record any new decisions made while coding (next free D numbers) in PROGRESS.md. Q1–Q5 are already D101–D105.
+- [x] On the emulator: upgrade from the current build (documents kept, no one set, nothing new visible), add two people, assign, filter on every screen, rename (cards update), delete (documents stay), a reminder notification shows "· Riya".
+- [x] Backup with people → Replace on a fresh install, and Merge into a phone that already has a "Riya". Restore a version 1 backup. (Replace was run on the same emulator, not a fresh install.)
+- [ ] Light / dark, font scale 2.0 (the person row and chips scroll, nothing clipped), TalkBack on the new rows. (Light / dark and font scale 2.0 done; TalkBack not yet.)
+- [x] Record any new decisions made while coding (next free D numbers) in PROGRESS.md. Q1–Q5 are already D101–D105; new ones are D106–D112.
 
 ## Key files
 - New: `feature/people/{data,domain,ui}/…` (`PersonEntity`, `PersonDao`, `PersonRepositoryImpl`, `Person`, `PersonRepository`, `PeopleScreen`, `PeopleViewModel`, `PersonAvatar`, `PersonFilterRow`), `app/schemas/…/3.json`.

@@ -19,6 +19,12 @@ import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.PendingFilesRepository
+import com.docvault.feature.people.domain.Person
+import com.docvault.feature.people.domain.PersonNameTakenException
+import com.docvault.feature.people.domain.PersonNames
+import com.docvault.feature.people.domain.PersonRepository
+import com.docvault.feature.people.ui.PersonDraft
+import com.docvault.feature.people.ui.PersonDraftError
 import com.docvault.navigation.DocumentEditRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +40,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -59,10 +66,18 @@ data class DocumentEditUiState(
     /** What the new files' text suggests; shown as chips the user taps to apply (D98). */
     val suggestions: TextSuggestions = TextSuggestions(),
     val suggestionsDismissed: Boolean = false,
+    /** Family members (section 14): the "For" row and its sheet. */
+    val people: List<Person> = emptyList(),
+    /** The one family member named in the new files' text, if any ("For: Riya" chip). */
+    val suggestedPersonId: Long? = null,
+    /** A family member being added from the "For" sheet. */
+    val personDraft: PersonDraft? = null,
 ) {
     /** The suggestions that would change the form, in the order they are shown. */
     val visibleSuggestions: List<SuggestionField>
-        get() = if (suggestionsDismissed) emptyList() else suggestions.fieldsDifferentFrom(form)
+        get() = if (suggestionsDismissed) emptyList() else suggestions.fieldsDifferentFrom(form, suggestedPersonId)
+
+    val person: Person? get() = form.personId?.let { id -> people.firstOrNull { it.id == id } }
 
     /** "Save photos as one PDF" is offered when at least two new images are waiting. */
     val canCombineImages: Boolean get() = newFiles.count { it.isImage } >= 2
@@ -90,6 +105,7 @@ class DocumentEditViewModel @Inject constructor(
     private val pendingFilesRepository: PendingFilesRepository,
     private val settingsRepository: SettingsRepository,
     private val documentScanner: DocumentScanner,
+    private val personRepository: PersonRepository,
 ) : ViewModel() {
 
     /** Checked once: Play services doesn't come or go while the form is open. */
@@ -132,19 +148,42 @@ class DocumentEditViewModel @Inject constructor(
     private val readingIds = MutableStateFlow<Set<String>>(emptySet())
     private val suggestionsDismissed = savedStateHandle.getStateFlow(KEY_SUGGESTIONS_DISMISSED, false)
 
-    private data class TextState(val reading: Boolean, val suggestions: TextSuggestions, val dismissed: Boolean)
+    private data class TextState(
+        val reading: Boolean,
+        val suggestions: TextSuggestions,
+        val dismissed: Boolean,
+        val personId: Long?,
+    )
 
-    /** Suggestions from the text of the files still in the form, in the order they were added. */
-    private val suggestions: Flow<TextSuggestions> = combine(fileTexts, newFileIds) { texts, ids ->
+    private val people: Flow<List<Person>> = personRepository.observeAll()
+    private val personDraft = MutableStateFlow<PersonDraft?>(null)
+
+    /** The text of the files still in the form, in the order they were added. */
+    private val filesText: Flow<String> = combine(fileTexts, newFileIds) { texts, ids ->
         ids.mapNotNull(texts::get).filter { it.isNotBlank() }.joinToString("\n\n")
-    }
-        .distinctUntilChanged()
+    }.distinctUntilChanged()
+
+    private val suggestions: Flow<TextSuggestions> = filesText
         .map { text -> DocumentTextParser.parse(text) }
         .flowOn(Dispatchers.Default)
 
-    private val textState: Flow<TextState> = combine(readingIds, suggestions, suggestionsDismissed) { reading, found, dismissed ->
-        TextState(reading.isNotEmpty(), found, dismissed)
+    /** Section 14: the one family member whose name the text contains (whole words). */
+    private val suggestedPerson: Flow<Long?> = combine(filesText, people) { text, people ->
+        PersonNames.findIn(text, people)?.id
+    }.flowOn(Dispatchers.Default)
+
+    private val textState: Flow<TextState> = combine(
+        readingIds,
+        suggestions,
+        suggestionsDismissed,
+        suggestedPerson,
+    ) { reading, found, dismissed, personId ->
+        TextState(reading.isNotEmpty(), found, dismissed, personId)
     }
+
+    private data class Lookups(val categories: List<Category>, val people: List<Person>, val personDraft: PersonDraft?)
+
+    private val lookups: Flow<Lookups> = combine(categoryRepository.observeAll(), people, personDraft, ::Lookups)
 
     private data class Flags(
         val notFound: Boolean,
@@ -162,11 +201,11 @@ class DocumentEditViewModel @Inject constructor(
 
     val uiState: StateFlow<DocumentEditUiState> = combine(
         formState,
-        categoryRepository.observeAll(),
+        lookups,
         existingFiles,
         newFiles,
         flags,
-    ) { (current, initial), categories, existing, added, flags ->
+    ) { (current, initial), (categories, people, draft), existing, added, flags ->
         DocumentEditUiState(
             isNew = documentId == null,
             isLoading = initial == null && !flags.notFound,
@@ -182,6 +221,9 @@ class DocumentEditViewModel @Inject constructor(
             readingText = flags.text.reading,
             suggestions = flags.text.suggestions,
             suggestionsDismissed = flags.text.dismissed,
+            people = people,
+            suggestedPersonId = flags.text.personId,
+            personDraft = draft,
             hasChanges = initial != null &&
                 (current != initial || added.isNotEmpty() || removedIds.value.isNotEmpty()),
         )
@@ -195,7 +237,11 @@ class DocumentEditViewModel @Inject constructor(
         if (documentId == null) {
             viewModelScope.launch {
                 // Default currency from Settings (section 8), else the phone's currency.
-                val initial = DocumentForm(categoryId = route.categoryId, currency = settingsRepository.defaultCurrencyCode())
+                val initial = DocumentForm(
+                    categoryId = route.categoryId,
+                    currency = settingsRepository.defaultCurrencyCode(),
+                    personId = route.personId,
+                )
                 initialForm.value = initial
                 if (restored == null) {
                     setForm(initial)
@@ -223,14 +269,52 @@ class DocumentEditViewModel @Inject constructor(
 
     /** Fills one field from the files' text (section 12, D98). */
     fun applySuggestion(field: SuggestionField) {
-        val found = uiState.value.suggestions
-        updateForm { it.withSuggestion(found, field) }
+        val state = uiState.value
+        updateForm { it.withSuggestion(state.suggestions, field, state.suggestedPersonId) }
     }
 
     /** "Fill all": every suggestion that would change the form. */
     fun applyAllSuggestions() {
         val state = uiState.value
-        updateForm { form -> state.visibleSuggestions.fold(form) { acc, field -> acc.withSuggestion(state.suggestions, field) } }
+        updateForm { form ->
+            state.visibleSuggestions.fold(form) { acc, field -> acc.withSuggestion(state.suggestions, field, state.suggestedPersonId) }
+        }
+    }
+
+    /** "For": the family member the document belongs to (null = Everyone / no one; section 14). */
+    fun setPerson(personId: Long?) {
+        updateForm { it.copy(personId = personId) }
+    }
+
+    /** "Add family member" from the "For" sheet. */
+    fun startAddPerson() {
+        personDraft.value = PersonDraft.new(uiState.value.people)
+    }
+
+    fun updatePersonDraft(transform: (PersonDraft) -> PersonDraft) {
+        personDraft.update { current -> current?.let(transform)?.copy(error = null) }
+    }
+
+    fun dismissPersonDraft() {
+        personDraft.value = null
+    }
+
+    /** Adds the family member and picks them for this document in one go. */
+    fun savePersonDraft() {
+        val draft = personDraft.value ?: return
+        if (draft.name.isBlank()) {
+            personDraft.value = draft.copy(error = PersonDraftError.NAME_BLANK)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val id = personRepository.add(draft.name, draft.colorHex)
+                personDraft.value = null
+                setPerson(id)
+            } catch (_: PersonNameTakenException) {
+                personDraft.value = draft.copy(error = PersonDraftError.NAME_TAKEN)
+            }
+        }
     }
 
     fun dismissSuggestions() {

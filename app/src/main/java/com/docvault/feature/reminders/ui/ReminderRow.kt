@@ -52,6 +52,7 @@ import java.util.Locale
 /**
  * One reminder with a leading date tile (day over short month), an on/off switch and a delete button.
  * @param documentTitle shown as the headline on the Reminders tab; null on the document's own page.
+ * @param personName the document's family member (section 14): first in the supporting line.
  * @param onClick opens the document (tab) or edits a custom reminder (detail); null = not clickable.
  */
 @Composable
@@ -62,6 +63,7 @@ fun ReminderRow(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     documentTitle: String? = null,
+    personName: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val title = reminderTitle(reminder)
@@ -78,7 +80,8 @@ fun ReminderRow(
         },
         // Turning the switch changes this line ("Off"); it cross-fades (section 11 E).
         supportingContent = {
-            FadingText(if (documentTitle != null) "$title · $schedule" else schedule)
+            val line = if (documentTitle != null) "$title · $schedule" else schedule
+            FadingText(if (personName != null) stringResource(R.string.person_with_text, personName, line) else line)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

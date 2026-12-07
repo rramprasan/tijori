@@ -37,6 +37,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.BuildConfig
 import com.docvault.R
+import com.docvault.feature.people.ui.PersonFilterRow
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.SnackbarKind
 import com.docvault.core.designsystem.component.showSnackbar
@@ -131,6 +132,17 @@ fun RemindersScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
+                // Section 14: whose reminders (only once a family member exists, D102).
+                if (state.people.isNotEmpty()) {
+                    item(key = "people") {
+                        PersonFilterRow(
+                            people = state.people,
+                            selected = state.personFilter,
+                            onSelect = viewModel::setPersonFilter,
+                            modifier = Modifier.padding(vertical = Dimens.space4),
+                        )
+                    }
+                }
                 if (!access.canPost && state.hasEnabledReminders) {
                     item(key = "banner") {
                         NotificationsOffBanner(
@@ -178,6 +190,7 @@ fun RemindersScreen(
                             reminder = item.reminder,
                             today = state.today,
                             documentTitle = item.documentTitle,
+                            personName = item.personId?.let { state.peopleById[it]?.name },
                             onToggle = { viewModel.setEnabled(item.reminder, it) },
                             onDelete = { viewModel.delete(item.reminder) },
                             onClick = { onOpenDocument(item.reminder.documentId) },

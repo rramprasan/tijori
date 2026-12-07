@@ -1,8 +1,8 @@
 # Tijori (DocVault) — Progress
 
 **Last updated:** 2026-12-07
-**Current focus:** Section 12 (text recognition) is done and checked on the emulator; not yet tried on a real phone or committed. Still not done from earlier sections: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
-**Next up:** Section 12 on your phone: install `apk/Tijori-preview-arm64.apk` and try real photos of a policy, a bill and an ID card. Section 14 (family members) is ready to code, Q1–Q5 answered. Section 13 (credit & debit cards) is planned, with Q1–Q5 to answer before coding
+**Current focus:** Section 14 (family members) is coded and checked on the emulator (Room v3, backup format v2); not yet on a real phone, no TalkBack pass, not committed. Section 12 is still waiting for its real-phone check. Still not done from earlier sections: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
+**Next up:** Section 13 (credit & debit cards): Q1–Q5 answered (D113–D117), ready to code as Room v3 → v4 and backup format v2 → v3. Before that, try sections 12 and 14 on your phone
 **Tests:** Skipped for now
 
 ## Status legend
@@ -26,14 +26,30 @@
 | 11 | [Signature look & motion](sections/11-signature-ui-motion.md) | ✅ | post-v1 | "Minimal, with moments". Q1–Q4 answered (D66, D67, D69, D70). Session 1: A (foundation) and C (living Home) done. Session 2: B (untouched screens) and F (craft) done, except F's font-scale 2.0 audit and skeleton loading states. Session 3: D (the five signature moments) done, plus E's screen transitions and Home / Documents list animations. Session 4: E (motion everywhere else) and G (check) done on the emulator. Marked done 2026-12-06. Frame check passed on a Galaxy S23 (0.9 / 3.9 / 4.4 % janky) |
 
 | 12 | [Text recognition: autofill & search in files](sections/12-text-recognition.md) | ✅ | post-v1 | Q1–Q3 answered (D96–D98). ML Kit Text Recognition bundled; DB v2 (read text + FTS index); suggestions in Add/Edit; Search finds words inside files. Verified on API 36 emulator (debug + release); not yet on a real phone |
-| 13 | [Credit & debit cards](sections/13-cards.md) | ⬜ | post-v1 | Planned 2026-12-06. Q1–Q5 to answer before coding. Card number behind a second lock (auth-bound Keystore key); never CVV / PIN |
-| 14 | [Family members](sections/14-family-members.md) | ⬜ | post-v1 | Planned 2026-12-06. Q1–Q5 answered 2026-12-07 (D101–D105), ready to code. One person (or no one) per document; filters on Home, Documents, Reminders; hidden until a person is added. Recommended before 13 (both bump Room and the backup format) |
+| 13 | [Credit & debit cards](sections/13-cards.md) | ⬜ | post-v1 | Planned 2026-12-06. Q1–Q5 answered 2026-12-07 (D113–D117), ready to code. Card number behind a second lock (auth-bound Keystore key); never CVV / PIN. Now Room v3 → v4 and backup format v2 → v3 (section 14 went first) |
+| 14 | [Family members](sections/14-family-members.md) | ✅ | post-v1 | Q1–Q5 answered (D101–D105). Room v3 (`people`, `documents.personId`), backup format v2. One person (or no one) per document; filters on Home, Documents, Reminders; name search; "· Name" in notifications; hidden until a person is added. Verified on API 36 emulator (debug; release builds). Not yet: TalkBack pass, real phone |
 
 **MVP** = sections 1–5 done. **v1.0** = sections 1–8 done.
 
 ## Work log
 
 Newest first. One entry per session.
+
+### 2026-12-07 — Section 14 (family members), and the section 13 answers
+- Order: you chose family members (14) first, so it took Room v3 / backup format v2; section 13 moves to v4 / v3.
+- Section 13 Q1–Q5: all as recommended (D113–D117). Recorded in `13-cards.md`; nothing coded for 13.
+- Done (section 14, all three sessions):
+  - Data: `people` table, `documents.personId` (foreign key `ON DELETE SET NULL`, index), `MIGRATION_2_3` with `ALTER TABLE … ADD COLUMN` (no table rebuild); the migrated schema matches the exported `3.json` (Room opens it without a schema error). `Person`, `PersonRepository`, `PersonFilter` (Everyone / Shared / one person).
+  - Settings → **Family members** (add with a "Me" suggestion, rename, recolor, reorder, delete with "N documents will stay, with no one set").
+  - Add / Edit: "For" row and picker sheet (Everyone, each person, Add family member); new documents opened from a person-filtered list start with that person; a **"For: Riya"** chip in "Found in your file" when exactly one person's name is in the file text.
+  - Person chips on Home (stats, Expiring soon, Favorites, Recent, tile counts), Documents (also via `DocumentListRoute(personId, sharedOnly)`) and Reminders; avatar on cards, name first in card and reminder subtitles; a person chip on Detail that opens the filtered list; name search; notification title "Title · Name" (hidden with the app lock, D41).
+  - Backup format v2: `people`, `BackupDocument.personId`, `manifest.personCount`; Replace restores them, Merge matches by name; version 1 backups still restore.
+  - Nothing person-related shows until the first person is added (except the Settings row and the quiet "For" row).
+- Checked on the API 36 emulator (debug build installed over the 3 Dec build): the migration kept all 4 documents and nothing new showed; added "Me" (suggestion chip) and "Riya" ("riya" refused as a duplicate); assigned a document → Detail chip, card avatar and "Riya · …" subtitle; filters on Documents (Riya 1 / Shared 3 / Me empty), Home (stats, Insurance tile 1, "Nothing for Me yet") and Reminders (Riya 1, "Riya · …"); searching "riy" found her document; the notification read "Sample health insurance policy · Riya"; renaming to "Riya S" updated every screen; deleting her kept the document as shared. Backup: `formatVersion` 2, `personCount` 2, the document's `personId` set; Replace brought the person and assignment back; Merge of the same backup kept 2 people and skipped 4 duplicates; a version 1 backup merged 4 documents with no one set. OCR: a photo with "Riya" in it gave the "For: Riya S" chip, which set the For row. Dark theme at font scale 2.0: person chips scroll sideways, subtitles end in "…". No crash in logcat.
+- Release build: `assembleRelease` passes; the APKs' permissions are unchanged (no INTERNET, no CAMERA).
+- Fixed on the way: the `people_empty_body` apostrophe broke the string resource (now ’).
+- Files: new `feature/people/data/{PersonEntity,PersonDao,PersonRepositoryImpl}.kt`, `feature/people/domain/{Person,PersonRepository}.kt`, `feature/people/ui/{PersonAvatar,PersonSheets,PeopleScreen,PeopleViewModel}.kt`, `res/drawable/ic_group.xml`, `app/schemas/…/3.json`; changed `core/database/{AppDatabase,DatabaseMigrations}.kt`, `core/di/DatabaseModule.kt`, `feature/documents/data/{DocumentEntity,DocumentMappers,DocumentRepositoryImpl,DocumentWithDetails}.kt`, `feature/documents/domain/{Document,DocumentDetails,DocumentRepository}.kt`, `feature/documents/ui/components/DocumentCard.kt`, `feature/documents/ui/detail/DocumentDetailScreen.kt`, `feature/documents/ui/edit/{DocumentEditScreen,DocumentEditViewModel,DocumentForm,FormSuggestions,SuggestionsCard}.kt`, `feature/documents/ui/list/{DocumentListScreen,DocumentListViewModel}.kt`, `feature/home/ui/{HomeScreen,HomeViewModel}.kt`, `feature/reminders/data/{ReminderDao,ReminderRepositoryImpl,ReminderWithDocument}.kt`, `feature/reminders/domain/UpcomingReminder.kt`, `feature/reminders/ui/{ReminderRow,RemindersScreen,RemindersViewModel}.kt`, `feature/reminders/work/ReminderChecker.kt`, `feature/search/ui/{SearchScreen,SearchViewModel}.kt`, `feature/settings/ui/{SettingsScreen,SettingsViewModel}.kt`, `navigation/{Routes,DocVaultNavHost}.kt`, `res/values/strings.xml`, docs.
+- Not done: TalkBack on the new rows and sheets, a real phone, nothing committed.
 
 ### 2026-12-07 — Section 14 plan (family members)
 - Planned section 14: `docs/sections/14-family-members.md`. Listed in `docs/README.md`, `docs/00-overview.md` and here. Nothing coded.
@@ -524,8 +540,24 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 | D103 | 2026-12-07 | Section 14 Q3: filtering by a person shows **only that person's documents**. Shared ones (no one set) show under Everyone and a separate "Shared" chip. |
 | D104 | 2026-12-07 | Section 14 Q4: **no built-in "Me"**. The people list starts empty; the first add suggests the name "Me". |
 | D105 | 2026-12-07 | Section 14 Q5: deleting a person **keeps their documents with no one set** (`ON DELETE SET NULL`); the confirm dialog says how many. |
+| D106 | 2026-12-07 | Section 14: Detail shows the person as a **"For Riya" chip next to the category chip** (tap → Documents list filtered to them) instead of a fact row, so who it's for sits with what it is at the top. |
+| D107 | 2026-12-07 | Section 14: the "For: …" suggestion appears **only while no one is set** on the form. It never offers to replace a person you already picked. |
+| D108 | 2026-12-07 | Section 14: person filtering is done **in the view models** on the documents they already observe (Home is now computed from `observeAll()`), not with new filtered DAO queries. Fine for a household's few hundred documents; one place to get "Shared" right. |
+| D109 | 2026-12-07 | Section 14: name search matches a typed word that **starts any word of a person's name** (case- and accent-insensitive, so "riy" finds "Riya S"), returns that person's documents, and combines them with the text-search results for the other words. Done in the repository in memory rather than with SQL `LIKE`, so accents and multi-word names behave. |
+| D110 | 2026-12-07 | Section 14: the Documents list keeps its person filter in `SavedStateHandle` like its other filters (survives rotation and process death on that screen), but nothing is written to DataStore, so a restart starts on Everyone (D102). |
+| D111 | 2026-12-07 | Section 14: a person is shown as an **initial in a circle** tinted with their color at 16 % (like category badges); on cards a 22 dp ringed circle sits on the thumbnail's bottom corner. Saving or undoing a delete with a person who was deleted meanwhile sets no one instead of failing. |
+| D112 | 2026-12-07 | Section 14 order: family members was coded **before** section 13, so it took Room v3 / backup format v2. Section 13 becomes Room v3 → v4 and backup format v2 → v3. |
+| D113 | 2026-12-07 | Section 13 Q1: store the **full card number, behind the second lock** (auth-bound Keystore key). Last 4 digits only on phones with no screen lock. |
+| D114 | 2026-12-07 | Section 13 Q2: backups **without a password leave full card numbers out** (last 4 kept); the backup dialog says so. |
+| D115 | 2026-12-07 | Section 13 Q3: cards live in a **new seeded "Cards" category**, not a new tab. |
+| D116 | 2026-12-07 | Section 13 Q4: credit card bill due day is **1–28 or "Last day of month"**; the 29th–31st drift is fixed later with an anchor-day column. |
+| D117 | 2026-12-07 | Section 13 Q5: if the screen lock is removed and the card key is lost, **accept it and handle it**: keep everything but the full number, show "Card number needs to be entered again"; a password backup brings it back. |
 
 ## Open questions
+
+- [ ] Section 14: the Documents tab keeps its person filter while you switch tabs and come back (the screen stays in the back stack). Only a restart resets it (D102). Fine, or reset it when the tab is re-entered?
+- [ ] Section 14: the Expiring soon cards on Home don't show the person's avatar (only the full document cards do). Add it, or leave those cards minimal?
+- [ ] Section 14: like the "Add document" button (section 8), uiautomator can't see the "Add family member" extended FAB's label. Check both with TalkBack.
 
 - [x] Section 12: the one-file APK would grow from 12 MB to ~54 MB (the recognizer's native library is ~11 MB per CPU type, stored uncompressed). Keep it, compress native libs, or per-CPU APKs? → **per-CPU APKs** (D100): arm64 18.7 MB, armeabi-v7a 13.4 MB.
 - [ ] `apk/Tijori-debug.apk` is from 5 Dec (before text recognition). Rebuild it per CPU type too, or drop it from `apk/`?

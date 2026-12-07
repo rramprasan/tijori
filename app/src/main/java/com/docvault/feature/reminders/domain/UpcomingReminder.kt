@@ -7,4 +7,6 @@ data class UpcomingReminder(
     val reminder: Reminder,
     val documentTitle: String,
     val documentExpiryDate: LocalDate?,
+    /** The document's family member (section 14); null = no one. */
+    val personId: Long? = null,
 )

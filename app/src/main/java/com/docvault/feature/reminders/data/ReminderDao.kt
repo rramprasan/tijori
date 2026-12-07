@@ -18,10 +18,11 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE documentId = :documentId ORDER BY triggerDate, id")
     fun observeByDocument(documentId: Long): Flow<List<ReminderEntity>>
 
-    /** All reminders with their document's title and expiry date, soonest first. */
+    /** All reminders with their document's title, expiry date and family member, soonest first. */
     @Query(
         """
-        SELECT reminders.*, documents.title AS documentTitle, documents.expiryDate AS documentExpiryDate
+        SELECT reminders.*, documents.title AS documentTitle, documents.expiryDate AS documentExpiryDate,
+            documents.personId AS documentPersonId
         FROM reminders
         JOIN documents ON documents.id = reminders.documentId
         ORDER BY reminders.triggerDate, documents.title COLLATE NOCASE, reminders.id

@@ -19,6 +19,8 @@ import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentDao
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.documents.data.toDomain
+import com.docvault.feature.people.data.PersonDao
+import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderDao
 import com.docvault.feature.reminders.data.ReminderEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -53,6 +55,7 @@ class BackupExporter @Inject constructor(
     private val documentDao: DocumentDao,
     private val attachmentDao: AttachmentDao,
     private val reminderDao: ReminderDao,
+    private val personDao: PersonDao,
     private val fileStore: FileStore,
     private val cipher: BackupCipher,
 ) {
@@ -91,7 +94,7 @@ class BackupExporter @Inject constructor(
 
     private suspend fun write(target: Uri, password: CharArray?, onProgress: (Long, Long) -> Unit): BackupResult {
         val snapshot = database.withTransaction {
-            Snapshot(categoryDao.getAll(), documentDao.getAll(), attachmentDao.getAll(), reminderDao.getAll())
+            Snapshot(categoryDao.getAll(), personDao.getAll(), documentDao.getAll(), attachmentDao.getAll(), reminderDao.getAll())
         }
         val databaseVersion = database.openHelper.readableDatabase.version
         val (present, missing) = snapshot.attachments.partition { fileStore.hasFile(it.toDomain()) }
@@ -112,10 +115,12 @@ class BackupExporter @Inject constructor(
             documentCount = snapshot.documents.size,
             attachmentCount = present.size,
             reminderCount = snapshot.reminders.size,
+            personCount = snapshot.people.size,
             fileBytes = totalBytes,
         )
         val data = BackupData(
             categories = snapshot.categories.map { it.toBackup() },
+            people = snapshot.people.map { it.toBackup() },
             documents = snapshot.documents.map { it.toBackup() },
             attachments = present.map { it.toBackup(entryNames.getValue(it.id)) },
             reminders = snapshot.reminders.map { it.toBackup() },
@@ -211,6 +216,7 @@ class BackupExporter @Inject constructor(
 
     private class Snapshot(
         val categories: List<CategoryEntity>,
+        val people: List<PersonEntity>,
         val documents: List<DocumentEntity>,
         val attachments: List<AttachmentEntity>,
         val reminders: List<ReminderEntity>,

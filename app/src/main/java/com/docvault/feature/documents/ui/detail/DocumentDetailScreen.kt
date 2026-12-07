@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.max
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
+import com.docvault.feature.people.ui.PersonChip
 import com.docvault.core.designsystem.component.DocVaultBottomSheet
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.SheetPadding
@@ -130,6 +131,7 @@ fun DocumentDetailScreen(
     onOpenAttachment: (attachmentId: Long) -> Unit,
     onOpenCategory: (categoryId: Long) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPerson: (personId: Long) -> Unit = {},
     viewModel: DocumentDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -272,6 +274,7 @@ fun DocumentDetailScreen(
                 onOpenAttachment = onOpenAttachment,
                 onAddFiles = { onEdit(current.details.document.id) },
                 onOpenCategory = onOpenCategory,
+                onOpenPerson = onOpenPerson,
                 onCopy = ::copy,
                 notificationAccess = notificationAccess,
                 onAddReminder = { reminderDialog = NEW_REMINDER },
@@ -401,6 +404,7 @@ private fun DetailContent(
     onOpenAttachment: (Long) -> Unit,
     onAddFiles: () -> Unit,
     onOpenCategory: (Long) -> Unit,
+    onOpenPerson: (Long) -> Unit,
     onCopy: (label: String, value: String) -> Unit,
     notificationAccess: NotificationAccess,
     onAddReminder: () -> Unit,
@@ -430,6 +434,10 @@ private fun DetailContent(
             ) {
                 details.category?.let { category ->
                     CategoryChip(category, onClick = { onOpenCategory(category.id) })
+                }
+                // Section 14: whose document it is ("For Riya"); opens that person's documents.
+                details.person?.let { person ->
+                    PersonChip(person, onClick = { onOpenPerson(person.id) })
                 }
                 document.expiryDate?.let { ExpiryBadge(it, today = today) }
             }
