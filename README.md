@@ -31,6 +31,17 @@ The app isn't on the Play Store yet. Install the APK from the [`apk/`](apk/) fol
 
 **Needs** Android 8.0 or newer. Document scanning needs Google Play services; without them you can still take photos or pick files.
 
+### Upgrading from a preview build
+
+Version 1.0.0 has a new app ID (`com.rramprasan.tijori`; the preview builds were `com.docvault`), so Android installs it as **a separate app** and it can't see the preview's data. To move your documents across:
+
+1. In the old preview app, open **Settings → Backup & restore** and make a backup. Save the file somewhere outside the app (Downloads, an SD card or a cloud drive app).
+2. Install the new version.
+3. In the new app, open **Settings → Backup & restore → Restore from backup** and pick that backup file.
+4. Check your documents, cards and reminders are there, then uninstall the old preview app (uninstalling deletes its data).
+
+Card numbers are included in a backup only when the backup has a password, so set one if you want to keep them.
+
 ---
 
 ## Features
@@ -127,6 +138,6 @@ cd tijori
 
 Use a recent Android Studio or JDK 17+. The APK is written to `app/build/outputs/apk/debug/`.
 
-> The project's code name is **DocVault**, which is why the package is `com.docvault`. Only the name you see in the app is Tijori.
+> The project's code name is **DocVault**, which is why the Kotlin package is `com.docvault`. The app ID on phones and in stores is `com.rramprasan.tijori`, and the name you see in the app is Tijori.
 
 More detail: [product overview](docs/00-overview.md) · [architecture](docs/01-architecture.md).

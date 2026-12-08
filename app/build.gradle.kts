@@ -35,7 +35,9 @@ android {
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.docvault"
+        // Store ID (what Android and Play identify the app by). The Kotlin package / namespace stays
+        // com.docvault (the code name); only this ID changed, from "com.docvault" in the preview builds.
+        applicationId = "com.rramprasan.tijori"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = appVersionMajor * 10_000 + appVersionMinor * 100 + appVersionPatch

@@ -22,7 +22,7 @@ WorkManager workers ──▶ Repository ──▶ NotificationHelper
 ## Package layout (single `app` module, package-by-feature)
 
 ```
-com.docvault
+com.docvault                    // Kotlin package; the app ID is com.rramprasan.tijori
 ├── DocVaultApp.kt              // @HiltAndroidApp, notification channels, WorkManager init
 ├── MainActivity.kt             // single activity, hosts NavHost
 ├── core/
