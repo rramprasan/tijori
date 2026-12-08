@@ -1,0 +1,6 @@
+First public release.
+• New app ID: if you used a preview build, back it up in Settings → Backup & restore, then restore the backup in this version.
+• Scan, photograph or import documents; on-device text reading suggests dates, numbers and amounts.
+• Reminders before documents expire or bills fall due.
+• Cards with the number locked behind your fingerprint.
+• Encrypted vault, app lock and password-protected backups. Fully offline.

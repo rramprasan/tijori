@@ -1,0 +1,42 @@
+# Google Play store listing
+
+The store text lives in [`fastlane/metadata/android/en-US/`](../fastlane/metadata/android/en-US/) (the layout used by fastlane `supply` and by F-Droid):
+
+| File | Limit | Now |
+|---|---|---|
+| `title.txt` | 30 characters | 30 |
+| `short_description.txt` | 80 characters | 77 |
+| `full_description.txt` | 4000 characters | ~3950 |
+| `changelogs/<versionCode>.txt` | 500 characters | `10000.txt` for 1.0.0 |
+| `images/icon.png` | 512 × 512 PNG, ≤ 1 MB | done (copied from `design-system/tijori/icon/tijori-play-store-512.png`) |
+
+Play accepts plain text; keep the `•` bullets and CAPITAL section headings, no emojis, no "best / #1" claims.
+
+## Images still to make
+
+Put them under `fastlane/metadata/android/en-US/images/` with these names so tools can upload them.
+
+| Asset | Size | Format | Required? | File |
+|---|---|---|---|---|
+| Feature graphic | **1024 × 500** exactly | JPEG or 24-bit PNG, **no transparency** | Yes | `images/featureGraphic.png` |
+| Phone screenshots | 2–8 images; **1080 × 1920** (9:16) recommended. Each side 320–3840 px, long side ≤ 2 × short side | JPEG or 24-bit PNG, no transparency | Yes (at least 2; **4+ at ≥ 1080 px** to be eligible for promotion) | `images/phoneScreenshots/1.png` … `8.png` |
+| 7-inch tablet screenshots | e.g. 1200 × 1920 | same | Optional | `images/sevenInchScreenshots/` |
+| 10-inch tablet screenshots | e.g. 1600 × 2560 (each side 1080–7680 px) | same | Optional (needed only to be featured for tablets) | `images/tenInchScreenshots/` |
+
+### Suggested phone screenshots (in order)
+
+1. **Home** — expiring-soon list with days-left bars, categories and favourites.
+2. **Add document** with text-recognition suggestions showing (dates, number, amount, "Fill all").
+3. **Documents** list with category tabs and expiry grouping.
+4. **Reminders** — the 7-day strip and agenda.
+5. **Document detail / viewer** with an attached PDF.
+6. **Settings → Security** or the vault health check (app lock, encryption).
+7. **Backup & restore** with the password option.
+8. Dark theme version of Home.
+
+Tips:
+
+- Use **made-up sample data** only (fake names, policy numbers, amounts), never real documents.
+- **Card screens can't be captured**: they set `FLAG_SECURE`, so screenshots (including `adb exec-out screencap`) come out black. Leave cards out, or show them in the feature graphic as an illustration. Also turn **Settings → Hide in recent apps** off while capturing, or every screenshot will be black.
+- Capture on an emulator at 1080 × 1920 (e.g. a Pixel 4-sized AVD) or a real phone, with `adb exec-out screencap -p > 1.png`, and turn on Android's demo mode for a clean status bar.
+- Feature graphic idea: the app icon on the left over the navy `#0F172A` → `#020617` gradient, "Tijori" in Outfit and the line "Your documents, locked on your phone" in white / `#93C5FD`. Keep text away from the edges; Play may crop or overlay a play button.

@@ -67,9 +67,10 @@ val appVersionPatch = 0
 
 Then:
 
-1. If you changed what the app does with data, update [`privacy-policy.md`](privacy-policy.md).
-2. Commit: `git commit -am "Release 1.0.1"`.
-3. Tag and push (next section).
+1. Add the store changelog `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (max 500 characters), e.g. `10001.txt` for 1.0.1. The release workflow also puts it in the GitHub release notes.
+2. If you changed what the app does with data, update [`privacy-policy.md`](privacy-policy.md), `site/privacy.html` and [`play-data-safety.md`](play-data-safety.md).
+3. Commit: `git commit -am "Release 1.0.1"`.
+4. Tag and push (next section).
 
 ## 5. Publish on GitHub Releases
 
@@ -129,3 +130,10 @@ The landing page and privacy policy live in [`site/`](../site/) (plain HTML/CSS,
 - Privacy policy (for Play Console): <https://rramprasan.github.io/tijori/privacy.html>
 - `site/privacy.html` is a hand-made copy of [`privacy-policy.md`](privacy-policy.md): change both together.
 - The QR code (`site/assets/qr-latest-release.svg`) points at `https://github.com/rramprasan/tijori/releases/latest`, so it never needs regenerating for new versions.
+
+## 7. Publish on Google Play (later)
+
+1. Create the app in Play Console with package name `com.rramprasan.tijori` and opt in to Play App Signing (section 2).
+2. Upload `Tijori-<version>.aab` from the GitHub Release to an internal testing track first.
+3. Store listing: text and icon from [`fastlane/metadata/android/en-US/`](../fastlane/metadata/android/en-US/); the images still to make are listed in [`play-store-listing.md`](play-store-listing.md).
+4. App content: privacy policy URL `https://rramprasan.github.io/tijori/privacy.html`, Data safety and the other declarations from [`play-data-safety.md`](play-data-safety.md).
