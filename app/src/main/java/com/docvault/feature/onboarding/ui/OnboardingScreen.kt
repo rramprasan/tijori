@@ -115,7 +115,7 @@ fun OnboardingScreen(
                 }
                 when (page) {
                     0 -> OnboardingPage(
-                        icon = painterResource(R.drawable.ic_launcher_foreground),
+                        icon = painterResource(R.drawable.ic_app_icon_large),
                         iconBackground = colorResource(R.color.ic_launcher_background),
                         iconTint = Color.Unspecified,
                         iconSize = 144,
@@ -249,7 +249,7 @@ private fun OnboardingPage(
 }
 
 /**
- * Dots; the current one widens into a gold pill (section 11, rule 1: an onboarding brand
+ * Dots; the current one widens into a blue pill (section 11, rule 1: an onboarding brand
  * moment). TalkBack reads "Page 2 of 3".
  */
 @Composable

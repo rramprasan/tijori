@@ -105,13 +105,13 @@ private const val KEY_BAND = "band"
 /** The small bar appears once this much of the band has scrolled away. */
 private const val BAND_COLLAPSED_AT = 0.6f
 
-/** Fill of today's cell in the week strip (gold on ink). */
+/** Fill of today's cell in the week strip (blue on ink). */
 private const val TODAY_CELL_ALPHA = 0.18f
 
 /**
- * The Reminders tab (section 16, Ledger): an onyx band like Home's with the two numbers that matter
+ * The Reminders tab (section 16, Ledger): an navy band like Home's with the two numbers that matter
  * (due in the next 7 days, overdue) and a 7-day strip, then the agenda — This week / This month /
- * Later — as dated rows with a switch. A gold notice shows above the agenda while notifications are
+ * Later — as dated rows with a switch. A blue notice shows above the agenda while notifications are
  * blocked; a closing note says when reminders ring.
  */
 @Composable
@@ -299,9 +299,9 @@ private fun DebugMenu(running: Boolean, onRunCheck: () -> Unit, modifier: Modifi
 }
 
 /**
- * The band (section 16): the title in Outfit on the onyx ink, then — while any reminder is on — the
+ * The band (section 16): the title in Outfit on the navy ink, then — while any reminder is on — the
  * next 7 days' count and the overdue count (or how many are on) as numerals in columns, and a 7-day
- * strip from today. Gold dots mark days with reminders; today's dot turns orange while something is
+ * strip from today. Blue dots mark days with reminders; today's dot turns orange while something is
  * overdue. The strip is decorative for TalkBack: the numbers and the agenda say the same.
  */
 @Composable

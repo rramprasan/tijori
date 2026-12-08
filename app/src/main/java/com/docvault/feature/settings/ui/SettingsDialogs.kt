@@ -72,8 +72,15 @@ internal fun formatTime(context: Context, time: LocalTime): String {
 @Composable
 internal fun daysBeforeSummary(days: Set<Int>): String {
     if (days.isEmpty()) return stringResource(R.string.settings_reminder_days_none)
-    val parts = days.sortedDescending().map { pluralStringResource(R.plurals.settings_days, it, it) }
-    return stringResource(R.string.settings_reminder_days_summary, parts.joinToString(", "))
+    // "30, 7 and 1 days before · on the day · day after" — one line on most phones.
+    val sorted = days.sortedDescending()
+    val numbers = if (sorted.size == 1) {
+        sorted.single().toString()
+    } else {
+        stringResource(R.string.settings_list_and, sorted.dropLast(1).joinToString(", "), sorted.last().toString())
+    }
+    val quantity = if (sorted.size == 1) sorted.single() else sorted.size
+    return stringResource(R.string.settings_reminder_days_summary, pluralStringResource(R.plurals.settings_reminder_days_list, quantity, numbers))
 }
 
 /** Multi-select of the "days before" choices (60, 30, 14, 7, 3, 1). */

@@ -36,6 +36,31 @@
 
 Newest first. One entry per session.
 
+### 2026-12-08 — App icon: your blue artwork
+- You made the blue "T + ijori" icon from the palette and prompt; it replaces the vector I drew earlier (D136 → D137).
+- The image had the checkerboard painted in (no transparency): cut out by flood-filling the neutral grey / white from the edges, 2 px edge cleanup + 1 px feather. Sized so the farthest point sits on the 33-unit safe circle (artwork ≈ 50 % of the 108-unit canvas), so circle, squircle and every other mask keep it whole.
+- `res/drawable-{mdpi…xxxhdpi}/ic_launcher_foreground.png` (108 dp) on the navy `ic_launcher_background` `#0F172A`; `ic_launcher_monochrome.png` for themed icons (the blue and white parts as one shape, the dark pocket, paper fill and keyhole cut out); `ic_app_icon_large.png` (240 dp) for the Android 12+ splash, the opening, onboarding page 1 and the lock screen, so it stays sharp there.
+- Removed `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `avd_vault_opening.xml` and the icon colors only they used. The opening (D1) can't turn the keyhole or lift the papers of a bitmap: the icon now settles with a small pulse (1 → 1.04 → 1, 240 ms; none with "Remove animations") before the same hand-off to Home.
+- Sources kept in `design-system/tijori/icon/`: the cut-out artwork, a 1024 px foreground and a 512 px Play Store icon (full square, navy).
+- Checked on the API 36 emulator: launcher (dock) and splash. Not checked: the opening pulse (it only plays after an install or update with a new version code), themed icons, the lock screen and onboarding, a real phone.
+
+### 2026-12-08 — Settings: four small fixes
+- **Shorter top bar on Settings:** `DocVaultTopBar(compact = true)` is a one-row bar (title in `headlineSmall`) with a new `rememberDocVaultPinnedTopBarScrollBehavior()`; other screens keep the tall collapsing bar. Vault health now starts right under the title.
+- **"Remind me before"** reads "30, 7 and 1 days before · on the day · day after" (one line) instead of the two-line sentence (`daysBeforeSummary`, new `settings_reminder_days_list` / `settings_list_and`; the unused `settings_days` plural is removed).
+- **Icons:** Default currency uses Material "payments" (`ic_payments.xml`), Storage used uses "storage" (`ic_storage.xml`).
+- **Vault health when all pass:** the three check rows fold away (expand / shrink + fade, none with "Remove animations"), leaving the header, "Your vault is well protected", the blue "3 of 3" pill and a full meter.
+- Checked on the API 36 emulator, light and dark (screenshots in `design-system/tijori/settings-sapphire-{dark,light}.png`). Not checked: the all-pass state (turning on "Hide in recent apps" blocks screenshots; try it on the phone).
+
+### 2026-12-08 — Sapphire blue palette + Settings polish
+- You asked to move away from gold; picked **Sapphire blue** from four options (blue, indigo, emerald, teal) — blue is the most widely liked color and the usual choice for security / finance apps (D135).
+  - `Color.kt`: cool slate neutrals replace the warm stone ones; primary `#1D4ED8` light / `#8AB4F8` dark, containers `#DBEAFE` / `#1E3A6E`, tertiary indigo; page `#F8FAFC` / `#0B0F14`; every M3 role still set (D56). Urgency colors unchanged (amber / orange / red now stand apart from the brand).
+  - `BrandColors.kt`: signature `#2563EB` / `#8AB4F8`, soft `#DBEAFE` / `#1E2A44`, ink deep navy `#0F172A` (light) / `#1A2333` (dark), sky `#93C5FD` on ink.
+  - Window / splash background `#F8FAFC` / `#0B0F14`; "Match wallpaper colors" hint says "instead of Tijori’s blue". Comments that said gold / onyx now say blue / navy.
+- Settings polish (`SettingsScreen.kt`): Vault health gets a shield in a soft blue circle, a one-line status ("3 things to fix" / "Your vault is well protected"), the score in a pill (orange while anything fails, blue once all pass; TalkBack reads "1 of 3 checks pass") and a three-part meter. Failing checks keep the orange icon but use normal text and a blue tonal fix button; passing checks get a blue check. "Credit card bills" shows its value under the title instead of wrapping on the right.
+- Checked on the API 36 emulator, light and dark (Home + Settings). Not checked: the all-pass state (turning on "Hide in recent apps" blocks screenshots), other screens in blue, real phone, large text, TalkBack.
+- **New app icon (D136, replaced by your own artwork the same day, D137)** from your sketch, drawn in the Sapphire palette: papers rising out of a dark folder with a sapphire edge; the folder's clasp is the "T" of "Tijori" (keyhole in its stem) and "ijori" is set in Outfit SemiBold (glyph outlines taken from `res/font/outfit.ttf`, weight 600). Navy `#0F172A` background. `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml` (themed icon: one color, keyhole and text lines cut out) and `avd_vault_opening.xml` (same paths, the keyhole still turns and the papers still lift) were generated together; all icon colors are in `ic_launcher_colors.xml` (new: `ic_launcher_pocket`, `ic_launcher_accent_light`, `ic_launcher_letters`). Splash, onboarding page 1 and the lock screen pick it up automatically.
+- Checked the splash and the launcher (drawer and dock) on the emulator. Not checked: the opening animation frame by frame, themed icons (Android 13+ "Themed icons" on), a real phone's launcher, and how "ijori" reads at the smallest icon sizes (settings lists, share sheet).
+
 ### 2026-12-08 — Settings and Reminders screens (Ledger, Onyx & Gold)
 - Built from the Reminders ("A week strip + an agenda") and Settings ("Vault health first, then grouped rows") mockups in `design-system/tijori/screens.html`.
 - Settings (`feature/settings/ui/SettingsScreen.kt`):
@@ -670,6 +695,9 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 | D132 | 2026-12-08 | Section 15: the default theme stays "follow the phone"; dark is not forced on new installs. |
 | D133 | 2026-12-08 | Section 15: the brand "metal" becomes the emerald `signature` (same one-per-screen rule as brass, D60); the vault card and card face use a fixed navy `ink` from `BrandColors`, so wallpaper colors never change them. |
 | D134 | 2026-12-08 | Section 15: the app icon, splash and lock-screen icon keep the teal + gold artwork for now; a new icon is its own task. |
+| D136 | 2026-12-08 | App icon: your clasp-"T" + "ijori" sketch, redrawn as a vector in the Sapphire palette (replaces the teal folder, D60 / D134). The lettering is in the icon this time, by your choice. |
+| D137 | 2026-12-08 | App icon: your own blue "T + ijori" artwork (made from the palette, D135) as a bitmap adaptive icon (PNG per density) on navy, plus a monochrome layer and a 240 dp copy for the splash and in-app uses. Replaces the vector of D136; the opening animation becomes a small settle pulse. |
+| D135 | 2026-12-08 | Section 16: gold is replaced by **Sapphire blue** (cool slate neutrals, sapphire primary and signature, deep navy ink). Same one-signature-per-screen rule. |
 
 ## Open questions
 

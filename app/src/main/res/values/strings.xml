@@ -521,15 +521,17 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_dynamic_color">Match wallpaper colors</string>
-    <string name="settings_dynamic_color_summary">Use your wallpaper’s colors instead of gold</string>
+    <string name="settings_dynamic_color_summary">Use your wallpaper’s colors instead of Tijori’s blue</string>
     <string name="settings_section_reminders">Reminders</string>
     <string name="settings_reminder_days">Remind me before</string>
-    <string name="settings_reminder_days_summary">%1$s before, plus on the day and the day after</string>
-    <string name="settings_reminder_days_none">Only on the day and the day after</string>
-    <plurals name="settings_days">
-        <item quantity="one">%d day</item>
-        <item quantity="other">%d days</item>
+    <string name="settings_reminder_days_summary">%1$s before · on the day · day after</string>
+    <!-- "30, 7 and 1" + day(s): the number list is formatted in code; quantity is the only number, or "other" for several. -->
+    <plurals name="settings_reminder_days_list">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
     </plurals>
+    <string name="settings_list_and">%1$s and %2$s</string>
+    <string name="settings_reminder_days_none">On the day · day after</string>
     <plurals name="settings_days_before">
         <item quantity="one">%d day before</item>
         <item quantity="other">%d days before</item>
@@ -553,6 +555,12 @@
     <!-- Settings (section 16, Ledger): vault health check and the closing note. -->
     <string name="settings_health_title">Vault health</string>
     <string name="settings_health_score">%1$d of %2$d</string>
+    <string name="settings_health_score_spoken">%1$d of %2$d checks pass</string>
+    <string name="settings_health_all_good">Your vault is well protected</string>
+    <plurals name="settings_health_to_fix">
+        <item quantity="one">%d thing to fix</item>
+        <item quantity="other">%d things to fix</item>
+    </plurals>
     <string name="settings_health_lock_on">App lock is on</string>
     <string name="settings_health_lock_off">App lock is off</string>
     <string name="settings_health_recents_on">Hidden from recent apps</string>

@@ -50,8 +50,8 @@ private const val CHECK_MS = 200
 private const val HOLD_MS = 250
 
 /**
- * The "saved" seal (section 11, D5 — a signature moment): over a soft scrim, a gold-soft disc
- * settles in with the signature spring while a gold ring and then a check are drawn in
+ * The "saved" seal (section 11, D5 — a signature moment): over a soft scrim, a blue-soft disc
+ * settles in with the signature spring while a blue ring and then a check are drawn in
  * (path trim, 500 ms); after a short hold [onFinished] closes the screen. Blocks touches while
  * shown; TalkBack hears "Saved". Callers skip it (and close at once) when animations are off.
  */
@@ -96,7 +96,7 @@ fun SavedSeal(onFinished: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * The seal itself: a [SealSize] gold-soft disc (scaled by [disc]) with a gold ring and check
+ * The seal itself: a [SealSize] blue-soft disc (scaled by [disc]) with a blue ring and check
  * trimmed to [ring] / [check] (0..1). All three are read while drawing, so nothing recomposes.
  */
 @Composable

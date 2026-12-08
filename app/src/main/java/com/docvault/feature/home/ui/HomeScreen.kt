@@ -169,7 +169,7 @@ private const val SECTION_EXPIRING = "expiring"
 private const val SECTION_FAVORITES = "favorites"
 private const val SECTION_RECENT = "recent"
 
-/** The gold status pill's fill. */
+/** The blue status pill's fill. */
 private const val STATUS_PILL_ALPHA = 0.14f
 
 /** The date column of an expiring row and the dotted leaders of the category index. */
@@ -178,7 +178,7 @@ private const val LEADER_ALPHA = 0.55f
 
 /**
  * Home, laid out like a statement (section 16, Ledger) instead of a stack of cards: a full-width
- * onyx vault band (greeting, wordmark, Search, stats) under the status bar, then expiring documents
+ * navy vault band (greeting, wordmark, Search, stats) under the status bar, then expiring documents
  * as dated rows, the categories as an index with counts, favorites and recent documents as rows, plus
  * "Add document". The band gives way to a small top bar on scroll and the FAB shrinks to its icon
  * while scrolling down.
@@ -297,7 +297,7 @@ private fun HomeContent(
     val fab = rememberFabScrollExpansion()
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
     val heroCollapsed by remember { derivedStateOf { listState.heroCollapse() > HERO_COLLAPSED_AT } }
-    // The onyx band runs under the status bar, so its icons are light until the small bar takes over.
+    // The navy band runs under the status bar, so its icons are light until the small bar takes over.
     if (!state.isLoading && !heroCollapsed) {
         LightStatusBarIcons(lightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f)
     }
@@ -600,8 +600,8 @@ private fun Greeting(
 }
 
 /**
- * The vault band (section 16, Ledger): full width and running up under the status bar, in the onyx
- * "ink" (two close tones and a very soft light in the top corner) and closed by a thin gold rule —
+ * The vault band (section 16, Ledger): full width and running up under the status bar, in the navy
+ * "ink" (two close tones and a very soft light in the top corner) and closed by a thin blue rule —
  * a statement header, not a floating card. It holds the greeting, the shield + "Tijori" wordmark
  * with Search, the "Encrypted · Offline" pill, and the vault's state as numerals in columns that
  * open the matching lists (D58). Stats that are 0 are hidden; an empty vault shows a short tagline.
@@ -702,7 +702,7 @@ private fun VaultBand(
     }
 }
 
-/** "● Encrypted · Offline" on a faint gold pill: always true (section 15), never a control. */
+/** "● Encrypted · Offline" on a faint blue pill: always true (section 15), never a control. */
 @Composable
 private fun VaultStatusPill(dot: Color, modifier: Modifier = Modifier) {
     Row(

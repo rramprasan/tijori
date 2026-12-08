@@ -304,7 +304,7 @@ private fun RecentEntry(
     }
 }
 
-/** "ADDED" on soft gold or "EDITED" on a quiet grey: a small tag, never the only cue (the word says it). */
+/** "ADDED" on soft blue or "EDITED" on a quiet grey: a small tag, never the only cue (the word says it). */
 @Composable
 private fun ActivityLabel(added: Boolean) {
     val brand = LocalBrandColors.current

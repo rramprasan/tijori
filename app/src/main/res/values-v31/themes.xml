@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-        Android 12+ system splash screen (section 8, no extra library): the launcher folder icon on its
-        teal circle over the app's window color. Older versions show the plain window color.
+        Android 12+ system splash screen (section 8, no extra library): the app icon (D137) on its
+        navy circle over the app's window color. Older versions show the plain window color.
     -->
     <style name="Theme.DocVault" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background_light</item>
         <item name="android:windowSplashScreenBackground">@color/window_background_light</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_app_icon_large</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
     </style>
 </resources>

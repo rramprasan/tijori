@@ -6,16 +6,28 @@ import android.provider.Settings
 import android.text.format.Formatter
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -26,11 +38,14 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,12 +58,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -62,10 +79,12 @@ import com.docvault.core.datastore.AppSettings
 import com.docvault.core.datastore.ThemeMode
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.LocalBrandColors
+import com.docvault.core.designsystem.LocalReducedMotion
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.DocVaultTopBar
+import com.docvault.core.designsystem.component.FadingText
 import com.docvault.core.designsystem.component.LedgerFootnote
 import com.docvault.core.designsystem.component.LedgerLabel
 import com.docvault.core.designsystem.component.LedgerRow
@@ -73,7 +92,7 @@ import com.docvault.core.designsystem.component.LedgerSwitchRow
 import com.docvault.core.designsystem.component.SingleChoiceSheet
 import com.docvault.core.designsystem.component.SnackbarKind
 import com.docvault.core.designsystem.component.painterOf
-import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
+import com.docvault.core.designsystem.component.rememberDocVaultPinnedTopBarScrollBehavior
 import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.dynamicColorSupported
 import com.docvault.core.designsystem.urgencyColors
@@ -85,10 +104,10 @@ import com.docvault.feature.security.domain.SecuritySettings
 import com.docvault.feature.security.ui.AuthResult
 import com.docvault.feature.security.ui.BiometricAuth
 import com.docvault.feature.settings.domain.StorageUsage
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.launch
 
 /**
  * Settings tab (section 16, Ledger): a vault health check first (app lock, hidden from recent apps,
@@ -158,11 +177,11 @@ fun SettingsScreen(
         }
     }
 
-    val scrollBehavior = rememberDocVaultTopBarScrollBehavior()
+    val scrollBehavior = rememberDocVaultPinnedTopBarScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
-        topBar = { DocVaultTopBar(title = stringResource(R.string.settings_title), scrollBehavior = scrollBehavior) },
+        topBar = { DocVaultTopBar(title = stringResource(R.string.settings_title), scrollBehavior = scrollBehavior, compact = true) },
     ) { padding ->
         val current = security ?: return@Scaffold
         val prefs = appSettings ?: return@Scaffold
@@ -325,9 +344,12 @@ internal fun backupOverdue(ageDays: Long?): Boolean = ageDays == null || ageDays
 
 /**
  * The vault health check (section 16): the three things that keep documents safe as a checklist on
- * a soft panel — the app lock, hiding Tijori from recent apps, and a backup in the last month — with
- * "2 of 3" at the top. A problem gets the urgent color, a warning icon and its fix as a text button;
- * a check that passes stays quiet. The gold shield is the screen's one brand mark.
+ * a soft panel — the app lock, hiding Tijori from recent apps, and a backup in the last month.
+ * The header says how it stands in words ("2 things to fix" / "Your vault is well protected") with
+ * "1 of 3" in a small pill (orange while anything fails, blue once all pass) and a three-part meter
+ * under it. A failing check gets an orange warning icon and its fix as a tonal button; a check that
+ * passes stays quiet. Once all three pass, the list folds away and only the header and full meter
+ * stay. The blue shield is the screen's one brand mark.
  */
 @Composable
 private fun VaultHealth(
@@ -341,84 +363,156 @@ private fun VaultHealth(
 ) {
     val backupOk = !backupOverdue(backupAgeDays)
     val passed = listOf(lockEnabled, hiddenInRecents, backupOk).count { it }
+    val allGood = passed == HEALTH_CHECKS
+    val warning = urgencyColors(ExpiryUrgency.WITHIN_7_DAYS)
+    val scoreSpoken = stringResource(R.string.settings_health_score_spoken, passed, HEALTH_CHECKS)
     Column(
         modifier = modifier
             .padding(top = Dimens.space8)
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large)
-            .padding(start = Dimens.cardPadding, end = Dimens.space8, top = Dimens.space12, bottom = Dimens.space8),
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(start = Dimens.cardPadding, end = Dimens.cardPadding, top = Dimens.cardPadding, bottom = Dimens.space8),
     ) {
         Row(
-            modifier = Modifier.padding(end = Dimens.space8).semantics(mergeDescendants = true) { heading() },
+            modifier = Modifier.semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_category_shield),
-                contentDescription = null,
-                tint = LocalBrandColors.current.signature,
-                modifier = Modifier.size(24.dp),
-            )
-            Text(
-                text = stringResource(R.string.settings_health_title),
-                style = MaterialTheme.typography.titleLarge,
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(LocalBrandColors.current.signatureSoft, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_category_shield),
+                    contentDescription = null,
+                    tint = LocalBrandColors.current.signature,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(
                 modifier = Modifier.weight(1f).padding(start = Dimens.space12),
-            )
-            Text(
-                text = stringResource(R.string.settings_health_score, passed, HEALTH_CHECKS),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(text = stringResource(R.string.settings_health_title), style = MaterialTheme.typography.titleMedium)
+                FadingText(
+                    text = if (allGood) {
+                        stringResource(R.string.settings_health_all_good)
+                    } else {
+                        val toFix = HEALTH_CHECKS - passed
+                        pluralStringResource(R.plurals.settings_health_to_fix, toFix, toFix)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (allGood) MaterialTheme.colorScheme.primaryContainer else warning.container,
+                contentColor = if (allGood) MaterialTheme.colorScheme.onPrimaryContainer else warning.content,
+                modifier = Modifier.semantics { contentDescription = scoreSpoken },
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_health_score, passed, HEALTH_CHECKS),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = Dimens.space12, vertical = Dimens.space4),
+                )
+            }
         }
-        Column(Modifier.padding(top = Dimens.space4)) {
-            HealthCheck(
-                ok = lockEnabled,
-                text = stringResource(if (lockEnabled) R.string.settings_health_lock_on else R.string.settings_health_lock_off),
-                actionLabel = stringResource(R.string.settings_health_turn_on),
-                onAction = onTurnOnLock,
-            )
-            HealthCheck(
-                ok = hiddenInRecents,
-                text = stringResource(if (hiddenInRecents) R.string.settings_health_recents_on else R.string.settings_health_recents_off),
-                actionLabel = stringResource(R.string.settings_health_turn_on),
-                onAction = onHideInRecents,
-            )
-            HealthCheck(
-                ok = backupOk,
-                text = when (backupAgeDays) {
-                    null -> stringResource(R.string.settings_last_backup_never)
-                    0L -> stringResource(R.string.settings_health_backup_today)
-                    else -> pluralStringResource(R.plurals.settings_health_backup_days, backupAgeDays.toInt(), backupAgeDays.toInt())
-                },
-                actionLabel = stringResource(R.string.settings_health_back_up),
-                onAction = onBackUp,
-            )
+        HealthMeter(
+            passed = passed,
+            modifier = Modifier.padding(top = Dimens.space16, bottom = if (allGood) Dimens.space8 else Dimens.space4),
+        )
+        // Once every check passes the card shrinks to its header and full meter: nothing to do.
+        val reduced = LocalReducedMotion.current
+        AnimatedVisibility(
+            visible = !allGood,
+            enter = if (reduced) EnterTransition.None else expandVertically() + fadeIn(),
+            exit = if (reduced) ExitTransition.None else shrinkVertically() + fadeOut(),
+        ) {
+            Column {
+                HealthCheck(
+                    ok = lockEnabled,
+                    text = stringResource(if (lockEnabled) R.string.settings_health_lock_on else R.string.settings_health_lock_off),
+                    actionLabel = stringResource(R.string.settings_health_turn_on),
+                    onAction = onTurnOnLock,
+                )
+                HealthCheck(
+                    ok = hiddenInRecents,
+                    text = stringResource(if (hiddenInRecents) R.string.settings_health_recents_on else R.string.settings_health_recents_off),
+                    actionLabel = stringResource(R.string.settings_health_turn_on),
+                    onAction = onHideInRecents,
+                )
+                HealthCheck(
+                    ok = backupOk,
+                    text = when (backupAgeDays) {
+                        null -> stringResource(R.string.settings_last_backup_never)
+                        0L -> stringResource(R.string.settings_health_backup_today)
+                        else -> pluralStringResource(R.plurals.settings_health_backup_days, backupAgeDays.toInt(), backupAgeDays.toInt())
+                    },
+                    actionLabel = stringResource(R.string.settings_health_back_up),
+                    onAction = onBackUp,
+                )
+            }
         }
     }
 }
 
 private const val HEALTH_CHECKS = 3
 
+/**
+ * Three short bars, one per check: filled in the primary blue for each check that passes (filling
+ * from the start, animated), a quiet track for the rest. Decorative — the pill says the score.
+ */
+@Composable
+private fun HealthMeter(passed: Int, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+        repeat(HEALTH_CHECKS) { index ->
+            val color by animateColorAsState(
+                targetValue = if (index < passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                label = "healthMeter",
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(6.dp)
+                    .background(color, CircleShape),
+            )
+        }
+    }
+}
+
 /** One line of [VaultHealth]: a check or warning icon, the words, and the fix while it fails. */
 @Composable
 private fun HealthCheck(ok: Boolean, text: String, actionLabel: String, onAction: () -> Unit) {
-    val color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else urgencyColors(ExpiryUrgency.WITHIN_7_DAYS).accent
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = Dimens.minTouchTarget),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.Warning,
             contentDescription = null,
-            tint = color,
+            tint = if (ok) MaterialTheme.colorScheme.primary else urgencyColors(ExpiryUrgency.WITHIN_7_DAYS).accent,
             modifier = Modifier.size(20.dp),
         )
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (ok) Color.Unspecified else color,
+            color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f).padding(start = Dimens.space12, end = Dimens.space8),
         )
-        if (!ok) TextButton(onClick = onAction) { Text(actionLabel) }
+        if (!ok) {
+            FilledTonalButton(
+                onClick = onAction,
+                contentPadding = PaddingValues(horizontal = Dimens.space16),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+                modifier = Modifier.heightIn(min = 36.dp),
+            ) { Text(actionLabel) }
+        }
     }
 }
 
@@ -486,7 +580,7 @@ private fun RemindersSection(
     LedgerRow(
         title = stringResource(R.string.settings_card_bill_title),
         icon = painterResource(R.drawable.ic_category_card),
-        value = pluralStringResource(R.plurals.settings_card_bill_value, settings.cardBillDaysBefore, settings.cardBillDaysBefore),
+        summary = pluralStringResource(R.plurals.settings_card_bill_value, settings.cardBillDaysBefore, settings.cardBillDaysBefore),
         onClick = onCardBillClick,
         divider = true,
     )
@@ -541,14 +635,14 @@ private fun DocumentsSection(
     )
     LedgerRow(
         title = stringResource(R.string.settings_currency),
-        icon = painterResource(R.drawable.ic_category_receipt),
+        icon = painterResource(R.drawable.ic_payments),
         value = currency ?: stringResource(R.string.settings_currency_device, deviceCurrency),
         onClick = onCurrencyClick,
         divider = true,
     )
     LedgerRow(
         title = stringResource(R.string.settings_storage_used),
-        icon = painterResource(R.drawable.ic_folder_outlined),
+        icon = painterResource(R.drawable.ic_storage),
         value = usage?.let { size(it.totalBytes) } ?: stringResource(R.string.settings_storage_measuring),
         summary = usage?.let {
             stringResource(R.string.settings_storage_breakdown, size(it.filesBytes), size(it.databaseBytes), size(it.thumbnailBytes))

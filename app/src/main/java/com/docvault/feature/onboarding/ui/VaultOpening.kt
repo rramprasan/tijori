@@ -1,9 +1,8 @@
 package com.docvault.feature.onboarding.ui
 
-import android.graphics.drawable.AnimatedVectorDrawable
-import android.widget.ImageView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -26,13 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import com.docvault.R
+import com.docvault.core.designsystem.LocalReducedMotion
 import com.docvault.core.designsystem.Motion
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -45,8 +43,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 private val SplashCircle = 160.dp
 private val SplashIcon = 240.dp
 
-/** The vector's own animation (avd_vault_opening.xml) is ≤ 650 ms; then the hand-off. */
-private const val OPENING_ICON_MS = 660L
+/** How long the icon shows before the hand-off; it settles (a small pulse) meanwhile. */
+private const val OPENING_ICON_MS = 560L
+
+/** The settle pulse: up to this scale and back, inside [OPENING_ICON_MS]. */
+private const val OPENING_PULSE_SCALE = 1.04f
+private const val OPENING_PULSE_MS = 240
 
 /** The icon grows a little while the overlay fades and Home enters underneath. */
 private const val OPENING_EXIT_SCALE = 1.1f
@@ -54,10 +56,11 @@ private const val OPENING_EXIT_SCALE = 1.1f
 /**
  * "Opening the vault" (section 11, D1), the first launch after an install or update only (D70).
  *
- * Takes over from the Android 12+ splash screen looking exactly like it (window background, teal
+ * Takes over from the Android 12+ splash screen looking exactly like it (window background, sapphire
  * circle, launcher foreground), so [onShown] can remove the system splash without a visible cut.
- * Then the vector animates — the keyhole turns, the papers lift — and the overlay hands off to
- * Home: [onOpened] starts Home's entrance while the icon grows slightly and everything fades.
+ * Then the icon (the D137 artwork, a bitmap) settles with a small pulse — none with "Remove
+ * animations" — and the overlay hands off to Home: [onOpened] starts Home's entrance while the icon
+ * grows slightly and everything fades.
  * A tap skips ahead to the hand-off. Hidden from accessibility services (it lasts about a second).
  */
 @Composable
@@ -67,13 +70,11 @@ fun VaultOpening(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val shown by rememberUpdatedState(onShown)
     val opened by rememberUpdatedState(onOpened)
     val finished by rememberUpdatedState(onFinished)
-    val vector = remember(context) {
-        ContextCompat.getDrawable(context, R.drawable.avd_vault_opening) as AnimatedVectorDrawable
-    }
+    val reduced = LocalReducedMotion.current
+    val pulse = remember { Animatable(1f) }
     // The splash used the window background of the configuration's light / dark mode.
     val background = colorResource(if (isSystemInDarkTheme()) R.color.window_background_dark else R.color.window_background_light)
     val fade = remember { Animatable(1f) }
@@ -85,7 +86,12 @@ fun VaultOpening(
         withFrameNanos {}
         withFrameNanos {}
         shown()
-        vector.start()
+        if (!reduced) {
+            launch {
+                pulse.animateTo(OPENING_PULSE_SCALE, tween(OPENING_PULSE_MS / 2, easing = Motion.EmphasizedDecelerate))
+                pulse.animateTo(1f, tween(OPENING_PULSE_MS / 2, easing = Motion.EmphasizedAccelerate))
+            }
+        }
         withTimeoutOrNull(OPENING_ICON_MS) { snapshotFlow { skipped }.first { it } }
         opened()
         launch { grow.animateTo(OPENING_EXIT_SCALE, tween(Motion.DURATION_MEDIUM, easing = Motion.EmphasizedAccelerate)) }
@@ -106,15 +112,16 @@ fun VaultOpening(
             modifier = Modifier
                 .size(SplashCircle)
                 .graphicsLayer {
-                    scaleX = grow.value
-                    scaleY = grow.value
+                    scaleX = grow.value * pulse.value
+                    scaleY = grow.value * pulse.value
                 }
                 .clip(CircleShape)
                 .background(colorResource(R.color.ic_launcher_background)),
             contentAlignment = Alignment.Center,
         ) {
-            AndroidView(
-                factory = { ImageView(it).apply { setImageDrawable(vector) } },
+            Image(
+                painter = painterResource(R.drawable.ic_app_icon_large),
+                contentDescription = null,
                 modifier = Modifier.requiredSize(SplashIcon),
             )
         }

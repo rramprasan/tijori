@@ -33,12 +33,12 @@ import com.docvault.core.designsystem.ThemePreviews
 /** A newly selected tab icon grows from this scale. */
 private const val SELECT_FROM_SCALE = 0.85f
 
-/** The gold dot under the selected tab's label (section 11, rule 1). */
+/** The blue dot under the selected tab's label (section 11, rule 1). */
 private val DotRadius = 2.dp
 private val DotGap = 5.dp
 
 /**
- * The four tabs. The selected icon cross-fades outlined → filled and grows in slightly; a gold
+ * The four tabs. The selected icon cross-fades outlined → filled and grows in slightly; a blue
  * dot appears under its label (section 11 E). All of it in the graphics layer / draw phase.
  */
 @Composable

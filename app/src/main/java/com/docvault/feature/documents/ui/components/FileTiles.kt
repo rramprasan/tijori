@@ -40,7 +40,7 @@ val FileTileHeight = 160.dp
 
 /**
  * The "Add files" tile at the end of a file strip (Detail, Add / Edit). The colors can be changed
- * for a strip on the onyx ink header (Add / Edit), with an optional hairline [borderColor].
+ * for a strip on the navy ink header (Add / Edit), with an optional hairline [borderColor].
  */
 @Composable
 fun AddFilesTile(

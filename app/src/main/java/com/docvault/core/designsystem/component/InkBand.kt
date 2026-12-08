@@ -13,15 +13,15 @@ import com.docvault.core.designsystem.LocalBrandColors
 /** ≤ 8 % white light in the band's top corner. */
 private const val INK_LIGHT_ALPHA = 0.08f
 
-/** The gold rule under the band. */
+/** The blue rule under the band. */
 private const val INK_RULE_ALPHA = 0.6f
 
 /** Hairlines on the ink: button rings and the lines between stats. */
 const val INK_LINE_ALPHA = 0.16f
 
 /**
- * Paints the onyx "ink" band of the Ledger look (section 16) behind the content: two close tones,
- * a very soft light in the top-end corner and a thin gold rule along the bottom — a statement
+ * Paints the navy "ink" band of the Ledger look (section 16) behind the content: two close tones,
+ * a very soft light in the top-end corner and a thin blue rule along the bottom — a statement
  * header, not a floating card. Home's vault band and the Reminders band use it. The colors come
  * from [LocalBrandColors], so wallpaper colors never change them; put text on it in `onInk`.
  */

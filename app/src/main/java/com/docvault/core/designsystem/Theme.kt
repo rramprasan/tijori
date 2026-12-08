@@ -95,10 +95,10 @@ private val DarkColors = darkColorScheme(
 
 /**
  * DocVault theme. Every Material 3 color role is set for both schemes (D56), so components
- * that use the container roles (bottom bar, dialogs, menus, filled cards) stay warm stone (Onyx & Gold, section 16).
+ * that use the container roles (bottom bar, dialogs, menus, filled cards) stay cool slate (Sapphire Ledger, section 16).
  * [themeMode] and [dynamicColor] come from Settings (section 8). The brand palette is the
  * default; Material You ("Match wallpaper colors", Android 12+) is opt-in (section 11, Q1).
- * Also provides [LocalBrandColors] (gold signature and onyx ink, never replaced by wallpaper colors) and
+ * Also provides [LocalBrandColors] (blue signature and navy ink, never replaced by wallpaper colors) and
  * [LocalReducedMotion].
  */
 @Composable

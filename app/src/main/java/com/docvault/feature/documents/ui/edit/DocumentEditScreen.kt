@@ -154,13 +154,13 @@ import com.docvault.core.designsystem.component.ledgerFieldColors
 import java.util.Locale
 
 /**
- * Add / edit a document, laid out as a ledger (section 16): an onyx header with the files as the
- * same previews as Detail, closed by a gold rule; then what was found in them, and "Document",
+ * Add / edit a document, laid out as a ledger (section 16): an navy header with the files as the
+ * same previews as Detail, closed by a blue rule; then what was found in them, and "Document",
  * "Dates" (or the card) and "Details" as letter-spaced labels over fields written on hairline
  * rules; and a Save bar that stays above the keyboard. Same fields and behaviour as before.
  *
  * When adding, the screen grows out of the "Add document" FAB and shrinks back into it on cancel
- * (section 11, D4). A successful save shows the gold "saved" seal before closing (D5).
+ * (section 11, D4). A successful save shows the blue "saved" seal before closing (D5).
  *
  * @param onSaved called after a successful save (and the seal) with the document id and whether it was new.
  */
@@ -278,8 +278,8 @@ fun DocumentEditScreen(
 
     val showForm = !state.notFound && !state.isLoading
     val scrollState = rememberScrollState()
-    // The onyx header: the bar stays, the file band under it scrolls away. Once the band is gone
-    // the bar takes its gold rule, so the header still ends on a line.
+    // The navy header: the bar stays, the file band under it scrolls away. Once the band is gone
+    // the bar takes its blue rule, so the header still ends on a line.
     var bandHeight by remember { mutableIntStateOf(0) }
     val bandGone by remember { derivedStateOf { bandHeight == 0 || scrollState.value >= bandHeight } }
     // The ink runs under the status bar in both themes, so its icons are light.
@@ -394,15 +394,15 @@ fun DocumentEditScreen(
     }
 }
 
-/** The gold rule that closes the onyx header, as on Home's vault band. */
+/** The blue rule that closes the navy header, as on Home's vault band. */
 private const val HEADER_RULE_ALPHA = 0.6f
 
 /** File names and quiet text on the ink. */
 private const val ON_INK_MUTED_ALPHA = 0.72f
 
 /**
- * The bar of the onyx header (section 16, Ledger): the back arrow and the screen's name on the
- * brand ink, running up under the status bar. It shows the header's gold rule ([ruled]) once the
+ * The bar of the navy header (section 16, Ledger): the back arrow and the screen's name on the
+ * brand ink, running up under the status bar. It shows the header's blue rule ([ruled]) once the
  * file band under it has scrolled away, or when there is no band.
  */
 @Composable
@@ -466,7 +466,7 @@ private fun SaveBar(enabled: Boolean, onSave: () -> Unit) {
 }
 
 /**
- * The form as a ledger (section 16): the files on the onyx header band, then what was found in
+ * The form as a ledger (section 16): the files on the navy header band, then what was found in
  * them, then "Document", the card or "Dates", and "Details" as letter-spaced section labels with
  * their fields written on hairline rules straight on the page — no filled boxes.
  */
@@ -846,8 +846,8 @@ private fun FavoriteRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
 }
 
 /**
- * The files, in the onyx header under the bar (section 16, Ledger): the same 120 × 160 previews as
- * Detail, with a remove button, then the "Add files" tile, on the brand ink and closed by a thin gold
+ * The files, in the navy header under the bar (section 16, Ledger): the same 120 × 160 previews as
+ * Detail, with a remove button, then the "Add files" tile, on the brand ink and closed by a thin blue
  * rule. The pages read as paper on the ink. The ink comes from [LocalBrandColors], so wallpaper
  * colors never change it.
  */

@@ -122,7 +122,7 @@ fun AskNotificationPermissionOnce(access: NotificationAccess, hasReminders: Bool
 
 /**
  * A gentle notice shown while reminders exist but notifications can't be shown (section 16): a soft
- * gold strip with a bell, the reason and "Turn on" — right above the reminders, not in Settings.
+ * blue strip with a bell, the reason and "Turn on" — right above the reminders, not in Settings.
  */
 @Composable
 fun NotificationsOffBanner(onTurnOn: () -> Unit, modifier: Modifier = Modifier) {

@@ -35,7 +35,7 @@ import com.docvault.core.designsystem.sharedContainer
 private const val FAB_SCROLL_THRESHOLD = 1f
 
 /**
- * "Add document" (section 16): solid primary (onyx in light, gold in dark), the screen's one
+ * "Add document" (section 16): solid primary (navy in light, blue in dark), the screen's one
  * primary action. Extended on top and while scrolling up, just the icon while scrolling down; the
  * label fades and the width follows ([Motion] tokens; snaps with "Remove animations").
  * Add document grows out of it and shrinks back into it (D4).

@@ -55,7 +55,7 @@ private var lightStatusBarRequests = 0
 
 /**
  * Light status bar icons while this is shown — for a screen whose top runs dark content under the
- * status bar in both themes (the onyx bands of Home and Reminders, section 16). The navigation bar
+ * status bar in both themes (the navy bands of Home and Reminders, section 16). The navigation bar
  * is left alone. When the last one leaves, the icons go back to the theme's: dark on a light theme
  * ([lightTheme]). Counted, so Home leaving after Reminders arrived doesn't turn them dark again.
  */
