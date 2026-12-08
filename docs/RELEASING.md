@@ -69,3 +69,53 @@ Then:
 
 1. If you changed what the app does with data, update [`privacy-policy.md`](privacy-policy.md).
 2. Commit: `git commit -am "Release 1.0.1"`.
+3. Tag and push (next section).
+
+## 5. Publish on GitHub Releases
+
+Releases are built by GitHub Actions ([`.github/workflows/release.yml`](../.github/workflows/release.yml)) when you push a tag that matches the version:
+
+```powershell
+git tag v1.0.1
+git push origin main v1.0.1
+```
+
+The workflow:
+
+1. decodes the keystore from the secrets below into a temporary file,
+2. builds and signs the split APKs and the app bundle,
+3. checks that the tag equals `v<versionName>` and that the APKs are **not** debug-signed,
+4. creates the GitHub Release with `Tijori-<version>-arm64.apk`, `Tijori-<version>-armv7.apk`, `Tijori-<version>.aab` and `SHA256SUMS.txt`, with the checksums (and the changelog, if there is one) in the release notes,
+5. deletes the decoded keystore.
+
+The R8 `mapping.txt` is saved as a workflow artifact (`mapping-<version>`, on the workflow run's page) for 90 days. **Download it and keep it with your release backups**: it's the only way to turn an obfuscated stack trace from the in-app crash log back into readable code.
+
+If the workflow fails before the release is created, fix the problem, then move the tag and push it again:
+
+```powershell
+git tag -f v1.0.1
+git push -f origin v1.0.1
+```
+
+### Secrets the workflow needs
+
+Add these once in the GitHub repository under **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret | Value |
+|---|---|
+| `KEYSTORE_BASE64` | The keystore file encoded as base64 (see below) |
+| `KEYSTORE_PASSWORD` | The keystore password |
+| `KEY_ALIAS` | `tijori` |
+| `KEY_PASSWORD` | The key password (same as the keystore password for PKCS12) |
+
+Avoid backslashes (`\`) in the passwords: the build reads them from a `.properties` file, where a backslash is an escape character.
+
+To make the base64 text on Windows and copy it to the clipboard:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\keys\tijori-release.jks")) | Set-Clipboard
+```
+
+On macOS / Linux: `base64 -i tijori-release.jks | pbcopy` (or `base64 -w0 tijori-release.jks`).
+
+Paste it as the value of `KEYSTORE_BASE64`, then clear the clipboard. GitHub never shows a secret again after you save it, and the workflow deletes the decoded keystore when it finishes.

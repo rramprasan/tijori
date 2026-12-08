@@ -97,10 +97,13 @@ android {
     // One APK per CPU type (section 12, D100): the bundled text recognizer's native library is
     // ~11 MB per type, so one APK with all of them would be ~54 MB. arm64-v8a = almost every phone
     // since 2017, armeabi-v7a = older 32-bit phones, x86_64 = the emulator. App bundles for the
-    // Play Store ignore this and are split per phone by Play itself.
+    // Play Store don't need this: Play splits them per phone itself. AGP can't build a bundle while
+    // ABI splits are on (issuetracker.google.com/402800800), so they're turned off when a bundle
+    // task is requested; build APKs and the bundle in separate Gradle runs.
+    val buildingBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
     splits {
         abi {
-            isEnable = true
+            isEnable = !buildingBundle
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = false

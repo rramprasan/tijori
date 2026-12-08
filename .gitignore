@@ -23,3 +23,8 @@ keystore.properties
 /docs/STANDARD_PROMPT.md
 /docs/PROGRESS.md
 /docs/sections/
+
+# Built apps are published as GitHub Release assets, never committed (docs/RELEASING.md).
+/apk/
+*.apk
+*.aab
