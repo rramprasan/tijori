@@ -22,13 +22,17 @@ val appVersionPatch = 0
 //   storePassword=…
 //   keyAlias=tijori
 //   keyPassword=…
-// Without it, release builds are signed with the debug key so they can still be installed and
-// smoke-tested locally; such an APK must never be published (Play rejects debug-signed bundles).
+// See docs/RELEASING.md. Without it, any release build (assembleRelease, bundleRelease, …) FAILS,
+// so a debug-signed APK can't be published by accident. To smoke-test a release build locally
+// without the real key, opt in explicitly:  ./gradlew assembleRelease -PallowDebugSigning=true
+// Such an APK must never be published (Play rejects debug-signed bundles, and phones can't update
+// from it to a properly signed build).
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("keystore.properties")
     if (file.isFile) file.inputStream().use(::load)
 }
 val hasReleaseKeystore = keystoreProperties.getProperty("storeFile") != null
+val allowDebugSigning = providers.gradleProperty("allowDebugSigning").orNull.toBoolean()
 
 android {
     namespace = "com.docvault"
@@ -68,11 +72,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                logger.warn("keystore.properties not found: release build is signed with the DEBUG key (local testing only).")
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasReleaseKeystore -> signingConfigs.getByName("release")
+                allowDebugSigning -> {
+                    logger.warn("-PallowDebugSigning=true: release build is signed with the DEBUG key (local testing only, never publish it).")
+                    signingConfigs.getByName("debug")
+                }
+                else -> null // checkReleaseSigning (below) stops the build before anything is packaged.
             }
         }
     }
@@ -101,6 +107,26 @@ android {
         }
     }
 }
+
+// Fails every release build early when there is no release keystore (see "Release signing" above).
+val checkReleaseSigning by tasks.registering {
+    group = "verification"
+    description = "Fails the release build when keystore.properties is missing (unless -PallowDebugSigning=true)."
+    val signingOk = hasReleaseKeystore || allowDebugSigning
+    doLast {
+        if (!signingOk) {
+            throw GradleException(
+                "Release signing is not set up: keystore.properties was not found in the project root.\n" +
+                    "Create it as described in docs/RELEASING.md, or, for a local test build only, " +
+                    "run with -PallowDebugSigning=true to sign with the debug key.",
+            )
+        }
+    }
+}
+// Hooked to the tasks that shrink, package and sign a release APK / bundle (not to preReleaseBuild,
+// so `./gradlew test`, which also compiles the release variant for unit tests, still works).
+val releaseOutputTasks = setOf("minifyReleaseWithR8", "packageRelease", "packageReleaseBundle", "signReleaseBundle")
+tasks.matching { it.name in releaseOutputTasks }.configureEach { dependsOn(checkReleaseSigning) }
 
 kotlin {
     compilerOptions {

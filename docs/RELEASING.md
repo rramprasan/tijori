@@ -1,0 +1,71 @@
+# Releasing Tijori
+
+How to sign, version and publish a release. Read the keystore part carefully: **if you lose the release key, no phone that has Tijori installed can ever be updated again** (they would have to uninstall, which deletes their data, unless they made a backup first).
+
+## 1. Create the release keystore (once)
+
+Use `keytool`, which comes with every JDK (also inside Android Studio at `jbr/bin/keytool`). Run it **outside the repository folder**:
+
+```powershell
+keytool -genkeypair -v `
+  -keystore "$HOME\keys\tijori-release.jks" `
+  -storetype PKCS12 `
+  -alias tijori `
+  -keyalg RSA -keysize 4096 `
+  -validity 10000
+```
+
+- It asks for a keystore password and your name / organisation (the name is visible to anyone who inspects the APK; a real name or a project name is fine).
+- With a PKCS12 keystore the key password is the same as the keystore password.
+- `-validity 10000` is about 27 years. Google Play requires the key to be valid until at least 22 October 2033.
+
+## 2. Keep it safe and back it up
+
+The keystore file and its passwords are the only things that let you publish updates.
+
+- **Never** put the `.jks` file or the passwords in the repository. `.gitignore` already ignores `keystore.properties`, `*.jks` and `*.keystore`, but keep the file outside the project folder anyway.
+- Make **at least two backups in different places**, for example:
+  1. an encrypted USB drive or external disk kept at home, and
+  2. your password manager (most can store a file attachment) or an encrypted cloud folder.
+- Store the keystore password and the alias (`tijori`) next to each backup, in the password manager.
+- Check the backups once in a while: `keytool -list -v -keystore <backup copy>` should ask for the password and show the `tijori` alias.
+
+**Google Play.** When you create the app in Play Console, opt in to **Play App Signing**. Google then keeps the real *app signing key*, and the key above becomes your *upload key*. If you ever lose the upload key, Google can reset it after you prove who you are; that is a safety net for Play users only. Copies installed from GitHub Releases are signed with *your* key and can only be updated with that same key, so the backups above still matter.
+
+## 3. Point the build at the keystore
+
+Create `keystore.properties` in the project root (it is git-ignored):
+
+```properties
+storeFile=C:/Users/<you>/keys/tijori-release.jks
+storePassword=<keystore password>
+keyAlias=tijori
+keyPassword=<keystore password>
+```
+
+Use forward slashes in the path. Now `./gradlew assembleRelease` and `./gradlew bundleRelease` sign with the release key.
+
+Without `keystore.properties` every release build **fails on purpose**, so a debug-signed APK can't be published by accident. To try a release build locally without the real key (R8, shrinking, size checks), opt in explicitly. Never publish what this produces:
+
+```powershell
+./gradlew assembleRelease -PallowDebugSigning=true
+```
+
+## 4. Bump the version
+
+The version lives at the top of [`app/build.gradle.kts`](../app/build.gradle.kts):
+
+```kotlin
+val appVersionMajor = 1
+val appVersionMinor = 0
+val appVersionPatch = 0
+```
+
+- `versionName` is `MAJOR.MINOR.PATCH` (what users see in Settings → About).
+- `versionCode` is computed as `MAJOR*10000 + MINOR*100 + PATCH`, so 1.0.0 → 10000, 1.0.1 → 10001, 1.2.0 → 10200. Android and Play refuse an update whose `versionCode` is not higher than the installed one, so **bump before every release**, and keep MINOR and PATCH below 100.
+- Bug fixes only: PATCH + 1. New features: MINOR + 1, PATCH = 0. Big changes: MAJOR + 1, the others 0.
+
+Then:
+
+1. If you changed what the app does with data, update [`privacy-policy.md`](privacy-policy.md).
+2. Commit: `git commit -am "Release 1.0.1"`.
