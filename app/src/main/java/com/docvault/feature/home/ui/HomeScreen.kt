@@ -7,17 +7,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Stable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.ui.geometry.CornerRadius
-import com.docvault.core.designsystem.cardSurface
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,9 +40,8 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -53,10 +50,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,13 +65,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -81,11 +83,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.vectorResource
@@ -100,14 +105,14 @@ import com.docvault.core.designsystem.Motion
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.FabCornerRadius
 import com.docvault.core.designsystem.SharedKeys
-import com.docvault.core.designsystem.animateListItem
 import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.designsystem.component.HomeSkeleton
+import com.docvault.core.designsystem.component.LightStatusBarIcons
 import com.docvault.core.designsystem.component.LoadingContent
 import com.docvault.core.designsystem.component.RollingNumber
-import com.docvault.core.designsystem.component.ScrollToStartOnChange
 import com.docvault.core.designsystem.numeralLarge
+import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.pressScale
 import com.docvault.core.designsystem.sharedContainer
 import com.docvault.core.designsystem.tabularNumbers
@@ -120,51 +125,49 @@ import com.docvault.feature.categories.ui.CategoryIcons
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.ExpiryStatus
 import com.docvault.feature.documents.domain.ExpiryUrgency
-import com.docvault.feature.documents.ui.components.DocumentCard
-import com.docvault.feature.documents.ui.components.DocumentCardCorner
+import com.docvault.feature.documents.ui.components.expiryWords
 import com.docvault.feature.documents.ui.components.SAVED_HIGHLIGHT_MS
 import com.docvault.feature.documents.ui.components.PreviewSamples
 import com.docvault.feature.documents.ui.components.urgencyIcon
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.TextStyle as DateTextStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val CATEGORY_COLUMNS = 3
-
-/** Large text (accessibility font sizes): two wider tiles per row so names and counts fit. */
-private const val CATEGORY_COLUMNS_LARGE_TEXT = 2
+/** The category index (section 16, Ledger): two columns, one with large text so names fit. */
+private const val CATEGORY_COLUMNS = 2
+private const val CATEGORY_COLUMNS_LARGE_TEXT = 1
 private const val LARGE_FONT_SCALE = 1.3f
 
-/** Category tint over the tile surface (section 10: ~12 %). */
-private const val CATEGORY_TINT_ALPHA = 0.12f
+/** Home lists at most this many expiring documents; "See all" opens the rest. */
+private const val EXPIRING_ROWS = 5
 
-private val ExpiringCardWidth = 200.dp
-private val FavoriteCardWidth = 260.dp
+/** Home shows at most this many favorites as tiles (2 × 2); "See all" opens the rest. */
+private const val FAVORITE_TILES = 4
+
+/** The Recent timeline on Home is a short log; "See all" opens the full list. */
+private const val RECENT_ROWS = 3
 
 /** Bottom padding so the last item can scroll above the extended FAB. */
 private val FabClearance = 96.dp
 
-/** Lazy list keys of the first items; the hero's position drives the collapsing header. */
-private const val KEY_GREETING = "greeting"
+/** Lazy list key of the vault band; its position drives the collapsing header. */
 private const val KEY_HERO = "summary"
 
-/** The small top bar appears once this much of the hero has scrolled away. */
+/** The small top bar appears once this much of the band has scrolled away. */
 private const val HERO_COLLAPSED_AT = 0.6f
 
-/** The hero shrinks to 94 % while it scrolls away (and fades out). */
-private const val HERO_MIN_SCALE = 0.94f
-
-/** Opening entrance (D1): the hero grows from this scale, the sections below rise this far. */
-private const val ENTRANCE_HERO_SCALE = 0.94f
+/** Opening entrance (D1): the band fades in, the sections below rise this far. */
 private val EntranceRise = 12.dp
 
 /**
- * The sections a document card can be in. A document can be in several at once; only the card in
- * the section the user tapped grows into the document's page (shared keys must be unique, D3).
+ * The sections a document can be in. A document can be in several at once; only the one in the
+ * section the user tapped grows into the document's page (shared keys must be unique, D3).
  */
 private const val SECTION_EXPIRING = "expiring"
 private const val SECTION_FAVORITES = "favorites"
@@ -173,23 +176,28 @@ private const val SECTION_RECENT = "recent"
 /** Scroll distance per event (px) that counts as a direction change for the FAB. */
 private const val FAB_SCROLL_THRESHOLD = 1f
 
-
-/** Navy "ink" behind the vault card: ≤ 8 % white light in the top corner, an 8 % white edge. */
+/** Onyx "ink" of the vault band: ≤ 8 % white light in the top corner. */
 private const val HERO_LIGHT_ALPHA = 0.08f
-private const val HERO_EDGE_ALPHA = 0.08f
 
-/** The emerald status pill's fill (section 15). */
+/** The gold rule under the vault band (section 16). */
+private const val BAND_RULE_ALPHA = 0.6f
+
+/** Hairlines on the band: the search button's ring and the lines between stats. */
+private const val BAND_LINE_ALPHA = 0.16f
+
+/** The gold status pill's fill. */
 private const val STATUS_PILL_ALPHA = 0.14f
 
-/** The "Expiring soon" bar is full at this many days left and empty on the day. */
-private const val BAR_FULL_DAYS = 30f
-private val BarHeight = 6.dp
-private val CardIconTile = 40.dp
+/** The date column of an expiring row and the dotted leaders of the category index. */
+private val DateColumnWidth = 48.dp
+private const val LEADER_ALPHA = 0.55f
 
 /**
- * Home: greeting, the vault hero (wordmark + stats), search pill, expiring soon (with days-left
- * rings), category grid, favorites and recent documents, plus "Add document". The hero collapses
- * into a small top bar on scroll and the FAB shrinks to its icon while scrolling down.
+ * Home, laid out like a statement (section 16, Ledger) instead of a stack of cards: a full-width
+ * onyx vault band (greeting, wordmark, Search, stats) under the status bar, then expiring documents
+ * as dated rows, the categories as an index with counts, favorites and recent documents as rows, plus
+ * "Add document". The band gives way to a small top bar on scroll and the FAB shrinks to its icon
+ * while scrolling down.
  */
 @Composable
 fun HomeScreen(
@@ -247,8 +255,8 @@ fun HomeScreen(
 }
 
 /**
- * Home's opening entrance (section 11, D1): the hero scales up from [ENTRANCE_HERO_SCALE] and
- * fades in while the sections below rise [EntranceRise], staggered (step 0 = greeting + hero,
+ * Home's opening entrance (section 11, D1): the vault band fades in while the sections below rise
+ * [EntranceRise], staggered (step 0 = the band,
  * then one step per section, at most [Motion.STAGGER_MAX]). Every step uses the signature spring.
  * Values are read in graphics layers only. Fully shown unless [hidden] / [play] say otherwise.
  */
@@ -317,6 +325,10 @@ private fun HomeContent(
     }
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
     val heroCollapsed by remember { derivedStateOf { listState.heroCollapse() > HERO_COLLAPSED_AT } }
+    // The onyx band runs under the status bar, so its icons are light until the small bar takes over.
+    if (!state.isLoading && !heroCollapsed) {
+        LightStatusBarIcons(lightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f)
+    }
 
     Scaffold(
         modifier = modifier.nestedScroll(fabScroll),
@@ -342,7 +354,8 @@ private fun HomeContent(
                 entrance = entrance,
                 countUp = countUp,
                 highlightedDocumentId = highlightedDocumentId,
-                modifier = Modifier.fillMaxSize().padding(top = topInset),
+                topInset = topInset,
+                modifier = Modifier.fillMaxSize(),
             )
             // The small bar exists only while content is under it, so it is always on surfaceContainer.
             AnimatedVisibility(
@@ -392,9 +405,10 @@ private fun HomeList(
     entrance: HomeEntrance,
     highlightedDocumentId: Long?,
     modifier: Modifier = Modifier,
+    topInset: Dp = 0.dp,
     countUp: State<Float> = remember { mutableFloatStateOf(1f) },
 ) {
-    // The section of the card that was tapped (kept when coming back, so the page shrinks into it).
+    // The section of the row or card that was tapped (kept when coming back, so the page shrinks into it).
     var sharedSection by rememberSaveable { mutableStateOf<String?>(null) }
     val openFrom: (String, Long) -> Unit = { section, id ->
         sharedSection = section
@@ -402,49 +416,27 @@ private fun HomeList(
     }
     val categoryColumns =
         if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) CATEGORY_COLUMNS_LARGE_TEXT else CATEGORY_COLUMNS
+    val edge = Modifier.padding(horizontal = Dimens.screenPadding)
+    // No side padding on the list: the band and the horizontal rows run edge to edge.
     LazyColumn(
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(
-            start = Dimens.screenPadding,
-            end = Dimens.screenPadding,
-            top = Dimens.space8,
-            bottom = FabClearance,
-        ),
+        contentPadding = PaddingValues(bottom = FabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
     ) {
-        item(key = KEY_GREETING) {
-            Greeting(
-                today = state.today,
-                modifier = Modifier.graphicsLayer { alpha = entrance.progress(0).coerceIn(0f, 1f) },
-            )
-        }
         item(key = KEY_HERO) {
-            VaultHero(
+            VaultBand(
+                today = state.today,
+                topInset = topInset,
                 documentCount = state.documentCount,
                 expiringCount = state.expiringCount,
                 expiredCount = state.expiredCount,
                 onOpenAll = actions.onOpenAllDocuments,
                 onOpenExpiring = actions.onOpenExpiring,
                 onOpenExpired = actions.onOpenExpired,
+                onSearch = actions.onSearch,
                 countUp = countUp,
-                // Shrinks and fades while it scrolls away; read in the layer, so no recomposition.
-                // The opening entrance (D1) grows it from 0.94 the same way.
-                modifier = Modifier.graphicsLayer {
-                    val collapse = listState.heroCollapse()
-                    val entered = entrance.progress(0)
-                    alpha = (1f - collapse) * entered.coerceIn(0f, 1f)
-                    val scale = (1f - (1f - HERO_MIN_SCALE) * collapse) *
-                        (ENTRANCE_HERO_SCALE + (1f - ENTRANCE_HERO_SCALE) * entered)
-                    scaleX = scale
-                    scaleY = scale
-                },
-            )
-        }
-        item(key = "search") {
-            SearchPill(
-                onClick = actions.onSearch,
-                modifier = Modifier.entranceRise(entrance, step = 1).padding(top = Dimens.space4),
+                modifier = Modifier.graphicsLayer { alpha = entrance.progress(0).coerceIn(0f, 1f) },
             )
         }
         // Section 14: Everyone · each person · Shared, only once a family member exists (D102).
@@ -454,8 +446,7 @@ private fun HomeList(
                     people = state.people,
                     selected = state.personFilter,
                     onSelect = actions.onPersonFilter,
-                    contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.entranceRise(entrance, step = 1),
+                    modifier = Modifier.entranceRise(entrance, step = 1).padding(top = Dimens.space8),
                 )
             }
         }
@@ -469,7 +460,7 @@ private fun HomeList(
                     actionLabel = stringResource(R.string.action_add_document),
                     onAction = actions.onAddDocument,
                     hero = true,
-                    modifier = Modifier.entranceRise(entrance, step = 2),
+                    modifier = Modifier.entranceRise(entrance, step = 2).then(edge),
                 )
             }
         } else if (state.documentCount == 0) {
@@ -490,29 +481,31 @@ private fun HomeList(
                     },
                     actionLabel = stringResource(R.string.action_add_document),
                     onAction = actions.onAddDocument,
-                    modifier = Modifier.entranceRise(entrance, step = 2),
+                    modifier = Modifier.entranceRise(entrance, step = 2).then(edge),
                 )
             }
         }
 
         if (state.expiringSoon.isNotEmpty()) {
             item(key = "expiring_header") {
-                SectionHeader(stringResource(R.string.home_expiring_soon), modifier = Modifier.entranceRise(entrance, step = 2))
+                SectionHeader(
+                    title = stringResource(R.string.home_expiring_soon),
+                    actionLabel = stringResource(R.string.action_see_all),
+                    onAction = actions.onOpenExpiring,
+                    modifier = Modifier.entranceRise(entrance, step = 2),
+                )
             }
-            item(key = "expiring_row") {
-                LazyRow(
-                    state = rememberRowStartingAtFirst(state.expiringSoon.first().id),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-                    modifier = Modifier.entranceRise(entrance, step = 3),
-                ) {
-                    items(state.expiringSoon, key = { it.id }) { document ->
-                        ExpiringCard(
+            item(key = "expiring_rows") {
+                // One item, so the rows sit together on their dividers (no list gap between them).
+                Column(Modifier.entranceRise(entrance, step = 3).then(edge)) {
+                    state.expiringSoon.take(EXPIRING_ROWS).forEachIndexed { index, document ->
+                        ExpiryRow(
                             document = document,
                             category = state.categoriesById[document.categoryId],
                             today = state.today,
                             onClick = { openFrom(SECTION_EXPIRING, document.id) },
+                            divider = index > 0,
                             sharedElements = sharedSection == SECTION_EXPIRING,
-                            modifier = animateListItem(),
                         )
                     }
                 }
@@ -527,20 +520,13 @@ private fun HomeList(
                 modifier = Modifier.entranceRise(entrance, step = 4),
             )
         }
-        items(state.categories.chunked(categoryColumns), key = { row -> "cat_" + row.first().id }) { row ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-                modifier = Modifier.entranceRise(entrance, step = 5),
-            ) {
-                row.forEach { category ->
-                    CategoryTile(
-                        category = category,
-                        onClick = { actions.onOpenCategory(category.id) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                repeat(categoryColumns - row.size) { Spacer(Modifier.weight(1f)) }
-            }
+        item(key = "categories_index") {
+            CategoryIndex(
+                categories = state.categories,
+                columns = categoryColumns,
+                onOpenCategory = actions.onOpenCategory,
+                modifier = Modifier.entranceRise(entrance, step = 5).then(edge),
+            )
         }
 
         if (state.favorites.isNotEmpty()) {
@@ -552,27 +538,17 @@ private fun HomeList(
                     modifier = Modifier.entranceRise(entrance, step = 5),
                 )
             }
-            item(key = "favorites_row") {
-                LazyRow(
-                    state = rememberRowStartingAtFirst(state.favorites.first().id),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-                    modifier = Modifier.entranceRise(entrance, step = 5),
-                ) {
-                    items(state.favorites, key = { it.id }) { document ->
-                        DocumentCard(
-                            document = document,
-                            category = state.categoriesById[document.categoryId],
-                            cover = state.covers[document.id],
-                            card = state.cards[document.id],
-                            onClick = { openFrom(SECTION_FAVORITES, document.id) },
-                            today = state.today,
-                            sharedElements = sharedSection == SECTION_FAVORITES,
-                            justSaved = document.id == highlightedDocumentId,
-                            person = document.personId?.let(state.peopleById::get),
-                            modifier = animateListItem(Modifier.width(FavoriteCardWidth)),
-                        )
-                    }
-                }
+            item(key = "favorites_tiles") {
+                FavoriteTiles(
+                    documents = state.favorites.take(FAVORITE_TILES),
+                    categoriesById = state.categoriesById,
+                    cards = state.cards,
+                    columns = categoryColumns,
+                    onOpen = { openFrom(SECTION_FAVORITES, it) },
+                    sharedElements = sharedSection == SECTION_FAVORITES,
+                    highlightedDocumentId = highlightedDocumentId,
+                    modifier = Modifier.entranceRise(entrance, step = 5).then(edge),
+                )
             }
         }
 
@@ -585,18 +561,19 @@ private fun HomeList(
                     modifier = Modifier.entranceRise(entrance, step = 5),
                 )
             }
-            items(state.recent, key = { "recent_" + it.id }) { document ->
-                DocumentCard(
-                    document = document,
-                    category = state.categoriesById[document.categoryId],
-                    cover = state.covers[document.id],
-                    card = state.cards[document.id],
-                    onClick = { openFrom(SECTION_RECENT, document.id) },
+            item(key = "recent_timeline") {
+                RecentTimeline(
+                    documents = state.recent.take(RECENT_ROWS),
+                    categoriesById = state.categoriesById,
+                    peopleById = state.peopleById,
                     today = state.today,
+                    onOpen = { openFrom(SECTION_RECENT, it) },
                     sharedElements = sharedSection == SECTION_RECENT,
-                    justSaved = document.id == highlightedDocumentId,
-                    person = document.personId?.let(state.peopleById::get),
-                    modifier = animateListItem(Modifier.entranceRise(entrance, step = 5)),
+                    highlightedDocumentId = highlightedDocumentId,
+                    modifier = Modifier
+                        .entranceRise(entrance, step = 5)
+                        .then(edge)
+                        .animateContentSize(Motion.tween(LocalReducedMotion.current, Motion.DURATION_MEDIUM)),
                 )
             }
         }
@@ -613,22 +590,18 @@ private fun HomeList(
  */
 private fun LazyListState.heroCollapse(): Float {
     val hero = layoutInfo.visibleItemsInfo.firstOrNull { it.key == KEY_HERO }
-        ?: return if (firstVisibleItemIndex > 1) 1f else 0f
+        ?: return if (firstVisibleItemIndex > 0) 1f else 0f
     if (hero.size <= 0) return 0f
     return (-hero.offset.toFloat() / hero.size).coerceIn(0f, 1f)
 }
 
-/** A row state that jumps back to the start when a different document becomes first (e.g. after a date edit). */
-@Composable
-private fun rememberRowStartingAtFirst(firstId: Long): LazyListState {
-    val listState = rememberLazyListState()
-    ScrollToStartOnChange(listState, key = firstId.toString())
-    return listState
-}
-
 /** "Good morning · Saturday, 5 December": quiet text that makes Home feel alive without data. */
 @Composable
-private fun Greeting(today: LocalDate, modifier: Modifier = Modifier) {
+private fun Greeting(
+    today: LocalDate,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
     val context = LocalContext.current
     val hour = remember(today) { LocalTime.now().hour }
     val greeting = stringResource(
@@ -649,39 +622,42 @@ private fun Greeting(today: LocalDate, modifier: Modifier = Modifier) {
     Text(
         text = stringResource(R.string.home_greeting_with_date, greeting, date),
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = Dimens.space4, vertical = Dimens.space4),
+        color = color,
+        modifier = modifier,
     )
 }
 
 /**
- * The vault card (section 15, Midnight Vault): a navy "ink" card — two close tones, a very soft
- * light in the top corner and a hairline edge — with the shield + "Tijori" wordmark, an
- * "Encrypted · Offline" status pill (the brand's one emerald moment on Home), and the vault's state
- * as big numerals that open the matching lists (D58). Stats that are 0 are hidden; an empty vault
- * shows a short tagline. The ink comes from [LocalBrandColors], so wallpaper colors never change it.
+ * The vault band (section 16, Ledger): full width and running up under the status bar, in the onyx
+ * "ink" (two close tones and a very soft light in the top corner) and closed by a thin gold rule —
+ * a statement header, not a floating card. It holds the greeting, the shield + "Tijori" wordmark
+ * with Search, the "Encrypted · Offline" pill, and the vault's state as numerals in columns that
+ * open the matching lists (D58). Stats that are 0 are hidden; an empty vault shows a short tagline.
+ * The ink comes from [LocalBrandColors], so wallpaper colors never change it.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VaultHero(
+private fun VaultBand(
+    today: LocalDate,
     documentCount: Int,
     expiringCount: Int,
     expiredCount: Int,
     onOpenAll: () -> Unit,
     onOpenExpiring: () -> Unit,
     onOpenExpired: () -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    topInset: Dp = 0.dp,
     countUp: State<Float> = remember { mutableFloatStateOf(1f) },
 ) {
     val brand = LocalBrandColors.current
     val ink = brand.ink
     val onInk = brand.onInk
     val inkDeep = brand.inkDeep
-    Box(
+    val rule = brand.signatureOnInk.copy(alpha = BAND_RULE_ALPHA)
+    val line = onInk.copy(alpha = BAND_LINE_ALPHA)
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .border(Dimens.hairline, Color.White.copy(alpha = HERO_EDGE_ALPHA), MaterialTheme.shapes.large)
             .drawWithCache {
                 val tones = Brush.linearGradient(listOf(ink, inkDeep), start = Offset.Zero, end = Offset(size.width, size.height))
                 val light = Brush.radialGradient(
@@ -689,70 +665,80 @@ private fun VaultHero(
                     center = Offset(size.width, 0f),
                     radius = size.maxDimension * 0.75f,
                 )
+                val ruleHeight = Dimens.hairline.toPx()
                 onDrawBehind {
                     drawRect(tones)
                     drawRect(light)
+                    drawRect(rule, topLeft = Offset(0f, size.height - ruleHeight), size = Size(size.width, ruleHeight))
                 }
-            },
+            }
+            .padding(top = topInset)
+            .padding(horizontal = Dimens.screenPadding + Dimens.space4)
+            .padding(top = Dimens.space8, bottom = Dimens.space24),
     ) {
         CompositionLocalProvider(LocalContentColor provides onInk) {
-            Column(Modifier.padding(start = Dimens.space24, end = Dimens.space24, top = 20.dp, bottom = 20.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_category_shield),
-                        contentDescription = null,
-                        tint = brand.signatureOnInk,
-                        modifier = Modifier.size(28.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.semantics { heading() },
-                    )
+            Greeting(today = today, color = onInk.copy(alpha = 0.72f))
+            Row(
+                modifier = Modifier.padding(top = Dimens.space8),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_category_shield),
+                    contentDescription = null,
+                    tint = brand.signatureOnInk,
+                    modifier = Modifier.size(28.dp),
+                )
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                IconButton(onClick = onSearch, modifier = Modifier.border(Dimens.hairline, line, CircleShape)) {
+                    Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search_title))
                 }
-                VaultStatusPill(dot = brand.signatureOnInk, modifier = Modifier.padding(top = Dimens.space12))
-                if (documentCount == 0) {
-                    Text(
-                        text = stringResource(R.string.home_tagline),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = onInk.copy(alpha = 0.8f),
-                        modifier = Modifier.padding(top = Dimens.space16, bottom = Dimens.space4),
+            }
+            VaultStatusPill(dot = brand.signatureOnInk, modifier = Modifier.padding(top = Dimens.space12))
+            if (documentCount == 0) {
+                Text(
+                    text = stringResource(R.string.home_tagline),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = onInk.copy(alpha = 0.8f),
+                    modifier = Modifier.padding(top = Dimens.space16),
+                )
+            } else {
+                Row(Modifier.fillMaxWidth().padding(top = 20.dp).height(IntrinsicSize.Min)) {
+                    LedgerStat(
+                        count = documentCount,
+                        label = pluralStringResource(R.plurals.home_stat_label_documents, documentCount),
+                        onClick = onOpenAll,
+                        countUp = countUp,
+                        first = true,
+                        modifier = Modifier.weight(1f),
                     )
-                } else {
-                    FlowRow(
-                        modifier = Modifier.padding(top = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
-                        verticalArrangement = Arrangement.spacedBy(Dimens.space8),
-                    ) {
-                        HeroStat(
-                            count = documentCount,
-                            label = pluralStringResource(R.plurals.home_stat_label_documents, documentCount),
-                            onClick = onOpenAll,
+                    if (expiringCount > 0) {
+                        VerticalDivider(thickness = Dimens.hairline, color = line, modifier = Modifier.padding(vertical = Dimens.space4))
+                        LedgerStat(
+                            count = expiringCount,
+                            label = pluralStringResource(R.plurals.home_stat_label_expiring, expiringCount),
+                            onClick = onOpenExpiring,
                             countUp = countUp,
+                            icon = Icons.Filled.DateRange,
+                            iconTint = urgencyAccentOnInk(ExpiryUrgency.WITHIN_7_DAYS),
+                            modifier = Modifier.weight(1f),
                         )
-                        if (expiringCount > 0) {
-                            HeroStat(
-                                count = expiringCount,
-                                label = pluralStringResource(R.plurals.home_stat_label_expiring, expiringCount),
-                                onClick = onOpenExpiring,
-                                countUp = countUp,
-                                icon = Icons.Filled.DateRange,
-                                iconTint = urgencyAccentOnInk(ExpiryUrgency.WITHIN_7_DAYS),
-                            )
-                        }
-                        if (expiredCount > 0) {
-                            HeroStat(
-                                count = expiredCount,
-                                label = pluralStringResource(R.plurals.home_stat_label_expired, expiredCount),
-                                onClick = onOpenExpired,
-                                countUp = countUp,
-                                icon = Icons.Filled.Warning,
-                                iconTint = urgencyAccentOnInk(ExpiryUrgency.EXPIRED),
-                            )
-                        }
+                    }
+                    if (expiredCount > 0) {
+                        VerticalDivider(thickness = Dimens.hairline, color = line, modifier = Modifier.padding(vertical = Dimens.space4))
+                        LedgerStat(
+                            count = expiredCount,
+                            label = pluralStringResource(R.plurals.home_stat_label_expired, expiredCount),
+                            onClick = onOpenExpired,
+                            countUp = countUp,
+                            icon = Icons.Filled.Warning,
+                            iconTint = urgencyAccentOnInk(ExpiryUrgency.EXPIRED),
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -760,7 +746,7 @@ private fun VaultHero(
     }
 }
 
-/** "● Encrypted · Offline" on a faint emerald pill: always true (section 15), never a control. */
+/** "● Encrypted · Offline" on a faint gold pill: always true (section 15), never a control. */
 @Composable
 private fun VaultStatusPill(dot: Color, modifier: Modifier = Modifier) {
     Row(
@@ -779,34 +765,37 @@ private fun VaultStatusPill(dot: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** A big Outfit numeral over a small label, on a faint tile; tapping opens the matching list. */
+/**
+ * One column of the band's stats: a big Outfit numeral over a small label, no tile — the thin
+ * lines between columns separate them. Tapping opens the matching list.
+ */
 @Composable
-private fun HeroStat(
+private fun LedgerStat(
     count: Int,
     label: String,
     onClick: () -> Unit,
     countUp: State<Float>,
+    modifier: Modifier = Modifier,
+    first: Boolean = false,
     icon: ImageVector? = null,
     iconTint: Color = Color.Unspecified,
 ) {
     val onInk = LocalContentColor.current
     val interaction = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = onInk.copy(alpha = 0.10f),
-        contentColor = onInk,
-        interactionSource = interaction,
-        modifier = Modifier.pressScale(interaction).widthIn(min = 84.dp),
+    Column(
+        modifier = modifier
+            .pressScale(interaction)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
+            .heightIn(min = Dimens.minTouchTarget)
+            .padding(start = if (first) 0.dp else Dimens.space16, end = Dimens.space8, top = Dimens.space4, bottom = Dimens.space4),
     ) {
-        Column(Modifier.padding(horizontal = Dimens.space12, vertical = Dimens.space8)) {
-            StatNumber(count = count, countUp = countUp)
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space4), verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) {
-                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(14.dp))
-                }
-                Text(text = label, style = MaterialTheme.typography.labelMedium, color = onInk.copy(alpha = 0.85f))
+        StatNumber(count = count, countUp = countUp)
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space4), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(14.dp))
             }
+            Text(text = label, style = MaterialTheme.typography.labelMedium, color = onInk.copy(alpha = 0.78f), maxLines = 2)
         }
     }
 }
@@ -858,7 +847,7 @@ private fun AddDocumentFab(expanded: Boolean, onClick: () -> Unit) {
     val reduced = LocalReducedMotion.current
     val label = stringResource(R.string.action_add_document)
     // Add document grows out of it and shrinks back into it (D4).
-    // Solid emerald: the screen's one primary action (section 15).
+    // Solid primary (onyx in light, gold in dark): the screen's one primary action (section 16).
     FloatingActionButton(
         onClick = onClick,
         containerColor = MaterialTheme.colorScheme.primary,
@@ -879,32 +868,11 @@ private fun AddDocumentFab(expanded: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Looks like a search field but is a button that opens the Search screen. */
-@Composable
-private fun SearchPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = cardSurface(),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outlineVariant),
-        interactionSource = interaction,
-        modifier = modifier.pressScale(interaction).fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = 56.dp)
-                .padding(horizontal = Dimens.space16),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.space12),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Search, contentDescription = null)
-            Text(stringResource(R.string.home_search_pill), style = MaterialTheme.typography.bodyLarge)
-        }
-    }
-}
-
+/**
+ * A section label (section 16, Ledger): small letter-spaced capitals in `onSurfaceVariant`, like
+ * the headings of a statement, with an optional text action at the end. TalkBack reads the title
+ * as written, not spelled out.
+ */
 @Composable
 private fun SectionHeader(
     title: String,
@@ -914,13 +882,21 @@ private fun SectionHeader(
 ) {
     Row(
         // itemGap (8) + 16 = the 24 dp section gap.
-        modifier = modifier.fillMaxWidth().padding(top = Dimens.space16).heightIn(min = Dimens.minTouchTarget),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = Dimens.space16)
+            .heightIn(min = Dimens.minTouchTarget)
+            .padding(start = Dimens.screenPadding + Dimens.space4, end = Dimens.space4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            text = title.uppercase(Locale.getDefault()),
+            style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.4.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).semantics {
+                heading()
+                contentDescription = title
+            },
         )
         if (actionLabel != null && onAction != null) {
             TextButton(onClick = onAction) { Text(actionLabel) }
@@ -929,18 +905,19 @@ private fun SectionHeader(
 }
 
 /**
- * An "Expiring soon" card (section 15): the category icon on a small tile, title and provider,
- * then a days-left bar (full at 30 days, empty on the day) over the urgency icon and words ("6 days
- * left", "Today", "Expired") and the date. Urgency is never color only. Every card has the same
- * lines, so cards in the row are the same height.
+ * An "Expiring soon" row (section 16, Ledger): a date column (day over short month, plus the year
+ * when it isn't this year), title and provider · category, and on the right the urgency icon and
+ * words ("6 days left", "Today", "Expired") in the urgency color. Urgency is never color only.
+ * Rows sit straight on the page; [divider] draws the hairline above every row but the first.
  */
 @Composable
-private fun ExpiringCard(
+private fun ExpiryRow(
     document: Document,
     category: Category?,
     today: LocalDate,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    divider: Boolean = false,
     sharedElements: Boolean = false,
 ) {
     val expiry = document.expiryDate ?: return
@@ -948,174 +925,167 @@ private fun ExpiringCard(
     val colors = urgencyColors(status.urgency)
     val days = status.daysLeft
     val icon = urgencyIcon(status.urgency)
-    val interaction = remember { MutableInteractionSource() }
-    Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = cardSurface(), contentColor = MaterialTheme.colorScheme.onSurface),
-        border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outlineVariant),
-        interactionSource = interaction,
-        // Grows into the document's page (D3) when it is the card that was tapped.
+    val month = remember(expiry, today) {
+        val short = expiry.month.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()).uppercase(Locale.getDefault())
+        if (expiry.year == today.year) short else "$short \u2019${expiry.year % 100}"
+    }
+    val subtitle = listOfNotNull(document.provider, category?.name).joinToString(" · ")
+    Column(
+        // Grows into the document's page (D3) when it is the row that was tapped.
         modifier = modifier
-            .sharedContainer(SharedKeys.documentCard(document.id), cornerRadius = DocumentCardCorner, enabled = sharedElements)
-            .pressScale(interaction)
-            .width(ExpiringCardWidth),
+            .sharedContainer(SharedKeys.documentCard(document.id), cornerRadius = 0.dp, enabled = sharedElements)
+            .background(MaterialTheme.colorScheme.surface),
     ) {
-        Column(Modifier.padding(Dimens.cardPadding)) {
-            Box(
+        if (divider) HorizontalDivider(thickness = Dimens.hairline, color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .heightIn(min = 64.dp)
+                .padding(vertical = Dimens.space8),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
                 modifier = Modifier
-                    .size(CardIconTile)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small),
-                contentAlignment = Alignment.Center,
+                    .width(DateColumnWidth)
+                    .clearAndSetSemantics { contentDescription = DateFormatting.format(expiry) },
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    imageVector = CategoryIcons.icon(category?.iconKey ?: CategoryIcons.FALLBACK_KEY),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
+                Text(
+                    text = expiry.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.numeralMedium.copy(fontSize = 22.sp, lineHeight = 24.sp),
+                    maxLines = 1,
+                )
+                Text(
+                    text = month,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
-            Spacer(Modifier.height(Dimens.space12))
-            Text(
-                text = document.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = document.provider ?: category?.name.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(Dimens.space12))
-            DaysLeftBar(
-                fraction = (days / BAR_FULL_DAYS).coerceIn(0f, 1f),
-                color = colors.accent,
-                track = MaterialTheme.colorScheme.surfaceContainerHighest,
-                barKey = document.id,
-            )
-            Spacer(Modifier.height(Dimens.space8))
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space4), verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = when {
-                        days > 0L -> pluralStringResource(R.plurals.home_card_days_left, days.toCount(), days.toCount())
-                        days == 0L -> stringResource(R.string.home_card_today)
-                        else -> stringResource(R.string.home_card_expired)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.accent,
+                    text = document.title,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            Text(
-                text = when {
-                    days >= 0L -> DateFormatting.format(expiry)
-                    days == -1L -> stringResource(R.string.home_card_yesterday)
-                    else -> pluralStringResource(R.plurals.home_card_days_ago, (-days).toCount(), (-days).toCount())
-                },
-                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space4), verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                Text(
+                    text = expiryWords(days),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.accent,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
 
+
 /**
- * A thin rounded bar filled to [fraction]. It fills in once (450 ms) the first time the card with
- * [barKey] appears — not again after scrolling away and back, or returning to Home — and is drawn
- * full when animations are off. The fill is read in the draw phase, so animating it never
- * recomposes. Decorative: the words under it say the same thing.
+ * The categories as an index (section 16, Ledger): [columns] columns of entries, each on a
+ * hairline — icon in the category's color, name, a dotted leader and the count, like a table of
+ * contents. Empty categories get quieter names, so full ones stand out.
  */
 @Composable
-private fun DaysLeftBar(
-    fraction: Float,
-    color: Color,
-    track: Color,
-    barKey: Long,
+private fun CategoryIndex(
+    categories: List<Category>,
+    columns: Int,
+    onOpenCategory: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val reduced = LocalReducedMotion.current
-    var drawn by rememberSaveable(barKey) { mutableStateOf(false) }
-    val progress = remember(barKey) { Animatable(if (drawn || reduced) 1f else 0f) }
-    LaunchedEffect(barKey) {
-        if (!drawn) {
-            progress.animateTo(1f, Motion.tween(reduced, Motion.DURATION_LONG, Motion.EmphasizedDecelerate))
-            drawn = true
+    Column(modifier) {
+        categories.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space24)) {
+                row.forEach { category ->
+                    CategoryIndexEntry(
+                        category = category,
+                        onClick = { onOpenCategory(category.id) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(BarHeight)
-            .drawBehind {
-                val radius = CornerRadius(size.height / 2)
-                drawRoundRect(track, cornerRadius = radius)
-                val width = size.width * fraction * progress.value
-                if (width > 0f) drawRoundRect(color, size = Size(width.coerceAtLeast(size.height), size.height), cornerRadius = radius)
-            },
-    )
 }
 
-private fun Long.toCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-
-/**
- * A category tile (section 15): a bordered card with the category's icon in its own color, name and
- * count below. Empty categories get quieter text, so full ones stand out.
- */
 @Composable
-private fun CategoryTile(
+private fun CategoryIndexEntry(
     category: Category,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val color = CategoryColors.parse(category.colorHex)
     val hasDocuments = category.documentCount > 0
-    val interaction = remember { MutableInteractionSource() }
-    Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = cardSurface()),
-        border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outlineVariant),
-        interactionSource = interaction,
-        modifier = modifier.pressScale(interaction),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(Dimens.space12),
-            verticalArrangement = Arrangement.spacedBy(Dimens.space4),
+    val textColor = if (hasDocuments) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val countText = pluralStringResource(R.plurals.document_count, category.documentCount, category.documentCount)
+    Column(modifier) {
+        HorizontalDivider(thickness = Dimens.hairline, color = MaterialTheme.colorScheme.outlineVariant)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .heightIn(min = Dimens.minTouchTarget)
+                .semantics(mergeDescendants = true) {},
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Box(
-                modifier = Modifier
-                    .padding(bottom = Dimens.space4)
-                    .size(36.dp)
-                    .background(color.copy(alpha = if (hasDocuments) CATEGORY_TINT_ALPHA else 0.06f), MaterialTheme.shapes.small),
-                contentAlignment = Alignment.Center,
-            ) {
+            // The name takes what it needs (up to most of the width); the leader fills the rest.
+            val nameMax = maxWidth * 0.7f
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = CategoryIcons.icon(category.iconKey),
                     contentDescription = null,
                     tint = color,
                     modifier = Modifier.size(20.dp),
                 )
+                Text(
+                    text = category.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = Dimens.space12).widthIn(max = nameMax),
+                )
+                DotLeader(Modifier.weight(1f).padding(start = Dimens.space8, end = Dimens.space8, top = Dimens.space8))
+                Text(
+                    text = category.documentCount.toString(),
+                    style = MaterialTheme.typography.titleSmall.tabularNumbers(),
+                    color = textColor,
+                    modifier = Modifier.semantics { contentDescription = countText },
+                )
             }
-            Text(
-                text = category.name,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (hasDocuments) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = pluralStringResource(R.plurals.document_count, category.documentCount, category.documentCount),
-                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
         }
+    }
+}
+
+/** A dotted line from a name to its count. Decorative. */
+@Composable
+private fun DotLeader(modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.outline.copy(alpha = LEADER_ALPHA)
+    Canvas(modifier.height(2.dp)) {
+        val dot = 1.5.dp.toPx()
+        drawLine(
+            color = color,
+            start = Offset(dot, size.height / 2),
+            end = Offset(size.width - dot, size.height / 2),
+            strokeWidth = dot,
+            cap = StrokeCap.Round,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.01f, 4.dp.toPx())),
+        )
     }
 }
 
@@ -1187,13 +1157,11 @@ private fun HomeEmptyPreview() {
 
 @ThemePreviews
 @Composable
-private fun VaultHeroPreview() {
+private fun VaultBandPreview() {
     PreviewSurface {
-        Column(Modifier.padding(Dimens.screenPadding), verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
-            Greeting(today = PreviewSamples.today)
-            VaultHero(12, 2, 1, {}, {}, {})
-            VaultHero(0, 0, 0, {}, {}, {})
-            SearchPill(onClick = {})
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
+            VaultBand(PreviewSamples.today, 12, 2, 1, {}, {}, {}, {})
+            VaultBand(PreviewSamples.today, 0, 0, 0, {}, {}, {}, {})
         }
     }
 }
@@ -1214,19 +1182,13 @@ private fun CollapsedBarAndFabPreview() {
 
 @ThemePreviews
 @Composable
-private fun ExpiringCardsPreview() {
+private fun ExpiryRowsPreview() {
     val state = previewState()
     PreviewSurface {
-        Column(Modifier.padding(Dimens.screenPadding), verticalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
-                state.expiringSoon.take(2).forEach {
-                    ExpiringCard(it, state.categoriesById[it.categoryId], state.today, onClick = {})
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
-                state.expiringSoon.drop(2).forEach {
-                    ExpiringCard(it, state.categoriesById[it.categoryId], state.today, onClick = {})
-                }
+        Column(Modifier.padding(Dimens.screenPadding)) {
+            SectionHeader(stringResource(R.string.home_expiring_soon), stringResource(R.string.action_see_all), {})
+            state.expiringSoon.forEachIndexed { index, document ->
+                ExpiryRow(document, state.categoriesById[document.categoryId], state.today, onClick = {}, divider = index > 0)
             }
         }
     }
@@ -1234,14 +1196,12 @@ private fun ExpiringCardsPreview() {
 
 @ThemePreviews
 @Composable
-private fun CategoryTilesPreview() {
+private fun CategoryIndexPreview() {
+    val state = previewState()
     PreviewSurface {
         Column(Modifier.padding(Dimens.screenPadding), verticalArrangement = Arrangement.spacedBy(Dimens.sectionGap)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
-                CategoryTile(PreviewSamples.insurance, onClick = {}, modifier = Modifier.weight(1f))
-                CategoryTile(PreviewSamples.bills, onClick = {}, modifier = Modifier.weight(1f))
-                Spacer(Modifier.weight(1f))
-            }
+            CategoryIndex(state.categories, columns = CATEGORY_COLUMNS, onOpenCategory = {})
+            CategoryIndex(state.categories.take(3), columns = CATEGORY_COLUMNS_LARGE_TEXT, onOpenCategory = {})
             OfflineNote(Modifier.fillMaxWidth())
         }
     }

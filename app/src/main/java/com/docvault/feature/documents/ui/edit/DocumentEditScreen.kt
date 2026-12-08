@@ -47,8 +47,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -56,7 +54,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalTextStyle
@@ -70,7 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -104,17 +100,14 @@ import com.docvault.core.designsystem.sharedContainer
 import com.docvault.core.designsystem.component.DateField
 import com.docvault.core.designsystem.component.DocVaultBottomSheet
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
-import com.docvault.core.designsystem.component.DocVaultTopBar
 import com.docvault.core.designsystem.component.AnimatedSupportingText
 import com.docvault.core.designsystem.component.DocVaultFilterChip
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.designsystem.component.FavoriteIcon
 import com.docvault.core.designsystem.component.FormSkeleton
 import com.docvault.core.designsystem.component.LoadingContent
-import com.docvault.core.designsystem.component.GroupedSection
 import com.docvault.core.designsystem.component.SheetOption
 import com.docvault.core.designsystem.component.SnackbarKind
-import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
 import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.pressScale
 import com.docvault.core.files.MimeTypes
@@ -134,15 +127,40 @@ import com.docvault.feature.documents.ui.components.PendingFileThumbnail
 import com.docvault.feature.documents.ui.components.summaryFor
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.unit.sp
+import com.docvault.core.designsystem.LocalBrandColors
+import com.docvault.core.designsystem.Motion
+import com.docvault.core.designsystem.component.BackButton
+import com.docvault.core.designsystem.component.LedgerInset
+import com.docvault.core.designsystem.component.LedgerSection
+import com.docvault.core.designsystem.component.LightStatusBarIcons
+import com.docvault.core.designsystem.component.ledgerFieldColors
+import java.util.Locale
 
 /**
- * Add / edit a document (section 11, group B): a header with the category's icon and a large
- * title field, the category as a chip row, the files as the same strip as Detail, the other fields
- * in "Dates" and "Details" groups, and a Save bar that stays above the keyboard.
- * Same fields and behaviour as before — layout only.
+ * Add / edit a document, laid out as a ledger (section 16): an onyx header with the files as the
+ * same previews as Detail, closed by a gold rule; then what was found in them, and "Document",
+ * "Dates" (or the card) and "Details" as letter-spaced labels over fields written on hairline
+ * rules; and a Save bar that stays above the keyboard. Same fields and behaviour as before.
  *
  * When adding, the screen grows out of the "Add document" FAB and shrinks back into it on cancel
- * (section 11, D4). A successful save shows the emerald "saved" seal before closing (D5).
+ * (section 11, D4). A successful save shows the gold "saved" seal before closing (D5).
  *
  * @param onSaved called after a successful save (and the seal) with the document id and whether it was new.
  */
@@ -258,21 +276,26 @@ fun DocumentEditScreen(
     // The seal is short; Back waits for it instead of asking to discard what was just saved.
     BackHandler(enabled = savedId != null) {}
 
-    val scrollBehavior = rememberDocVaultTopBarScrollBehavior()
     val showForm = !state.notFound && !state.isLoading
+    val scrollState = rememberScrollState()
+    // The onyx header: the bar stays, the file band under it scrolls away. Once the band is gone
+    // the bar takes its gold rule, so the header still ends on a line.
+    var bandHeight by remember { mutableIntStateOf(0) }
+    val bandGone by remember { derivedStateOf { bandHeight == 0 || scrollState.value >= bandHeight } }
+    // The ink runs under the status bar in both themes, so its icons are light.
+    LightStatusBarIcons(lightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f)
     Box(
         modifier = modifier
             .sharedContainer(SharedKeys.ADD_DOCUMENT, cornerRadius = 0.dp, otherCornerRadius = FabCornerRadius, enabled = state.isNew)
             .fillMaxSize(),
     ) {
         Scaffold(
-            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
             topBar = {
-                DocVaultTopBar(
+                InkTopBar(
                     title = stringResource(if (state.isNew) R.string.edit_title_add else R.string.edit_title_edit),
-                    scrollBehavior = scrollBehavior,
                     onBack = requestBack,
+                    ruled = bandGone || !showForm,
                 )
             },
             bottomBar = {
@@ -296,6 +319,8 @@ fun DocumentEditScreen(
                     EditForm(
                         state = state,
                         viewModel = viewModel,
+                        scrollState = scrollState,
+                        onBandHeight = { bandHeight = it },
                         onAddFiles = { showAddFiles = true },
                         onPickPerson = { showPersonPicker = true },
                         onSelectCategory = { id ->
@@ -369,29 +394,88 @@ fun DocumentEditScreen(
     }
 }
 
-/** The sticky bottom bar: a full-width 56 dp Save button, lifted above the keyboard. */
+/** The gold rule that closes the onyx header, as on Home's vault band. */
+private const val HEADER_RULE_ALPHA = 0.6f
+
+/** File names and quiet text on the ink. */
+private const val ON_INK_MUTED_ALPHA = 0.72f
+
+/**
+ * The bar of the onyx header (section 16, Ledger): the back arrow and the screen's name on the
+ * brand ink, running up under the status bar. It shows the header's gold rule ([ruled]) once the
+ * file band under it has scrolled away, or when there is no band.
+ */
 @Composable
-private fun SaveBar(enabled: Boolean, onSave: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Button(
-            onClick = onSave,
-            enabled = enabled,
+private fun InkTopBar(title: String, onBack: () -> Unit, ruled: Boolean) {
+    val brand = LocalBrandColors.current
+    val reduced = LocalReducedMotion.current
+    val ruleAlpha by animateFloatAsState(
+        targetValue = if (ruled) HEADER_RULE_ALPHA else 0f,
+        animationSpec = Motion.tween(reduced, Motion.DURATION_SHORT),
+        label = "headerRule",
+    )
+    Surface(color = brand.ink, contentColor = brand.onInk) {
+        Row(
             modifier = Modifier
-                .navigationBarsPadding()
-                .imePadding()
                 .fillMaxWidth()
-                .padding(horizontal = Dimens.screenPadding, vertical = Dimens.space12)
-                .heightIn(min = 56.dp),
+                .drawBehind {
+                    val rule = Dimens.hairline.toPx()
+                    drawRect(
+                        color = brand.signatureOnInk.copy(alpha = ruleAlpha),
+                        topLeft = Offset(0f, size.height - rule),
+                        size = Size(size.width, rule),
+                    )
+                }
+                .statusBarsPadding()
+                .heightIn(min = 64.dp)
+                .padding(start = Dimens.space4, end = Dimens.screenPadding),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.action_save), style = MaterialTheme.typography.titleMedium)
+            BackButton(onClick = onBack)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(start = Dimens.space4)
+                    .semantics { heading() },
+            )
         }
     }
 }
 
+/** The sticky bottom bar: a hairline, then a full-width 56 dp Save button, lifted above the keyboard. */
+@Composable
+private fun SaveBar(enabled: Boolean, onSave: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.navigationBarsPadding().imePadding()) {
+            HorizontalDivider(thickness = Dimens.hairline, color = MaterialTheme.colorScheme.outlineVariant)
+            Button(
+                onClick = onSave,
+                enabled = enabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.screenPadding, vertical = Dimens.space12)
+                    .heightIn(min = 56.dp),
+            ) {
+                Text(stringResource(R.string.action_save), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
+/**
+ * The form as a ledger (section 16): the files on the onyx header band, then what was found in
+ * them, then "Document", the card or "Dates", and "Details" as letter-spaced section labels with
+ * their fields written on hairline rules straight on the page — no filled boxes.
+ */
 @Composable
 private fun EditForm(
     state: DocumentEditUiState,
     viewModel: DocumentEditViewModel,
+    scrollState: ScrollState,
+    onBandHeight: (Int) -> Unit,
     onAddFiles: () -> Unit,
     onPickPerson: () -> Unit,
     onSelectCategory: (Long) -> Unit,
@@ -406,172 +490,179 @@ private fun EditForm(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = Dimens.space8),
-        verticalArrangement = Arrangement.spacedBy(Dimens.sectionGap),
+            .verticalScroll(scrollState),
     ) {
-        // What: category icon + large title, the category chips, the provider.
-        GroupedSection(padded = true, modifier = Modifier.padding(horizontal = Dimens.screenPadding)) {
-            TitleHeader(
-                category = category,
-                title = form.title,
-                hint = labels.titleHint?.let { stringResource(it) },
-                titleMissing = state.errors.titleMissing,
-                onTitleChange = { value -> viewModel.updateForm { it.copy(title = value) } },
-            )
-            CategoryChipRow(
-                categories = state.categories,
-                selectedId = form.categoryId,
-                isError = state.errors.categoryMissing,
-                onSelect = onSelectCategory,
-            )
-            // Section 14: whose document it is. Quiet while no family member exists (D104).
-            PersonRow(person = state.person, onClick = onPickPerson)
-            OutlinedTextField(
-                value = form.provider,
-                onValueChange = { value -> viewModel.updateForm { it.copy(provider = value) } },
-                label = { Text(stringResource(labels.provider)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                colors = groupFieldColors(),
-                modifier = fieldModifier,
-            )
-        }
+        FilesBand(
+            state = state,
+            viewModel = viewModel,
+            onAddFiles = onAddFiles,
+            modifier = Modifier.onSizeChanged { onBandHeight(it.height) },
+        )
 
-        // Section 13: the card group replaces the dates (the expiry date comes from MM / YY).
-        if (isCard) {
-            CardFormSection(
-                state = state,
-                onNumberChange = viewModel::setCardNumber,
-                onCardChange = viewModel::updateCard,
-                modifier = Modifier.padding(horizontal = Dimens.screenPadding),
-            )
-        }
-
-        Column {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = Dimens.screenPadding)
+                .padding(top = Dimens.space8, bottom = Dimens.space24),
+        ) {
             if (isCard) {
-                CardBackWarning(
-                    Modifier.padding(horizontal = Dimens.screenPadding + Dimens.space4).padding(bottom = Dimens.space8),
-                )
+                CardBackWarning(Modifier.padding(horizontal = LedgerInset).padding(top = Dimens.space8))
             }
-            FilesSection(state, viewModel, onAddFiles)
-            // Section 12: what the new files' text suggests, as chips to tap (D98). Its gap comes and
-            // goes with it, so the form doesn't keep an empty gap when there is nothing to suggest.
+
+            // Section 12: what the new files' text suggests (D98), right under the files it came from.
+            // It comes and goes with its own gap, so the form keeps no empty gap when there is nothing.
             SuggestionsCard(
                 state = state,
                 onApply = viewModel::applySuggestion,
                 onApplyAll = viewModel::applyAllSuggestions,
                 onDismiss = viewModel::dismissSuggestions,
-                modifier = Modifier.padding(top = Dimens.sectionGap),
+                modifier = Modifier.padding(top = Dimens.space8),
             )
-        }
 
-        if (!isCard) GroupedSection(
-            title = stringResource(R.string.edit_section_dates),
-            padded = true,
-            modifier = Modifier.padding(horizontal = Dimens.screenPadding),
-        ) {
-            DateField(
-                label = stringResource(labels.issueDate),
-                date = form.issueDate,
-                onDateChange = { date -> viewModel.updateForm { it.copy(issueDate = date) } },
-                modifier = fieldModifier,
-            )
-            val expiryLabel = stringResource(labels.expiryDate)
-            DateField(
-                label = expiryLabel,
-                date = form.expiryDate,
-                onDateChange = { date -> viewModel.updateForm { it.copy(expiryDate = date) } },
-                modifier = fieldModifier,
-            )
-            ExpiryQuickChips(
-                fieldLabel = expiryLabel,
-                from = form.issueDate ?: LocalDate.now(),
-                onPick = { date -> viewModel.updateForm { it.copy(expiryDate = date) } },
-            )
-        }
-
-        GroupedSection(
-            title = stringResource(R.string.edit_section_details),
-            padded = true,
-            modifier = Modifier.padding(horizontal = Dimens.screenPadding),
-        ) {
-            // A card has no reference number (it is searchable plain text; the number must never go
-            // there) and its money is the credit limit in the card group.
-            if (!isCard) {
-                OutlinedTextField(
-                    value = form.referenceNumber,
-                    onValueChange = { value -> viewModel.updateForm { it.copy(referenceNumber = value) } },
-                    label = { Text(stringResource(labels.reference)) },
+            // What: category icon + large title, the category chips, whose it is, the provider.
+            LedgerSection(
+                title = stringResource(R.string.edit_section_document),
+                modifier = Modifier.padding(top = Dimens.space8),
+            ) {
+                TitleHeader(
+                    category = category,
+                    title = form.title,
+                    hint = labels.titleHint?.let { stringResource(it) },
+                    titleMissing = state.errors.titleMissing,
+                    onTitleChange = { value -> viewModel.updateForm { it.copy(title = value) } },
+                )
+                CategoryChipRow(
+                    categories = state.categories,
+                    selectedId = form.categoryId,
+                    isError = state.errors.categoryMissing,
+                    onSelect = onSelectCategory,
+                    modifier = Modifier.padding(top = Dimens.space8),
+                )
+                // Section 14: whose document it is. Quiet while no family member exists (D104).
+                PersonRow(person = state.person, onClick = onPickPerson)
+                TextField(
+                    value = form.provider,
+                    onValueChange = { value -> viewModel.updateForm { it.copy(provider = value) } },
+                    label = { Text(stringResource(labels.provider)) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
-                    colors = groupFieldColors(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                    colors = ledgerFieldColors(),
                     modifier = fieldModifier,
                 )
-                AmountRow(state = state, amountLabel = stringResource(labels.amount), viewModel = viewModel)
             }
-            OutlinedTextField(
-                value = form.notes,
-                onValueChange = { value -> viewModel.updateForm { it.copy(notes = value) } },
-                label = { Text(stringResource(R.string.field_notes)) },
-                minLines = 3,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                colors = groupFieldColors(),
-                modifier = fieldModifier,
-            )
-            FavoriteRow(
-                checked = form.isFavorite,
-                onCheckedChange = { checked -> viewModel.updateForm { it.copy(isFavorite = checked) } },
-            )
+
+            // Section 13: the card group replaces the dates (the expiry date comes from MM / YY).
+            if (isCard) {
+                CardFormSection(
+                    state = state,
+                    onNumberChange = viewModel::setCardNumber,
+                    onCardChange = viewModel::updateCard,
+                    modifier = Modifier.padding(top = Dimens.space16),
+                )
+            } else {
+                LedgerSection(
+                    title = stringResource(R.string.edit_section_dates),
+                    modifier = Modifier.padding(top = Dimens.space16),
+                ) {
+                    DateField(
+                        label = stringResource(labels.issueDate),
+                        date = form.issueDate,
+                        onDateChange = { date -> viewModel.updateForm { it.copy(issueDate = date) } },
+                        ledger = true,
+                        modifier = fieldModifier,
+                    )
+                    val expiryLabel = stringResource(labels.expiryDate)
+                    DateField(
+                        label = expiryLabel,
+                        date = form.expiryDate,
+                        onDateChange = { date -> viewModel.updateForm { it.copy(expiryDate = date) } },
+                        ledger = true,
+                        modifier = fieldModifier,
+                    )
+                    ExpiryQuickChips(
+                        fieldLabel = expiryLabel,
+                        from = form.issueDate ?: LocalDate.now(),
+                        onPick = { date -> viewModel.updateForm { it.copy(expiryDate = date) } },
+                    )
+                }
+            }
+
+            LedgerSection(
+                title = stringResource(R.string.edit_section_details),
+                modifier = Modifier.padding(top = Dimens.space16),
+            ) {
+                // A card has no reference number (it is searchable plain text; the number must never go
+                // there) and its money is the credit limit in the card group.
+                if (!isCard) {
+                    TextField(
+                        value = form.referenceNumber,
+                        onValueChange = { value -> viewModel.updateForm { it.copy(referenceNumber = value) } },
+                        label = { Text(stringResource(labels.reference)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+                        colors = ledgerFieldColors(),
+                        modifier = fieldModifier,
+                    )
+                    AmountRow(state = state, amountLabel = stringResource(labels.amount), viewModel = viewModel)
+                }
+                TextField(
+                    value = form.notes,
+                    onValueChange = { value -> viewModel.updateForm { it.copy(notes = value) } },
+                    label = { Text(stringResource(R.string.field_notes)) },
+                    minLines = 3,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    colors = ledgerFieldColors(),
+                    modifier = fieldModifier,
+                )
+                FavoriteRow(
+                    checked = form.isFavorite,
+                    onCheckedChange = { checked -> viewModel.updateForm { it.copy(isFavorite = checked) } },
+                )
+            }
         }
     }
 }
 
-/** "For": the family member's circle and name, or "Everyone"; opens the "For" sheet. */
+/** "For": the family member's circle and name, or "Everyone"; opens the "For" sheet. A ledger line. */
 @Composable
 private fun PersonRow(person: Person?, onClick: () -> Unit) {
     val value = person?.name ?: stringResource(R.string.person_filter_everyone)
     val label = stringResource(R.string.person_for)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = Dimens.minTouchTarget)
-            .clip(MaterialTheme.shapes.small)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.person_picker_title), onClick = onClick)
-            .semantics(mergeDescendants = true) {}
-            .padding(vertical = Dimens.space4),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (person != null) {
-            PersonAvatar(person, size = 32.dp)
-        } else {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.person_picker_title), onClick = onClick)
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = LedgerInset, vertical = Dimens.space4),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (person != null) {
+                PersonAvatar(person, size = 32.dp)
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_group),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp).size(24.dp),
+                )
+            }
+            Spacer(Modifier.width(Dimens.space12))
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value, style = MaterialTheme.typography.bodyLarge)
+            }
             Icon(
-                painter = painterResource(R.drawable.ic_group),
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp).size(24.dp),
             )
         }
-        Spacer(Modifier.width(Dimens.space12))
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.bodyLarge)
-        }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        HorizontalDivider(thickness = Dimens.hairline, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
-/** Outlined fields inside a filled group: a quieter outline until focused. */
-@Composable
-private fun groupFieldColors() = OutlinedTextFieldDefaults.colors(
-    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-)
-
-/** The category as a big tinted icon next to the borderless, large title field. */
+/** The category as a tinted icon next to the large title, written on a ledger line. */
 @Composable
 private fun TitleHeader(
     category: Category?,
@@ -580,14 +671,13 @@ private fun TitleHeader(
     onTitleChange: (String) -> Unit,
     hint: String? = null,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = LedgerInset)) {
         CategoryBadge(
             iconKey = category?.iconKey ?: CategoryIcons.FALLBACK_KEY,
             colorHex = category?.colorHex ?: "#757575",
-            size = 56.dp,
+            size = 48.dp,
             shape = MaterialTheme.shapes.medium,
         )
-        Spacer(Modifier.width(Dimens.space12))
         TextField(
             value = title,
             onValueChange = onTitleChange,
@@ -601,13 +691,8 @@ private fun TitleHeader(
             placeholder = hint?.let { { Text(it, style = MaterialTheme.typography.headlineSmall) } },
             textStyle = MaterialTheme.typography.headlineSmall,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-                errorContainerColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-            ),
-            modifier = Modifier.weight(1f),
+            colors = ledgerFieldColors(),
+            modifier = Modifier.weight(1f).padding(start = Dimens.space4),
         )
     }
 }
@@ -619,17 +704,23 @@ private fun CategoryChipRow(
     selectedId: Long?,
     isError: Boolean,
     onSelect: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
         Text(
             text = stringResource(R.string.field_category_required),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = LedgerInset),
         )
         val listState = rememberLazyListState(
             initialFirstVisibleItemIndex = categories.indexOfFirst { it.id == selectedId }.coerceAtLeast(0),
         )
-        LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+        LazyRow(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = LedgerInset),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
+        ) {
             items(categories, key = { it.id }) { category ->
                 DocVaultFilterChip(
                     selected = category.id == selectedId,
@@ -653,6 +744,7 @@ private fun CategoryChipRow(
                 AnimatedSupportingText(
                     text = stringResource(R.string.edit_error_category),
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = LedgerInset),
                 )
             }
         }
@@ -663,7 +755,10 @@ private fun CategoryChipRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExpiryQuickChips(fieldLabel: String, from: LocalDate, onPick: (LocalDate) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
+        modifier = Modifier.padding(horizontal = LedgerInset),
+    ) {
         listOf(
             R.string.edit_expiry_plus_year to from.plusYears(1),
             R.string.edit_expiry_plus_6_months to from.plusMonths(6),
@@ -686,7 +781,7 @@ private fun ExpiryQuickChips(fieldLabel: String, from: LocalDate, onPick: (Local
 private fun AmountRow(state: DocumentEditUiState, amountLabel: String, viewModel: DocumentEditViewModel) {
     val form = state.form
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
-        OutlinedTextField(
+        TextField(
             value = form.amount,
             onValueChange = { value -> viewModel.updateForm { it.copy(amount = value) } },
             label = { Text(amountLabel) },
@@ -698,10 +793,10 @@ private fun AmountRow(state: DocumentEditUiState, amountLabel: String, viewModel
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-            colors = groupFieldColors(),
+            colors = ledgerFieldColors(),
             modifier = Modifier.weight(1f),
         )
-        OutlinedTextField(
+        TextField(
             value = form.currency,
             onValueChange = { value ->
                 viewModel.updateForm { it.copy(currency = value.filter(Char::isLetter).take(3).uppercase()) }
@@ -715,7 +810,7 @@ private fun AmountRow(state: DocumentEditUiState, amountLabel: String, viewModel
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
-            colors = groupFieldColors(),
+            colors = ledgerFieldColors(),
             modifier = Modifier.width(112.dp),
         )
     }
@@ -727,8 +822,7 @@ private fun FavoriteRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = Dimens.minTouchTarget)
-            .clip(MaterialTheme.shapes.small)
+            .heightIn(min = 56.dp)
             .toggleable(
                 value = checked,
                 role = Role.Switch,
@@ -736,7 +830,8 @@ private fun FavoriteRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
                     haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
                     onCheckedChange(on)
                 },
-            ),
+            )
+            .padding(horizontal = LedgerInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FavoriteIcon(
@@ -750,74 +845,126 @@ private fun FavoriteRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     }
 }
 
-/** The same 120 × 160 strip as Detail: files with a remove button, then the "Add files" tile. */
+/**
+ * The files, in the onyx header under the bar (section 16, Ledger): the same 120 × 160 previews as
+ * Detail, with a remove button, then the "Add files" tile, on the brand ink and closed by a thin gold
+ * rule. The pages read as paper on the ink. The ink comes from [LocalBrandColors], so wallpaper
+ * colors never change it.
+ */
 @Composable
-private fun FilesSection(
+private fun FilesBand(
     state: DocumentEditUiState,
     viewModel: DocumentEditViewModel,
     onAddFiles: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
-        Text(
-            text = stringResource(R.string.edit_files),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Dimens.screenPadding + Dimens.space4),
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = Dimens.screenPadding),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.space12),
-        ) {
-            items(state.existingFiles, key = { "a" + it.id }) { attachment ->
-                RemovableFile(
-                    name = attachment.displayName,
-                    onRemove = { viewModel.removeExistingFile(attachment) },
-                ) {
-                    AttachmentThumbnail(
-                        attachment = attachment,
-                        modifier = Modifier.size(width = FileTileWidth, height = FileTileHeight),
-                        shape = MaterialTheme.shapes.medium,
-                        contentDescription = null,
-                    )
+    val brand = LocalBrandColors.current
+    val onInk = brand.onInk
+    val muted = onInk.copy(alpha = ON_INK_MUTED_ALPHA)
+    val fileCount = state.existingFiles.size + state.newFiles.size
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .drawWithCache {
+                // Top in the bar's ink, so bar and band read as one header; deeper towards the rule.
+                val tones = Brush.verticalGradient(listOf(brand.ink, brand.inkDeep))
+                val rule = brand.signatureOnInk.copy(alpha = HEADER_RULE_ALPHA)
+                val ruleHeight = Dimens.hairline.toPx()
+                onDrawBehind {
+                    drawRect(tones)
+                    drawRect(rule, topLeft = Offset(0f, size.height - ruleHeight), size = Size(size.width, ruleHeight))
                 }
             }
-            items(state.newFiles, key = { "p" + it.id }) { file ->
-                RemovableFile(
-                    name = file.displayName,
-                    onRemove = { viewModel.removeNewFile(file) },
-                ) {
-                    PendingFileThumbnail(
-                        pending = file,
-                        modifier = Modifier.size(width = FileTileWidth, height = FileTileHeight),
-                        shape = MaterialTheme.shapes.medium,
-                        contentDescription = null,
-                    )
-                }
-            }
-            item(key = "add_files") { AddFilesTile(onClick = onAddFiles) }
-        }
-        if (state.existingFiles.isEmpty() && state.newFiles.isEmpty()) {
+            .padding(top = Dimens.space4, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space8),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides onInk) {
+            val title = stringResource(R.string.edit_files)
             Text(
-                text = stringResource(R.string.edit_no_files),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Dimens.screenPadding + Dimens.space4),
-            )
-        }
-        if (state.canCombineImages) {
-            Row(
+                text = (if (fileCount > 0) "$title · $fileCount" else title).uppercase(Locale.getDefault()),
+                style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.4.sp),
+                color = muted,
                 modifier = Modifier
-                    .padding(horizontal = Dimens.screenPadding)
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable { viewModel.setCombineImagesAsPdf(!state.combineImagesAsPdf) },
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = Dimens.screenPadding + Dimens.space4)
+                    .semantics {
+                        heading()
+                        contentDescription = title
+                    },
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = Dimens.screenPadding),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space12),
             ) {
-                Checkbox(
-                    checked = state.combineImagesAsPdf,
-                    onCheckedChange = viewModel::setCombineImagesAsPdf,
+                items(state.existingFiles, key = { "a" + it.id }) { attachment ->
+                    RemovableFile(
+                        name = attachment.displayName,
+                        nameColor = muted,
+                        onRemove = { viewModel.removeExistingFile(attachment) },
+                    ) {
+                        AttachmentThumbnail(
+                            attachment = attachment,
+                            modifier = Modifier.size(width = FileTileWidth, height = FileTileHeight),
+                            shape = MaterialTheme.shapes.medium,
+                            contentDescription = null,
+                        )
+                    }
+                }
+                items(state.newFiles, key = { "p" + it.id }) { file ->
+                    RemovableFile(
+                        name = file.displayName,
+                        nameColor = muted,
+                        onRemove = { viewModel.removeNewFile(file) },
+                    ) {
+                        PendingFileThumbnail(
+                            pending = file,
+                            modifier = Modifier.size(width = FileTileWidth, height = FileTileHeight),
+                            shape = MaterialTheme.shapes.medium,
+                            contentDescription = null,
+                        )
+                    }
+                }
+                item(key = "add_files") {
+                    AddFilesTile(
+                        onClick = onAddFiles,
+                        containerColor = onInk.copy(alpha = 0.06f),
+                        contentColor = muted,
+                        borderColor = onInk.copy(alpha = 0.2f),
+                    )
+                }
+            }
+            if (fileCount == 0) {
+                Text(
+                    text = stringResource(R.string.edit_no_files),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                    modifier = Modifier.padding(horizontal = Dimens.screenPadding + Dimens.space4),
                 )
-                Text(stringResource(R.string.edit_combine_pdf), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (state.canCombineImages) {
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = Dimens.screenPadding)
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .toggleable(
+                            value = state.combineImagesAsPdf,
+                            role = Role.Checkbox,
+                            onValueChange = viewModel::setCombineImagesAsPdf,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = state.combineImagesAsPdf,
+                        onCheckedChange = null,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = onInk,
+                            uncheckedColor = muted,
+                            checkmarkColor = brand.ink,
+                        ),
+                        modifier = Modifier.size(Dimens.minTouchTarget),
+                    )
+                    Text(stringResource(R.string.edit_combine_pdf), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }
@@ -826,6 +973,7 @@ private fun FilesSection(
 @Composable
 private fun RemovableFile(
     name: String,
+    nameColor: Color,
     onRemove: () -> Unit,
     thumbnail: @Composable () -> Unit,
 ) {
@@ -849,6 +997,7 @@ private fun RemovableFile(
                     Icon(
                         Icons.Filled.Close,
                         contentDescription = stringResource(R.string.edit_remove_file, name),
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -857,7 +1006,7 @@ private fun RemovableFile(
         Text(
             text = name,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = nameColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -921,8 +1070,8 @@ private fun AddFilesOptions(
 @Composable
 private fun TitleHeaderPreview() {
     PreviewSurface {
-        Column(Modifier.padding(Dimens.screenPadding), verticalArrangement = Arrangement.spacedBy(Dimens.sectionGap)) {
-            GroupedSection(padded = true) {
+        Column(Modifier.padding(Dimens.screenPadding)) {
+            LedgerSection(title = "Document") {
                 TitleHeader(
                     category = Category(id = 2, name = "Insurance", iconKey = "shield", colorHex = "#1E88E5"),
                     title = "Car insurance",
@@ -939,13 +1088,20 @@ private fun TitleHeaderPreview() {
                     isError = false,
                     onSelect = {},
                 )
+                PersonRow(person = null, onClick = {})
             }
-            GroupedSection(title = "Dates", padded = true) {
+            LedgerSection(title = "Dates") {
                 ExpiryQuickChips(fieldLabel = "Renewal date", from = LocalDate.of(2026, 12, 5), onPick = {})
                 FavoriteRow(checked = true, onCheckedChange = {})
             }
         }
     }
+}
+
+@ThemePreviews
+@Composable
+private fun InkTopBarPreview() {
+    PreviewSurface { InkTopBar(title = "Add document", onBack = {}, ruled = true) }
 }
 
 @ThemePreviews

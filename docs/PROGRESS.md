@@ -36,6 +36,15 @@
 
 Newest first. One entry per session.
 
+### 2026-12-08 — Home: Favourites tiles + Recent timeline (Ledger, Onyx & Gold)
+- Mocked up the remaining screens (`design-system/tijori/screens.html`) and three layouts for Home's Favourites and Recent (`home-sections.html`); you picked option 1 and kept both sections where they were (after Categories).
+- Done (`feature/home/ui/HomeQuickSections.kt`, wired in `HomeScreen.kt`):
+  - Favourites: up to 4 filled shortcut tiles, 2 per row (1 with large text): category badge, title on up to 2 lines, and "•••• 4821" from a card's last 4 or the end of the reference number (only when it has 6+ letters/digits; TalkBack reads "Number ending in 4821"). Tiles keep the shared-element open and the "saved" highlight.
+  - Recent: the latest 3 as a thin timeline (ring per document in its category color), "ADDED" on soft gold or "EDITED" on grey (added = not changed more than a minute after it was created), then the time today, "Yesterday", the weekday this week, else the date.
+  - The old `DocumentRows` helper on Home is gone; `DocumentRow` stays for the lists.
+- Checked: `assembleDebug` on the API 36 emulator, light and dark; tapping a tile opens the document; editing a title moves it to the top of Recent as "EDITED · 2:06 PM". No crash in the crash log. Two sample policies were left marked as favourites on the emulator.
+- Not done: real phone, font scale 2.0, TalkBack, and the other mocked-up screens (Documents, Reminders, Settings, the Favourites and Recent pages).
+
 ### 2026-12-08 — Section 15 (Midnight Vault)
 - Mocked up three directions with the ui-ux-pro-max skill next to emulator screenshots (`design-system/tijori/directions.html`); you picked B, Midnight Vault.
 - Done:

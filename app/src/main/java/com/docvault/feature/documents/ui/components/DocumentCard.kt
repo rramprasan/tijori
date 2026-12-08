@@ -229,7 +229,7 @@ fun DocumentCard(
  * so the fade never recomposes; nothing is shown when animations are off.
  */
 @Composable
-private fun Modifier.savedHighlight(active: Boolean): Modifier {
+internal fun Modifier.savedHighlight(active: Boolean): Modifier {
     val reduced = LocalReducedMotion.current
     val level = remember { Animatable(0f) }
     LaunchedEffect(active, reduced) {

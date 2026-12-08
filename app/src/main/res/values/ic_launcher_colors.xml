@@ -6,6 +6,6 @@
     <!-- Folder icon (section 10, D60): pale teal pocket and back paper from the brand palette. -->
     <color name="ic_launcher_folder">#B7EAF5</color>
     <color name="ic_launcher_paper_back">#83D2E3</color>
-    <color name="window_background_light">#F6FAFB</color>
-    <color name="window_background_dark">#0A1214</color>
+    <color name="window_background_light">#F7F5F0</color>
+    <color name="window_background_dark">#0F0E0C</color>
 </resources>

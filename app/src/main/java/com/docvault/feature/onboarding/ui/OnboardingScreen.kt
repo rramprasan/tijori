@@ -249,7 +249,7 @@ private fun OnboardingPage(
 }
 
 /**
- * Dots; the current one widens into a emerald pill (section 11, rule 1: an onboarding brand
+ * Dots; the current one widens into a gold pill (section 11, rule 1: an onboarding brand
  * moment). TalkBack reads "Page 2 of 3".
  */
 @Composable

@@ -118,6 +118,8 @@
     </plurals>
     <string name="home_card_today">Today</string>
     <string name="home_card_expired">Expired</string>
+    <!-- Under the expiry date on a Home row (section 16, Ledger). -->
+    <string name="home_row_expires">Expires</string>
     <string name="home_card_yesterday">Yesterday</string>
     <plurals name="home_card_days_left">
         <item quantity="one">%d day left</item>
@@ -133,6 +135,11 @@
     <string name="home_categories">Categories</string>
     <string name="home_favorites">Favorites</string>
     <string name="home_recent">Recent</string>
+    <string name="home_recent_added">Added</string>
+    <string name="home_recent_edited">Edited</string>
+    <!-- A favourite tile on Home: the last characters of its number, the rest hidden. -->
+    <string name="home_favorite_ending">•••• %1$s</string>
+    <string name="home_favorite_ending_spoken">Number ending in %1$s</string>
     <plurals name="document_count">
         <item quantity="one">%d document</item>
         <item quantity="other">%d documents</item>
@@ -287,6 +294,7 @@
     <string name="edit_take_photo_hint">Anything that isn’t a flat page</string>
     <string name="edit_choose_files">Choose files</string>
     <string name="edit_choose_files_hint">PDFs or images already on this phone</string>
+    <string name="edit_section_document">Document</string>
     <string name="edit_section_dates">Dates</string>
     <string name="edit_section_details">Details</string>
     <string name="edit_expiry_plus_year">+1 year</string>
@@ -302,7 +310,7 @@
     <string name="edit_suggestions_dismiss">Hide suggestions</string>
     <string name="edit_suggestion_category">Category</string>
     <!-- A suggestion chip: field name, then the value found, e.g. "Renewal date: 12 Mar 2027". -->
-    <string name="edit_suggestion_chip">%1$s: %2$s</string>
+    <string name="edit_suggestion_fill">Fill</string>
     <string name="edit_suggestion_cd">Fill %1$s with %2$s</string>
     <string name="edit_error_title">Enter a title</string>
     <string name="edit_error_category">Choose a category</string>

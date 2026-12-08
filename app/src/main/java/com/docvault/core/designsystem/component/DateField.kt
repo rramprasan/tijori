@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -30,6 +31,8 @@ import java.time.LocalDate
 /**
  * A read-only text field showing [date]; tapping it opens a Material 3 date picker.
  * The trailing button clears the date (or opens the picker when empty).
+ *
+ * @param ledger an underlined field on the page ([ledgerFieldColors]) instead of an outlined box.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,6 +42,7 @@ fun DateField(
     onDateChange: (LocalDate?) -> Unit,
     modifier: Modifier = Modifier,
     supportingText: String? = null,
+    ledger: Boolean = false,
 ) {
     var showPicker by rememberSaveable { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -49,28 +53,48 @@ fun DateField(
         }
     }
 
-    OutlinedTextField(
-        value = date?.let(DateFormatting::format).orEmpty(),
-        onValueChange = {},
-        readOnly = true,
-        singleLine = true,
-        label = { Text(label) },
-        placeholder = { Text(stringResource(R.string.date_field_placeholder)) },
-        supportingText = supportingText?.let { { Text(it) } },
-        trailingIcon = {
-            if (date != null) {
-                IconButton(onClick = { onDateChange(null) }) {
-                    Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.date_field_clear, label))
-                }
-            } else {
-                IconButton(onClick = { showPicker = true }) {
-                    Icon(Icons.Outlined.DateRange, contentDescription = stringResource(R.string.date_field_pick, label))
-                }
+    val trailingIcon: @Composable () -> Unit = {
+        if (date != null) {
+            IconButton(onClick = { onDateChange(null) }) {
+                Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.date_field_clear, label))
             }
-        },
-        interactionSource = interactionSource,
-        modifier = modifier,
-    )
+        } else {
+            IconButton(onClick = { showPicker = true }) {
+                Icon(Icons.Outlined.DateRange, contentDescription = stringResource(R.string.date_field_pick, label))
+            }
+        }
+    }
+    val value = date?.let(DateFormatting::format).orEmpty()
+    val placeholder: @Composable () -> Unit = { Text(stringResource(R.string.date_field_placeholder)) }
+    val supporting: (@Composable () -> Unit)? = supportingText?.let { { Text(it) } }
+    if (ledger) {
+        TextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(label) },
+            placeholder = placeholder,
+            supportingText = supporting,
+            trailingIcon = trailingIcon,
+            colors = ledgerFieldColors(),
+            interactionSource = interactionSource,
+            modifier = modifier,
+        )
+    } else {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(label) },
+            placeholder = placeholder,
+            supportingText = supporting,
+            trailingIcon = trailingIcon,
+            interactionSource = interactionSource,
+            modifier = modifier,
+        )
+    }
 
     if (showPicker) {
         val pickerState = rememberDatePickerState(

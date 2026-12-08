@@ -1,6 +1,7 @@
 package com.docvault.feature.documents.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -36,16 +38,26 @@ val FileTileWidth = 120.dp
 /** Height of a file preview in the Detail and Add / Edit file strips (a page's 3:4). */
 val FileTileHeight = 160.dp
 
-/** The "Add files" tile at the end of a file strip (Detail, Add / Edit). */
+/**
+ * The "Add files" tile at the end of a file strip (Detail, Add / Edit). The colors can be changed
+ * for a strip on the onyx ink header (Add / Edit), with an optional hairline [borderColor].
+ */
 @Composable
-fun AddFilesTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun AddFilesTile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    borderColor: Color = Color.Transparent,
+) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .pressScale(interaction)
             .size(width = FileTileWidth, height = FileTileHeight)
             .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(containerColor)
+            .border(Dimens.hairline, borderColor, MaterialTheme.shapes.medium)
             .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
             .padding(Dimens.space8),
         contentAlignment = Alignment.Center,
@@ -54,13 +66,13 @@ fun AddFilesTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
             Icon(
                 Icons.Filled.Add,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = contentColor,
                 modifier = Modifier.size(28.dp),
             )
             Text(
                 text = stringResource(R.string.edit_add_files),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = contentColor,
                 textAlign = TextAlign.Center,
             )
         }

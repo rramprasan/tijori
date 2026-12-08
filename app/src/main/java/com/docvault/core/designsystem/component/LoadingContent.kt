@@ -266,23 +266,26 @@ private fun DocumentCardSkeleton() {
 /** Home: greeting, the hero, the search pill, a row of expiring cards and category tiles. */
 @Composable
 fun HomeSkeleton(modifier: Modifier = Modifier) {
+    // Ledger Home (section 16): the vault band, then dated rows and a two-column category index.
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = Dimens.screenPadding, vertical = Dimens.space8),
         verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
     ) {
-        SkeletonLine(Modifier.padding(Dimens.space4), widthFraction = 0.55f)
         SkeletonBlock(height = 196.dp, shape = MaterialTheme.shapes.large)
-        SkeletonBlock(height = 56.dp, modifier = Modifier.padding(top = Dimens.space4), shape = MaterialTheme.shapes.extraLarge)
-        SkeletonLine(Modifier.padding(top = Dimens.sectionGap, bottom = Dimens.space8), widthFraction = 0.35f, height = 16.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
-            repeat(2) { SkeletonBlock(height = 132.dp, width = 200.dp, shape = MaterialTheme.shapes.medium) }
-        }
-        SkeletonLine(Modifier.padding(top = Dimens.sectionGap, bottom = Dimens.space8), widthFraction = 0.3f, height = 16.dp)
-        repeat(2) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.itemGap)) {
-                repeat(3) {
-                    Box(Modifier.weight(1f).height(96.dp).skeleton(MaterialTheme.shapes.medium))
+        SkeletonLine(Modifier.padding(top = Dimens.sectionGap, bottom = Dimens.space8), widthFraction = 0.35f, height = 14.dp)
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space12), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).skeleton(MaterialTheme.shapes.small))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+                    SkeletonLine(widthFraction = 0.6f)
+                    SkeletonLine(widthFraction = 0.4f, height = 12.dp)
                 }
+            }
+        }
+        SkeletonLine(Modifier.padding(top = Dimens.sectionGap, bottom = Dimens.space8), widthFraction = 0.3f, height = 14.dp)
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space24)) {
+                repeat(2) { SkeletonLine(Modifier.weight(1f).padding(vertical = Dimens.space12), widthFraction = 1f) }
             }
         }
     }

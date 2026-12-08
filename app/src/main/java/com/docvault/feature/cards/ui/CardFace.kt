@@ -62,7 +62,7 @@ fun CardFace(
     revealedNumber: String?,
     modifier: Modifier = Modifier,
 ) {
-    // Navy brand ink (section 15), the same in both themes and never replaced by wallpaper colors.
+    // Onyx brand ink (section 16): never replaced by wallpaper colors.
     val ink = LocalBrandColors.current.ink
     val onInk = LocalBrandColors.current.onInk
     val spoken = cardSpoken(card)

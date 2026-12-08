@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.ui.graphics.graphicsLayer
@@ -239,9 +240,9 @@ fun DocVaultNavHost(
         val layoutDirection = LocalLayoutDirection.current
         // Bottom padding is per screen (below): a tab keeps room for the bottom bar while it
         // animates out under a full screen, so its FAB and cards don't jump when the bar goes.
+        // Top padding is per screen too: Home's vault band runs up under the status bar (section 16).
         val hostPadding = PaddingValues(
             start = innerPadding.calculateStartPadding(layoutDirection),
-            top = innerPadding.calculateTopPadding(),
             end = innerPadding.calculateEndPadding(layoutDirection),
         )
         // From the insets, not innerPadding: that is only updated in layout, so in composition it
@@ -250,6 +251,8 @@ fun DocVaultNavHost(
         val navigationBar = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
         val tabBottom = rememberUpdatedState(navigationBar + BottomBarHeight)
         val screenBottom = rememberUpdatedState(navigationBar)
+        val statusBar = rememberUpdatedState(WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding())
+        val underStatusBar = remember { mutableStateOf(0.dp) }
 
         SharedTransitionLayout {
             CompositionLocalProvider(LocalSharedTransitionScope provides this) {
@@ -292,7 +295,7 @@ fun DocVaultNavHost(
                     },
                 ) {
                     composable<HomeRoute> {
-                        Destination(tabBottom) {
+                        Destination(tabBottom, underStatusBar) {
                             HomeScreen(
                                 onOpenDocument = openDocument,
                                 onOpenCategory = { id, filter -> openList(DocumentListRoute(categoryId = id), filter) },
@@ -318,7 +321,7 @@ fun DocVaultNavHost(
                     }
                     // The Documents tab: all documents, no back arrow.
                     composable<DocumentsRoute> {
-                        Destination(tabBottom) {
+                        Destination(tabBottom, statusBar) {
                             DocumentListScreen(
                                 onOpenDocument = openDocument,
                                 onAddDocument = addDocument,
@@ -329,10 +332,10 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<RemindersRoute> {
-                        Destination(tabBottom) { RemindersScreen(onOpenDocument = openDocument) }
+                        Destination(tabBottom, statusBar) { RemindersScreen(onOpenDocument = openDocument) }
                     }
                     composable<SettingsRoute> {
-                        Destination(tabBottom) {
+                        Destination(tabBottom, statusBar) {
                             SettingsScreen(
                                 onOpenBackup = { navController.navigate(BackupRoute) { launchSingleTop = true } },
                                 onOpenLicenses = { navController.navigate(LicensesRoute) { launchSingleTop = true } },
@@ -341,14 +344,14 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<LicensesRoute> {
-                        Destination(screenBottom, roundWhenLeaving = true) { LicensesScreen(onBack = { navController.popBackStack() }) }
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) { LicensesScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable<BackupRoute> {
-                        Destination(screenBottom, roundWhenLeaving = true) { BackupScreen(onBack = { navController.popBackStack() }) }
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) { BackupScreen(onBack = { navController.popBackStack() }) }
                     }
 
                     composable<DocumentListRoute> {
-                        Destination(screenBottom, roundWhenLeaving = true) {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) {
                             DocumentListScreen(
                                 onOpenDocument = openDocument,
                                 onAddDocument = addDocument,
@@ -360,7 +363,7 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<DocumentDetailRoute> {
-                        Destination(screenBottom) {
+                        Destination(screenBottom, statusBar) {
                             DocumentDetailScreen(
                                 onBack = { navController.popBackStack() },
                                 onDelete = onDeleteDocument,
@@ -372,7 +375,8 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<DocumentEditRoute> {
-                        Destination(screenBottom) {
+                        // Its onyx header runs up under the status bar, like Home's band (section 16).
+                        Destination(screenBottom, underStatusBar) {
                             DocumentEditScreen(
                                 onBack = { navController.popBackStack() },
                                 onSaved = { id, isNew ->
@@ -390,7 +394,7 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<SearchRoute> {
-                        Destination(screenBottom, roundWhenLeaving = true) {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) {
                             SearchScreen(
                                 onBack = { navController.popBackStack() },
                                 onOpenDocument = openDocument,
@@ -399,13 +403,13 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<CategoriesRoute> {
-                        Destination(screenBottom, roundWhenLeaving = true) { CategoriesScreen(onBack = { navController.popBackStack() }) }
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) { CategoriesScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable<PeopleRoute> {
-                        Destination(screenBottom, roundWhenLeaving = true) { PeopleScreen(onBack = { navController.popBackStack() }) }
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) { PeopleScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable<ViewerRoute> {
-                        Destination(screenBottom) { ViewerScreen(onBack = { navController.popBackStack() }) }
+                        Destination(screenBottom, statusBar) { ViewerScreen(onBack = { navController.popBackStack() }) }
                     }
                 }
             }
@@ -415,16 +419,18 @@ fun DocVaultNavHost(
 
 /**
  * One NavHost destination: provides its enter / exit scope for shared elements and pads it at the
- * bottom by [bottomPadding] (the bottom bar for tabs, the navigation bar for other screens).
+ * bottom by [bottomPadding] (the bottom bar for tabs, the navigation bar for other screens) and at
+ * the top by [topPadding] (the status bar; 0 for a screen that draws under it and pads itself).
  */
 @Composable
 private fun AnimatedContentScope.Destination(
     bottomPadding: State<Dp>,
+    topPadding: State<Dp>,
     roundWhenLeaving: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-        val padding = PaddingValues(bottom = bottomPadding.value)
+        val padding = PaddingValues(top = topPadding.value, bottom = bottomPadding.value)
         val reduced = LocalReducedMotion.current
         // While the page leaves (and shrinks, Motion.popExit) its corners round, so during a
         // predictive back gesture it reads as a card over the screen below.

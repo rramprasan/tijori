@@ -39,8 +39,8 @@ fun urgencyColors(urgency: ExpiryUrgency): UrgencyColors {
 }
 
 /**
- * Urgency accent for marks on the navy ink of the Home vault card (section 15): the light accents
- * of the dark set read well on navy in both themes (≥ 4:1). Always next to an icon and words.
+ * Urgency accent for marks on the onyx ink of the Home vault card (section 16): the light accents
+ * of the dark set read well on onyx in both themes (≥ 5:1). Always next to an icon and words.
  */
 fun urgencyAccentOnInk(urgency: ExpiryUrgency): Color = when (urgency) {
     ExpiryUrgency.EXPIRED -> ExpiredDark.accent

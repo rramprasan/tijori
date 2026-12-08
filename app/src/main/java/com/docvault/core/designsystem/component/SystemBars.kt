@@ -49,3 +49,19 @@ fun ImmersiveSystemBars(hidden: Boolean) {
         onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }
+
+/**
+ * Light status bar icons while this is shown — for a screen whose top runs dark content under the
+ * status bar in both themes (Home's onyx vault band, section 16). The navigation bar is left alone.
+ * When it leaves, the icons go back to the theme's: dark on a light theme ([lightTheme]).
+ */
+@Composable
+fun LightStatusBarIcons(lightTheme: Boolean) {
+    val view = LocalView.current
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window, view, lightTheme) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = false
+        onDispose { controller.isAppearanceLightStatusBars = lightTheme }
+    }
+}

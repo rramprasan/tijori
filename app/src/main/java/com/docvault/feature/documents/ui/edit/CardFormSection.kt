@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,8 +16,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +38,9 @@ import com.docvault.R
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.component.AnimatedSupportingText
 import com.docvault.core.designsystem.component.DocVaultFilterChip
-import com.docvault.core.designsystem.component.GroupedSection
+import com.docvault.core.designsystem.component.LedgerInset
+import com.docvault.core.designsystem.component.LedgerSection
+import com.docvault.core.designsystem.component.ledgerFieldColors
 import com.docvault.core.util.CardNumberFormat
 import com.docvault.feature.cards.domain.Card
 import com.docvault.feature.cards.domain.CardNetwork
@@ -47,7 +50,7 @@ import com.docvault.feature.cards.ui.CardTexts
 import com.docvault.feature.cards.ui.cardDay
 
 /**
- * The "Card" group of Add / Edit (section 13), shown instead of the dates when the Cards category
+ * The "Card" group of Add / Edit (section 13), a ledger section (section 16), shown instead of the dates when the Cards category
  * is chosen: number, expiry `MM / YY`, holder, type and network, and for credit cards the statement
  * and due days and the credit limit, plus the bank's helpline. Never asks for the CVV or PIN.
  *
@@ -67,9 +70,9 @@ internal fun CardFormSection(
     val errors = state.errors
     val network = state.cardNetwork
     val fieldModifier = Modifier.fillMaxWidth()
-    val colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant)
+    val colors = ledgerFieldColors()
 
-    GroupedSection(title = stringResource(R.string.card_group), padded = true, modifier = modifier) {
+    LedgerSection(title = stringResource(R.string.card_group), modifier = modifier) {
         val stored = state.storedCard
         val numberHint = when {
             errors.cardNumberInvalid -> stringResource(R.string.card_error_number)
@@ -81,7 +84,7 @@ internal fun CardFormSection(
             stored != null && state.cardNumber.isEmpty() -> stringResource(R.string.card_number_keep_hint, stored.last4)
             else -> stringResource(R.string.card_number_hint)
         }
-        OutlinedTextField(
+        TextField(
             value = state.cardNumber,
             onValueChange = onNumberChange,
             label = { Text(stringResource(if (stored == null) R.string.card_field_number_required else R.string.card_field_number)) },
@@ -95,7 +98,7 @@ internal fun CardFormSection(
             modifier = fieldModifier.semantics { isSensitiveData = true },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
-            OutlinedTextField(
+            TextField(
                 value = card.expiry,
                 onValueChange = { value -> onCardChange { it.copy(expiry = value.filter(Char::isDigit).take(4)) } },
                 label = { Text(stringResource(R.string.card_field_expiry_required)) },
@@ -113,7 +116,7 @@ internal fun CardFormSection(
                 modifier = Modifier.weight(1f),
             )
         }
-        OutlinedTextField(
+        TextField(
             value = card.holder,
             onValueChange = { value -> onCardChange { it.copy(holder = value) } },
             label = { Text(stringResource(R.string.card_field_holder)) },
@@ -159,7 +162,7 @@ internal fun CardFormSection(
                     modifier = Modifier.weight(1f),
                 )
             }
-            OutlinedTextField(
+            TextField(
                 value = card.limit,
                 onValueChange = { value -> onCardChange { it.copy(limit = value) } },
                 label = { Text(stringResource(R.string.card_field_limit)) },
@@ -176,7 +179,7 @@ internal fun CardFormSection(
                 modifier = fieldModifier,
             )
         }
-        OutlinedTextField(
+        TextField(
             value = card.helpline,
             onValueChange = { value -> onCardChange { it.copy(helpline = value.take(MAX_PHONE_LENGTH)) } },
             label = { Text(stringResource(R.string.card_field_helpline)) },
@@ -191,9 +194,18 @@ internal fun CardFormSection(
 
 @Composable
 private fun ChipGroup(label: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(Dimens.space8), content = content)
+    Column(Modifier.padding(top = Dimens.space8), verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = LedgerInset),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = LedgerInset),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
+            content = content,
+        )
     }
 }
 
@@ -203,14 +215,14 @@ private fun ChipGroup(label: String, content: androidx.compose.foundation.lazy.L
 private fun DayPicker(label: String, day: Int?, onPick: (Int?) -> Unit, modifier: Modifier = Modifier) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
-        OutlinedTextField(
+        TextField(
             value = day?.let { cardDay(it) } ?: stringResource(R.string.card_day_none),
             onValueChange = {},
             readOnly = true,
             singleLine = true,
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
+            colors = ledgerFieldColors(),
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

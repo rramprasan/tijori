@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tijori — Favourites, Recent, Documents, Reminders, Settings</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Work Sans", sans-serif; background: #ECEAE5; color: #1C1917; padding: 32px 24px 48px; }
+  body.dark { background: #1A1816; color: #F2EEE6; }
+  .head { max-width: 1290px; margin: 0 auto 24px; display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+  .head h1 { font: 600 28px/1.2 Outfit, sans-serif; margin-bottom: 8px; }
+  .head p { font-size: 15px; line-height: 1.55; color: #44403C; max-width: 860px; }
+  body.dark .head p { color: #C9C3BA; }
+  .toggle { display: flex; border: 1px solid #C9C2B5; border-radius: 999px; overflow: hidden; flex: none; }
+  .toggle button { font: 600 13px "Work Sans"; padding: 8px 16px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+  .toggle button.on { background: #1C1917; color: #fff; }
+  body.dark .toggle button.on { background: #E2B857; color: #241A02; }
+  .grid { max-width: 1290px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  @media (max-width: 1300px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } .head { flex-direction: column; } }
+  .opt { background: #fff; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; }
+  .opt .phone { margin-top: auto; }
+  .grid.long { align-items: start; }
+  .grid.long .opt .phone { margin-top: 0; }
+  .opt.rec { outline: 2px solid #9A7113; }
+  body.dark .opt.rec { outline-color: #E2B857; }
+  .sect { max-width: 1290px; margin: 40px auto 16px; }
+  .sect h2 { font: 600 22px Outfit, sans-serif; }
+  .sect p { font-size: 14.5px; line-height: 1.5; color: #57534E; margin-top: 4px; max-width: 900px; }
+  body.dark .sect p { color: #C9C3BA; }
+  /* full-length phones: the whole scroll, nav pinned to the bottom of the frame */
+  .phone.long { height: auto; }
+  .phone.long .screen { position: relative; inset: auto; padding-bottom: 164px; overflow: visible; }
+  .phone.long .fab { bottom: 92px; }
+  .phone.long .nav { position: absolute; }
+  .end { margin: 18px auto 0; width: max-content; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 12.5px; }
+  .end svg { width: 16px; height: 16px; }
+  body.dark .opt { background: #24211E; }
+  .opt .tag { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #9A7113; font-weight: 600; }
+  body.dark .opt .tag { color: #E2B857; }
+  .opt h2 { font: 600 20px Outfit, sans-serif; margin: 2px 0 6px; }
+  .opt p { font-size: 14px; line-height: 1.5; }
+  .opt ul { font-size: 13.5px; line-height: 1.5; padding-left: 18px; margin: 8px 0 18px; min-height: 120px; }
+  .opt li + li { margin-top: 3px; }
+
+  /* ---------- phone + Onyx & Gold tokens (same as no-cards.html) ---------- */
+  .phone { --bg:#F7F5F0; --ink:#1C1917; --muted:#57534E; --line:#E5E0D6; --line2:#D6D0C4; --nav:#F3F0EA; --sel:#EDE5D3; --soft:#EFEBE3;
+           --primary:#1C1917; --onPrimary:#FFFFFF; --gold:#9A7113; --goldBg:#F4EAD2;
+           --exp:#B91C1C; --urgent:#B45309; --soon:#A16207; --ok:#15803D;
+           --bills:#C2410C; --ins:#1D4ED8; --id:#7C3AED; --war:#15803D; --veh:#78716C; --med:#BE123C; --prop:#0F766E; --tax:#A16207; --card:#0E7490; --oth:#57534E;
+           width: 360px; height: 760px; margin: 0 auto; border-radius: 36px; overflow: hidden; position: relative;
+           background: var(--bg); color: var(--ink); box-shadow: 0 0 0 9px #111, 0 16px 36px rgba(0,0,0,.25); }
+  body.dark .phone { --bg:#0F0E0C; --ink:#F2EEE6; --muted:#A8A29E; --line:#2C2925; --line2:#3A3630; --nav:#161412; --sel:#3A3328; --soft:#1C1A17;
+           --primary:#E2B857; --onPrimary:#241A02; --gold:#E2B857; --goldBg:#2E2718;
+           --exp:#F87171; --urgent:#FB923C; --soon:#FACC15; --ok:#4ADE80;
+           --bills:#FB923C; --ins:#60A5FA; --id:#A78BFA; --war:#4ADE80; --veh:#A8A29E; --med:#FB7185; --prop:#2DD4BF; --tax:#FACC15; --card:#22D3EE; --oth:#A8A29E; }
+  .screen { position: absolute; inset: 0 0 76px 0; overflow: hidden; }
+  .sb { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; font-size: 12.5px; font-weight: 600; }
+  .sb i { display: inline-block; width: 38px; height: 10px; border-radius: 3px; background: currentColor; opacity: .85; }
+  svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .muted { color: var(--muted); }
+  .num { font-family: Outfit, sans-serif; font-weight: 600; }
+  .ib { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line2); flex: none; }
+  .ib.plain { border: 0; }
+  .brand { display: flex; align-items: center; gap: 8px; font: 700 24px Outfit, sans-serif; }
+  .brand svg { color: var(--gold); }
+  .bar { display: flex; align-items: center; gap: 6px; padding: 4px 12px 0 8px; height: 56px; }
+  .bar h3 { font: 600 21px Outfit, sans-serif; flex: 1; }
+  .bar h3 span { font: 500 14px "Work Sans"; color: var(--muted); margin-left: 6px; }
+  .bar .act { font-size: 14px; font-weight: 600; color: var(--primary); padding: 0 8px; }
+  .big { padding: 6px 20px 0; display: flex; align-items: center; justify-content: space-between; }
+  .big h3 { font: 600 28px/1.1 Outfit, sans-serif; }
+  .big h3 span { font: 500 15px "Work Sans"; color: var(--muted); margin-left: 8px; }
+  .big .acts { display: flex; gap: 8px; }
+  .lbl { display: flex; justify-content: space-between; align-items: baseline; margin: 20px 20px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .lbl a { color: var(--primary); letter-spacing: 0; text-transform: none; font-size: 13.5px; }
+  .lbl.red { color: var(--exp); }
+  .due { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--c); white-space: nowrap; justify-content: flex-end; }
+  .due svg { width: 15px; height: 15px; }
+  .t { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .m b { font-weight: 600; color: var(--ink); }
+  .rows { margin: 0 20px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; min-height: 60px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row .tx { flex: 1; min-width: 0; }
+  .row .rt { text-align: right; flex: none; }
+  .row .rt .m { font-size: 12px; }
+  .cat { color: var(--c); }
+  .cat svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }
+  .d { width: 40px; text-align: center; flex: none; }
+  .d b { display: block; font: 600 22px/1 Outfit, sans-serif; }
+  .d span { font-size: 10.5px; font-weight: 600; letter-spacing: .1em; color: var(--muted); }
+  .tm { width: 52px; flex: none; font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.25; }
+  .tm small { display: block; font-weight: 500; font-size: 11.5px; }
+  .verb { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 2px 7px; border-radius: 6px; background: var(--soft); color: var(--muted); }
+  .verb.add { background: var(--goldBg); color: var(--gold); }
+
+  /* document thumbnails */
+  .th { width: 44px; height: 44px; flex: none; border-radius: 9px; background: #fff; border: 1px solid var(--line); position: relative; overflow: hidden; }
+  body.dark .th { background: #E9E4DA; border-color: #3A3630; }
+  .th::before { content: ""; position: absolute; inset: 22% 18%; background: repeating-linear-gradient(#0000 0 4px, #A8A29E 4px 5.5px); opacity: .7; }
+  .th.form::before { inset: 14%; background: linear-gradient(#E9DDBD 0 20%, #0000 20%), repeating-linear-gradient(90deg, #0000 0 6px, #C7C0B4 6px 7px), repeating-linear-gradient(#0000 0 5px, #C7C0B4 5px 6px); opacity: 1; }
+  .th.idc { background: linear-gradient(135deg, #DCE7F5, #F5EBDD); }
+  .th.idc::before { inset: 26% 54% 26% 12%; background: #9CA3AF; border-radius: 3px; opacity: .8; }
+  .th.idc::after { content: ""; position: absolute; inset: 32% 12% 34% 52%; background: repeating-linear-gradient(#0000 0 3px, #9CA3AF 3px 4.5px); }
+  .th.photo, body.dark .th.photo { background: linear-gradient(160deg, #78716C, #292524 70%); }
+  .th.photo::before { display: none; }
+  .th .fav { position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; color: #B08415; }
+
+  /* chips + tabs */
+  .chips { display: flex; gap: 8px; padding: 0 20px; overflow: hidden; }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border: 1px solid var(--line2); border-radius: 999px; font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+  .chip svg { width: 16px; height: 16px; }
+  .chip span { color: var(--muted); }
+  .chip.on { background: var(--primary); color: var(--onPrimary); border-color: var(--primary); }
+  .chip.on span { color: inherit; opacity: .75; }
+  .tabs { display: flex; gap: 20px; padding: 0 20px; margin-top: 6px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+  .tabs div { padding: 12px 0 10px; font-size: 14.5px; font-weight: 600; color: var(--muted); border-bottom: 2.5px solid transparent; display: flex; gap: 5px; align-items: center; }
+  .tabs div span { font-weight: 500; }
+  .tabs .on { color: var(--ink); border-color: var(--primary); }
+  .search { display: flex; align-items: center; gap: 10px; margin: 12px 20px 0; height: 46px; padding: 0 14px; border-radius: 14px; background: var(--soft); color: var(--muted); font-size: 15px; }
+  .tool { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px 0; font-size: 13.5px; }
+  .tool .sort { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .tool .sort svg, .tool .filt svg { width: 17px; height: 17px; }
+  .tool .filt { display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 500; }
+
+  /* nav + fab */
+  .nav { position: absolute; left: 0; right: 0; bottom: 0; height: 76px; background: var(--nav); border-top: 1px solid var(--line);
+         display: flex; justify-content: space-around; align-items: center; font-size: 11.5px; color: var(--muted); }
+  .nav div { display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; }
+  .nav i { width: 54px; height: 30px; border-radius: 15px; display: grid; place-items: center; position: relative; }
+  .nav .on { color: var(--ink); font-weight: 600; } .nav .on i { background: var(--sel); }
+  .nav .on::after { content: ""; position: absolute; bottom: -8px; width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }
+  .nav .badge { position: absolute; top: 0; right: 10px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--exp); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
+  .fab { position: absolute; right: 16px; bottom: 92px; height: 54px; padding: 0 20px 0 16px; border-radius: 18px; background: var(--primary); color: var(--onPrimary);
+         display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+  .fab.small { padding: 0; width: 54px; justify-content: center; }
+
+  /* ---------- 1 · Home shelf ---------- */
+  .shelf { display: flex; gap: 12px; padding: 6px 20px 0; overflow: hidden; }
+  .key { width: 112px; flex: none; }
+  .key .pv { height: 74px; border-radius: 12px; border: 1px solid var(--line); position: relative; overflow: hidden; background: #fff; }
+  body.dark .key .pv { background: #E9E4DA; border-color: #3A3630; }
+  .key .pv.idc { background: linear-gradient(135deg, #DCE7F5, #F5EBDD); }
+  .key .pv.idc::before { content: ""; position: absolute; left: 12px; top: 18px; width: 26px; height: 34px; border-radius: 4px; background: #9CA3AF; opacity: .8; }
+  .key .pv.idc::after { content: ""; position: absolute; left: 48px; right: 12px; top: 22px; height: 26px; background: repeating-linear-gradient(#0000 0 4px, #9CA3AF 4px 6px); }
+  .key .pv.doc::before { content: ""; position: absolute; inset: 14px 20px; background: repeating-linear-gradient(#0000 0 5px, #A8A29E 5px 6.5px); opacity: .7; }
+  .key .pv .ci { position: absolute; left: 6px; bottom: 6px; width: 22px; height: 22px; border-radius: 7px; background: var(--bg); color: var(--c); display: grid; place-items: center; }
+  .key .pv .ci svg { width: 14px; height: 14px; }
+  .key .t { font-size: 13.5px; margin-top: 7px; }
+  .key .m { font-size: 12px; }
+
+  /* ---------- Home: band, index, quick keys, segmented ---------- */
+  .band .greet { padding: 6px 20px 0; font-size: 13px; color: rgba(250,247,240,.7); }
+  .band .brand { color: #FAF7F0; } .band .brand svg { color: #E2B857; }
+  .band .pill { display: inline-flex; align-items: center; gap: 7px; margin: 10px 20px 0; padding: 5px 11px; border-radius: 999px; background: rgba(226,184,87,.16); font-size: 12.5px; font-weight: 500; }
+  .band .pill i { width: 7px; height: 7px; border-radius: 50%; background: #E2B857; }
+  .idx { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; margin: 0 20px; }
+  .ix { display: flex; align-items: center; gap: 10px; height: 46px; border-top: 1px solid var(--line); font-size: 14.5px; font-weight: 500; }
+  .ix svg { width: 19px; height: 19px; color: var(--c); }
+  .ix .lead { flex: 1; border-bottom: 1.5px dotted var(--line2); transform: translateY(5px); }
+  .ix .num { font-size: 15px; }
+  .ix.zero { color: var(--muted); }
+  .qk { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 14px 0; }
+  .qk div { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11.5px; color: rgba(250,247,240,.82); text-align: center; }
+  .qk i { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); color: #E2B857; }
+  .qk i svg { width: 22px; height: 22px; }
+  .qk .all i { background: transparent; border-style: dashed; color: rgba(250,247,240,.7); }
+  .seg { display: flex; margin: 6px 20px 0; padding: 4px; border-radius: 14px; background: var(--soft); }
+  .seg div { flex: 1; text-align: center; padding: 8px 0; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .seg div span { font-weight: 500; margin-left: 3px; }
+  .seg .on { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .star { color: var(--gold); width: 15px !important; height: 15px !important; vertical-align: -2px; }
+
+  /* ---------- 2 · Favourites grid ---------- */
+  .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; padding: 6px 20px 0; }
+  .fgrid .key { width: auto; }
+  .fgrid .key .pv { height: 96px; }
+  .fgrid .key .pv .grip { position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; border-radius: 7px; background: rgba(255,255,255,.85); color: #57534E; display: grid; place-items: center; }
+  .fgrid .key .pv .grip svg { width: 16px; height: 16px; }
+  .hint { margin: 4px 20px 0; font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .hint svg { width: 16px; height: 16px; }
+
+  /* ---------- 5 · Reminders ---------- */
+  .band { background: linear-gradient(160deg, #1C1917, #0C0A09); color: #FAF7F0; padding: 0 0 16px; border-bottom: 1px solid rgba(226,184,87,.6); }
+  body.dark .band { background: linear-gradient(160deg, #26221D, #141210); }
+  .band .top { display: flex; justify-content: space-between; align-items: center; padding: 8px 20px 0; }
+  .band .top h3 { font: 600 26px Outfit, sans-serif; }
+  .band .ib { border-color: rgba(255,255,255,.16); }
+  .band .stats { display: grid; grid-template-columns: 1fr 1fr; margin: 14px 20px 0; }
+  .band .stats div + div { border-left: 1px solid rgba(255,255,255,.14); padding-left: 16px; }
+  .band .stats b { display: block; font: 600 28px/1 Outfit, sans-serif; }
+  .band .stats span { font-size: 12.5px; color: rgba(250,247,240,.72); }
+  .band .stats .warn b { color: #FB923C; }
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 16px 14px 0; text-align: center; }
+  .week div { padding: 6px 0 7px; border-radius: 12px; font-size: 11px; color: rgba(250,247,240,.6); position: relative; }
+  .week b { display: block; font: 600 17px/1.3 Outfit, sans-serif; color: #FAF7F0; }
+  .week .today { background: rgba(226,184,87,.18); }
+  .week .today b { color: #E2B857; }
+  .week i { position: absolute; left: 50%; bottom: 2px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #E2B857; }
+  .week i.r { background: #FB923C; }
+  .notice { display: flex; gap: 10px; align-items: center; margin: 12px 20px 0; padding: 10px 12px; border-radius: 12px; background: var(--goldBg); font-size: 13px; }
+  .notice svg { width: 18px; height: 18px; color: var(--gold); }
+  .notice a { margin-left: auto; font-weight: 600; color: var(--gold); white-space: nowrap; }
+  .sw { width: 38px; height: 22px; border-radius: 11px; background: var(--primary); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--onPrimary); }
+  .sw.off { background: var(--line2); }
+  .sw.off::after { right: auto; left: 3px; background: var(--bg); }
+
+  /* ---------- 6 · Settings ---------- */
+  .health { margin: 12px 20px 0; padding: 14px 16px; border-radius: 16px; background: var(--soft); }
+  .health .h { display: flex; align-items: center; gap: 10px; font: 600 16px Outfit, sans-serif; }
+  .health .h svg { color: var(--gold); width: 24px; height: 24px; }
+  .health .h span { margin-left: auto; font: 600 13px "Work Sans"; color: var(--muted); }
+  .chk { display: flex; align-items: center; gap: 10px; font-size: 13.5px; margin-top: 9px; }
+  .chk svg { width: 18px; height: 18px; color: var(--c); }
+  .chk a { margin-left: auto; font-weight: 600; color: var(--gold); }
+  .set { display: flex; align-items: center; gap: 14px; padding: 9px 0; min-height: 56px; }
+  .set + .set { border-top: 1px solid var(--line); }
+  .set > svg { width: 20px; height: 20px; color: var(--muted); }
+  .set .tx { flex: 1; min-width: 0; }
+  .set .t { font-weight: 500; }
+  .set .v { font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+  .set .chev { width: 16px; height: 16px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="head">
+  <div>
+    <h1>Tijori: Home, Favourites, Recent, Documents, Reminders and Settings</h1>
+    <p>Every screen uses the Ledger direction in Onyx &amp; Gold: rows and rules instead of boxed cards, gold only for actions and highlights, the dated column from Home, and the <b>Add document</b> button. Each list has its own job. <b>Favourites</b> show what a document looks like, <b>Recent</b> shows when you changed it, <b>Documents</b> shows when it expires, and <b>Reminders</b> shows what's coming up. Shown in <b id="mode">light</b> mode.</p>
+  </div>
+  <div class="toggle"><button id="bl" class="on">Light</button><button id="bd">Dark</button></div>
+</div>
+<div class="sect">
+  <h2>Home: three ways to place Favourites and Recent</h2>
+  <p>Each phone shows the whole Home page, scrolled to the bottom, so you can judge the order of the sections, not just the sections on their own. The band and the categories index stay as they are. Only where Favourites and Recent go changes.</p>
+</div>
+<div class="grid long">
+  <div class="opt rec">
+    <div class="tag">Home A · Recommended</div><h2>Shelf at the top, Recent at the bottom</h2>
+    <ul>
+      <li><b>The order follows how often you need each thing:</b> what you grab (Favourites), what's urgent (Expiring), what you browse (Categories), then what you just did (Recent).</li>
+      <li>The preview shelf sits right under the band, so showing your Aadhaar takes one tap without scrolling.</li>
+      <li>Recent is a short 3-row log at the end. It's useful, but it's rarely why you open the app.</li>
+    </ul>
+    <div class="phone long" data-home="A"></div>
+  </div>
+  <div class="opt">
+    <div class="tag">Home B</div><h2>Quick keys inside the band</h2>
+    <ul>
+      <li>Your first 3 favourites become icon buttons inside the dark band, plus an <i>All 6</i> button. It's the most compact option, with no extra section.</li>
+      <li>You lose the previews. Two IDs look the same as icons, so the labels have to do the work.</li>
+      <li>Recent stays at the bottom, as in A.</li>
+    </ul>
+    <div class="phone long" data-home="B"></div>
+  </div>
+  <div class="opt">
+    <div class="tag">Home C</div><h2>One "Quick access" section with a switch</h2>
+    <ul>
+      <li>Favourites and Recent share one section with a <i>Favourites | Recent</i> switch, which makes Home shortest.</li>
+      <li>Expiring stays first. Quick access comes second and keeps the last tab you picked.</li>
+      <li>The catch: one of the two lists is always hidden, and plain rows are slower to scan than previews.</li>
+    </ul>
+    <div class="phone long" data-home="C"></div>
+  </div>
+</div>
+
+<div class="sect">
+  <h2>The other screens, full length</h2>
+  <p>Same designs as before, now showing the whole page down to the last section.</p>
+</div>
+<div class="grid long">
+
+  <!-- 2 · Favourites page -->
+  <div class="opt">
+    <div class="tag">Favourites page</div><h2>A grid of previews in your own order</h2>
+    <ul>
+      <li><b>Two columns of large previews</b>, like a wallet. Tap one to open the document full screen, ready to show.</li>
+      <li><b>Your order, not date order.</b> In <i>Reorder</i> mode you drag the handles. Aadhaar stays first because that's where you expect it.</li>
+      <li>Masked numbers (•••• 4821) confirm it's the right document without showing the full number over your shoulder.</li>
+    </ul>
+    <div class="phone long"><div class="screen">
+      <div class="sb">12:06<i></i></div>
+      <div class="bar"><div class="ib plain" data-ic="back"></div><h3>Favourites<span>6</span></h3><div class="act">Reorder</div></div>
+      <div class="fgrid">
+        <div class="key"><div class="pv idc"><div class="ci" style="--c:var(--id)" data-ic="id"></div></div><div class="t">Aadhaar card</div><div class="m">Me · •••• 4821</div></div>
+        <div class="key"><div class="pv idc"><div class="ci" style="--c:var(--id)" data-ic="id"></div></div><div class="t">PAN card</div><div class="m">Me · •••• 912F</div></div>
+        <div class="key"><div class="pv doc"><div class="ci" style="--c:var(--ins)" data-ic="umbrella"></div></div><div class="t">Health policy</div><div class="m"><span class="due" style="--c:var(--urgent);justify-content:flex-start;font-size:12px" data-ic="cal">15 days left</span></div></div>
+        <div class="key"><div class="pv idc"><div class="ci" style="--c:var(--id)" data-ic="id"></div></div><div class="t">Driving licence</div><div class="m">Valid till 2034</div></div>
+        <div class="key"><div class="pv doc"><div class="ci" style="--c:var(--veh)" data-ic="car"></div></div><div class="t">Car RC</div><div class="m">KA 01 •• 4410</div></div>
+        <div class="key"><div class="pv idc"><div class="ci" style="--c:var(--id)" data-ic="id"></div></div><div class="t">Passport</div><div class="m">Priya · 2031</div></div>
+      </div>
+      <div class="end" data-ic="star">Tap the star on any document to add it here</div>
+    </div><div class="nav" data-on="0"></div></div>
+  </div>
+
+  <!-- 3 · Recent page -->
+  <div class="opt">
+    <div class="tag">Recent page</div><h2>Grouped by day, with a time column</h2>
+    <ul>
+      <li><b>Today / Yesterday / This week / Earlier</b>, with the time on the left. It's the same shape as the date column on Home, so it feels familiar, but it shows when you changed something, not when it expires.</li>
+      <li>The tabs answer "what did I just add?" (<i>Added</i>) and "what did I fix?" (<i>Edited</i>). If you later save when a document was last opened, a third tab, <i>Opened</i>, would fit here.</li>
+      <li>The preview sits on the right because the title is what you read first.</li>
+    </ul>
+    <div class="phone long"><div class="screen">
+      <div class="sb">12:06<i></i></div>
+      <div class="bar"><div class="ib plain" data-ic="back"></div><h3>Recent</h3><div class="ib plain" data-ic="search"></div></div>
+      <div class="tabs" style="margin-top:0"><div class="on">All</div><div>Added</div><div>Edited</div></div>
+      <div class="lbl">Today</div>
+      <div class="rows">
+        <div class="row"><div class="tm">2:14 PM</div><div class="tx"><div class="t">Car insurance 2026</div><div class="m"><span class="verb add">ADDED</span> &nbsp;Insurance</div></div><div class="th form"></div></div>
+        <div class="row"><div class="tm">9:40 AM</div><div class="tx"><div class="t">Electricity bill · Nov</div><div class="m"><span class="verb">EDITED</span> &nbsp;Due date set</div></div><div class="th"></div></div>
+      </div>
+      <div class="lbl">Yesterday</div>
+      <div class="rows">
+        <div class="row"><div class="tm">6:02 PM</div><div class="tx"><div class="t">Washing machine invoice</div><div class="m"><span class="verb add">ADDED</span> &nbsp;Warranty</div></div><div class="th photo"></div></div>
+      </div>
+      <div class="lbl">This week</div>
+      <div class="rows">
+        <div class="row"><div class="tm">Sat<small>Dec 5</small></div><div class="tx"><div class="t">Passport · Priya</div><div class="m"><span class="verb">EDITED</span> &nbsp;Expiry date</div></div><div class="th idc"></div></div>
+        <div class="row"><div class="tm">Thu<small>Dec 3</small></div><div class="tx"><div class="t">Income tax return FY26</div><div class="m"><span class="verb add">ADDED</span> &nbsp;Tax</div></div><div class="th form"></div></div>
+      </div>
+      <div class="lbl">Earlier · November</div>
+      <div class="rows">
+        <div class="row"><div class="tm">Nov 28</div><div class="tx"><div class="t">Bike insurance</div><div class="m"><span class="verb">EDITED</span> &nbsp;Policy number</div></div><div class="th form"></div></div>
+        <div class="row"><div class="tm">Nov 21</div><div class="tx"><div class="t">Aadhaar card</div><div class="m"><span class="verb add">ADDED</span> &nbsp;Identity</div></div><div class="th idc"></div></div>
+        <div class="row"><div class="tm">Nov 14</div><div class="tx"><div class="t">Rent agreement</div><div class="m"><span class="verb add">ADDED</span> &nbsp;Property</div></div><div class="th"></div></div>
+      </div>
+      <div class="end" data-ic="clock">Showing the last 30 days</div>
+    </div><div class="nav" data-on="0"></div></div>
+  </div>
+
+  <!-- 4 · Documents -->
+  <div class="opt">
+    <div class="tag">Documents</div><h2>Category tabs + grouped by expiry</h2>
+    <ul>
+      <li><b>Search sits at the top</b>, because most people open this tab to find one document.</li>
+      <li><b>Category tabs with counts</b> instead of a wall of chips. Favourites, Has expiry and Expired go in one <i>Filter</i> sheet, with a badge when a filter is on.</li>
+      <li>Sorted by expiry, the list is grouped <b>Expired → This month → Later → No expiry</b>, so the problem documents come first.</li>
+    </ul>
+    <div class="phone long"><div class="screen">
+      <div class="sb">12:06<i></i></div>
+      <div class="big"><h3>Documents<span>24</span></h3></div>
+      <div class="search" data-ic="search">Search title, number, provider…</div>
+      <div class="tabs"><div class="on">All <span>24</span></div><div>Insurance <span>5</span></div><div>Identity <span>6</span></div><div>Bills <span>7</span></div><div>Warranty</div></div>
+      <div class="tool"><div class="sort" data-ic="sort">Expiry date</div><div class="filt" data-ic="filter">Filter</div></div>
+      <div class="lbl red" style="margin-top:12px">Expired · 1</div>
+      <div class="rows">
+        <div class="row"><div class="th form"></div><div class="tx"><div class="t">Bike insurance</div><div class="m">Insurance · Me</div></div><div class="rt"><div class="due" style="--c:var(--exp)" data-ic="alert">Expired</div><div class="m">Nov 30</div></div></div>
+      </div>
+      <div class="lbl">This month · 2</div>
+      <div class="rows">
+        <div class="row"><div class="th form"></div><div class="tx"><div class="t">Health policy</div><div class="m">Insurance · Family</div></div><div class="rt"><div class="due" style="--c:var(--urgent)" data-ic="cal">15 days</div><div class="m">Dec 23</div></div></div>
+        <div class="row"><div class="th"></div><div class="tx"><div class="t">Electricity bill · Nov</div><div class="m">Bills · Due</div></div><div class="rt"><div class="due" style="--c:var(--soon)" data-ic="cal">20 days</div><div class="m">Dec 28</div></div></div>
+      </div>
+      <div class="lbl">Later · 14</div>
+      <div class="rows">
+        <div class="row"><div class="th form"></div><div class="tx"><div class="t">Car insurance 2026</div><div class="m">Insurance · Me</div></div><div class="rt"><div class="m" style="font-size:13px">Feb 2027</div></div></div>
+        <div class="row"><div class="th photo"></div><div class="tx"><div class="t">Washing machine invoice</div><div class="m">Warranty · Home</div></div><div class="rt"><div class="m" style="font-size:13px">Dec 2028</div></div></div>
+        <div class="row"><div class="th idc"></div><div class="tx"><div class="t">Passport · Priya</div><div class="m">Identity</div></div><div class="rt"><div class="m" style="font-size:13px">Mar 2031</div></div></div>
+      </div>
+      <div class="lbl">No expiry date · 7</div>
+      <div class="rows">
+        <div class="row"><div class="th idc"></div><div class="tx"><div class="t">Aadhaar card</div><div class="m">Identity · Me</div></div><div class="rt"><svg class="i star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z" fill="currentColor" stroke="none"/></svg></div></div>
+        <div class="row"><div class="th"></div><div class="tx"><div class="t">Rent agreement</div><div class="m">Property</div></div><div class="rt"></div></div>
+      </div>
+    </div><div class="fab">__plus__Add document</div><div class="nav" data-on="1"></div></div>
+  </div>
+
+  <!-- 5 · Reminders -->
+  <div class="opt">
+    <div class="tag">Reminders</div><h2>A week strip + an agenda</h2>
+    <ul>
+      <li><b>A dark band at the top</b>, matching Home, shows the two numbers that matter (due this week, overdue) and a 7-day strip. Dots mark days with reminders, and orange means overdue.</li>
+      <li><b>The agenda reuses Home's date rows</b>. Each row says what's due and which reminder it is (e.g. "7 days before"). A switch turns it off right in the list.</li>
+      <li>If notifications are blocked, a gold notice shows above the list, not hidden away in Settings.</li>
+    </ul>
+    <div class="phone long"><div class="screen">
+      <div class="band">
+        <div class="sb">12:06<i></i></div>
+        <div class="top"><h3>Reminders</h3><div class="ib" data-ic="more"></div></div>
+        <div class="stats"><div><b>3</b><span>due this week</span></div><div class="warn"><b>1</b><span>overdue · bike insurance</span></div></div>
+        <div class="week">
+          <div class="today">TUE<b>8</b><i class="r"></i></div><div>WED<b>9</b></div><div>THU<b>10</b><i></i></div><div>FRI<b>11</b></div><div>SAT<b>12</b><i></i></div><div>SUN<b>13</b></div><div>MON<b>14</b><i></i></div>
+        </div>
+      </div>
+      <div class="notice" data-ic="bell">Notifications are off<a>Turn on</a></div>
+      <div class="lbl">This week · 3</div>
+      <div class="rows">
+        <div class="row"><div class="d"><b>10</b><span>DEC</span></div><div class="tx"><div class="t">Credit card bill</div><div class="m">Due Dec 12 · 2 days before</div></div><div class="sw"></div></div>
+        <div class="row"><div class="d"><b>12</b><span>DEC</span></div><div class="tx"><div class="t">Electricity bill · Nov</div><div class="m">Due Dec 28 · Your reminder</div></div><div class="sw"></div></div>
+        <div class="row"><div class="d"><b>14</b><span>DEC</span></div><div class="tx"><div class="t">Health policy</div><div class="m">Expires Dec 23 · 9 days before</div></div><div class="sw off"></div></div>
+      </div>
+      <div class="lbl">This month · 2</div>
+      <div class="rows">
+        <div class="row"><div class="d"><b>23</b><span>DEC</span></div><div class="tx"><div class="t">Health policy</div><div class="m">Expires today · On the day</div></div><div class="sw"></div></div>
+        <div class="row"><div class="d"><b>28</b><span>DEC</span></div><div class="tx"><div class="t">Electricity bill · Nov</div><div class="m">Due today · On the day</div></div><div class="sw"></div></div>
+      </div>
+      <div class="lbl">Later · 4</div>
+      <div class="rows">
+        <div class="row"><div class="d"><b>3</b><span>JAN</span></div><div class="tx"><div class="t">Backup reminder</div><div class="m">Monthly · Tijori</div></div><div class="sw"></div></div>
+        <div class="row"><div class="d"><b>16</b><span>JAN</span></div><div class="tx"><div class="t">Car insurance 2026</div><div class="m">Expires Feb 15 · 30 days before</div></div><div class="sw"></div></div>
+      </div>
+      <div class="end" data-ic="clock">All reminders ring at 9:00 AM</div>
+    </div><div class="nav" data-on="2"></div></div>
+  </div>
+
+  <!-- 6 · Settings -->
+  <div class="opt">
+    <div class="tag">Settings</div><h2>Vault health first, then grouped rows</h2>
+    <ul>
+      <li><b>A vault health check at the top</b> turns the security settings into a 3-item checklist. Overdue backups show up here, and that's the problem most likely to lose someone's data.</li>
+      <li>Below it are plain rows with rules between them (Security, Reminders, Appearance, Documents, Backup, About), each with an icon and its current value, so you don't have to open a row to see it.</li>
+      <li>Fix the "Match wallpaper colors" text, which still says <i>Tijori's teal</i>.</li>
+    </ul>
+    <div class="phone long"><div class="screen">
+      <div class="sb">12:06<i></i></div>
+      <div class="big"><h3>Settings</h3></div>
+      <div class="health">
+        <div class="h" data-ic="shield">Vault health<span>2 of 3</span></div>
+        <div class="chk" style="--c:var(--ok)" data-ic="okc">App lock is on</div>
+        <div class="chk" style="--c:var(--ok)" data-ic="okc">Hidden from recent apps</div>
+        <div class="chk" style="--c:var(--urgent)" data-ic="alert">Last backup 34 days ago<a>Back up</a></div>
+      </div>
+      <div class="lbl">Security</div>
+      <div class="rows">
+        <div class="set" data-ic="finger"><div class="tx"><div class="t">Lock app</div><div class="m">Fingerprint, face or screen lock</div></div><div class="sw"></div></div>
+        <div class="set" data-ic="clock"><div class="tx"><div class="t">Lock after</div></div><div class="v">1 minute</div></div>
+      </div>
+      <div class="lbl">Reminders</div>
+      <div class="rows">
+        <div class="set" data-ic="bell"><div class="tx"><div class="t">Remind me before</div><div class="m">30 and 7 days, plus on the day</div></div></div>
+        <div class="set" data-ic="clock"><div class="tx"><div class="t">Reminder time</div></div><div class="v">9:00 AM</div></div>
+      </div>
+      <div class="lbl">Appearance</div>
+      <div class="rows">
+        <div class="set" data-ic="sun"><div class="tx"><div class="t">Theme</div></div><div class="v">System default</div></div>
+        <div class="set" data-ic="palette"><div class="tx"><div class="t">Match wallpaper colors</div><div class="m">Use your wallpaper's colors instead of gold</div></div><div class="sw off"></div></div>
+      </div>
+      <div class="lbl">Documents</div>
+      <div class="rows">
+        <div class="set" data-ic="people"><div class="tx"><div class="t">Family members</div></div><div class="v">Me, Priya</div></div>
+        <div class="set" data-ic="rupee"><div class="tx"><div class="t">Currency</div></div><div class="v">₹ INR</div></div>
+        <div class="set" data-ic="disk"><div class="tx"><div class="t">Storage used</div></div><div class="v">48 MB</div></div>
+      </div>
+      <div class="lbl">Backup</div>
+      <div class="rows">
+        <div class="set" data-ic="cloud"><div class="tx"><div class="t">Back up &amp; restore</div><div class="m" style="color:var(--urgent)">Last backup Nov 4 · 34 days ago</div></div></div>
+        <div class="set" data-ic="bell"><div class="tx"><div class="t">Monthly backup reminder</div></div><div class="sw"></div></div>
+      </div>
+      <div class="lbl">About</div>
+      <div class="rows">
+        <div class="set" data-ic="lockic"><div class="tx"><div class="t">Privacy policy</div></div></div>
+        <div class="set" data-ic="info"><div class="tx"><div class="t">Open-source licences</div></div><div class="v">v1.5</div></div>
+      </div>
+      <div class="end" data-ic="lockic">Encrypted on this phone · nothing is uploaded</div>
+    </div><div class="nav" data-on="3"></div></div>
+  </div>
+
+</div>
+<script>
+const P = {
+  shield:'<path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" fill="currentColor" stroke="none"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  home:'<path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/>', docs:'<path d="M4 6h6l2 2h8v11H4z"/>',
+  bell:'<path d="M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8"/><path d="M10 21h4"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  bill:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  umbrella:'<path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6a2 2 0 0 0 4 0"/>',
+  id:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.8-1.5 5.2-1.5 6 0M15 10h3M15 14h3"/>',
+  car:'<path d="M5 16V11l2-5h10l2 5v5"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="13.5" r=".5"/><circle cx="16.5" cy="13.5" r=".5"/>',
+  check:'<path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+  okc:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+  cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  more:'<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  sort:'<path d="M7 4v16M3 16l4 4 4-4M14 6h7M14 11h5M14 16h3"/>',
+  filter:'<path d="M4 5h16l-6 8v6l-4-2v-4z"/>',
+  finger:'<path d="M7 11a5 5 0 0 1 10 0v2M12 11v4c0 2-1 4-2 5M9 14c0 2-.5 3.5-1.5 5M15 13c0 3-.5 5-1.5 7M5 9a7.5 7.5 0 0 1 14 0"/>',
+};
+Object.assign(P, {
+  star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
+  palette:'<path d="M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+  people:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c1.8.6 3 2.4 3 5.5"/>',
+  rupee:'<path d="M7 4h10M7 9h10M7 4h3a5 5 0 0 1 0 10H7l8 6"/>',
+  disk:'<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  cloud:'<path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="M12 11v6M9.5 13.5 12 11l2.5 2.5"/>',
+  lockic:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  passport:'<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M9 16h6"/>',
+});
+const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+
+/* ---------- Home options, built from shared pieces ---------- */
+const H = {
+  band: (keys) => `<div class="band">
+      <div class="sb">12:06<i></i></div>
+      <div class="greet">Good afternoon · Tuesday, December 8</div>
+      <div class="top"><div class="brand" data-ic="shield">Tijori</div><div class="ib" data-ic="search"></div></div>
+      <div class="pill"><i></i>Encrypted · Offline</div>
+      <div class="stats"><div><b>24</b><span>documents</span></div><div class="warn"><b>3</b><span>expiring soon</span></div></div>
+      ${keys ? `<div class="qk">
+        <div><i data-ic="id"></i>Aadhaar</div><div><i data-ic="id"></i>PAN</div><div><i data-ic="umbrella"></i>Health policy</div><div class="all"><i data-ic="star"></i>All 6</div>
+      </div>` : ''}
+    </div>`,
+  shelf: () => `<div class="lbl">Favourites <a>See all · 6</a></div>
+      <div class="shelf">
+        <div class="key"><div class="pv idc"><div class="ci" style="--c:var(--id)" data-ic="id"></div></div><div class="t">Aadhaar card</div><div class="m">•••• 4821</div></div>
+        <div class="key"><div class="pv idc"><div class="ci" style="--c:var(--id)" data-ic="id"></div></div><div class="t">PAN card</div><div class="m">•••• 912F</div></div>
+        <div class="key"><div class="pv doc"><div class="ci" style="--c:var(--ins)" data-ic="umbrella"></div></div><div class="t">Health policy</div><div class="m">Family floater</div></div>
+      </div>`,
+  expiring: () => `<div class="lbl">Expiring soon <a>See all</a></div>
+      <div class="rows">
+        <div class="row"><div class="d"><b>30</b><span>NOV</span></div><div class="tx"><div class="t">Bike insurance</div><div class="m">Insurance · Me</div></div><div class="rt"><div class="due" style="--c:var(--exp)" data-ic="alert">Expired</div></div></div>
+        <div class="row"><div class="d"><b>23</b><span>DEC</span></div><div class="tx"><div class="t">Health policy</div><div class="m">Insurance · Family</div></div><div class="rt"><div class="due" style="--c:var(--urgent)" data-ic="cal">15 days</div></div></div>
+        <div class="row"><div class="d"><b>28</b><span>DEC</span></div><div class="tx"><div class="t">Electricity bill · Nov</div><div class="m">Bills · Due</div></div><div class="rt"><div class="due" style="--c:var(--soon)" data-ic="cal">20 days</div></div></div>
+      </div>`,
+  cats: () => {
+    const c = [['bill','bills','Bills',7],['umbrella','ins','Insurance',5],['check','war','Warranty',3],['id','id','Identity',6],['med','med','Medical',1],['car','veh','Vehicle',2],['home','prop','Property',1],['bill','tax','Tax',1],['docs','oth','Other',0],['cardic','card','Cards',2]];
+    return `<div class="lbl">Categories <a>Manage</a></div><div class="idx">` +
+      c.map(([i, k, n, v]) => `<div class="ix ${v ? '' : 'zero'}" style="--c:var(--${k})" data-ic="${i}">${n}<span class="lead"></span><span class="num">${v}</span></div>`).join('') + `</div>`;
+  },
+  recent: () => `<div class="lbl">Recent <a>See all</a></div>
+      <div class="rows">
+        <div class="row"><div class="tm">2:14 PM<small>Today</small></div><div class="tx"><div class="t">Car insurance 2026</div><div class="m"><span class="verb add">ADDED</span> &nbsp;<span class="cat" style="--c:var(--ins)" data-ic="umbrella">Insurance</span></div></div><div class="th form"></div></div>
+        <div class="row"><div class="tm">9:40 AM<small>Today</small></div><div class="tx"><div class="t">Electricity bill · Nov</div><div class="m"><span class="verb">EDITED</span> &nbsp;<span class="cat" style="--c:var(--bills)" data-ic="bill">Bills</span></div></div><div class="th"></div></div>
+        <div class="row"><div class="tm">Mon<small>Dec 7</small></div><div class="tx"><div class="t">Washing machine invoice</div><div class="m"><span class="verb add">ADDED</span> &nbsp;<span class="cat" style="--c:var(--war)" data-ic="check">Warranty</span></div></div><div class="th photo"></div></div>
+      </div>`,
+  quick: () => `<div class="lbl">Quick access</div>
+      <div class="seg"><div class="on">Favourites<span>6</span></div><div>Recent</div></div>
+      <div class="rows" style="margin-top:4px">
+        <div class="row"><div class="th idc"></div><div class="tx"><div class="t">Aadhaar card</div><div class="m">Identity · •••• 4821</div></div><div class="rt"><svg class="i star" viewBox="0 0 24 24">${P.star.replace('/>', ' fill="currentColor" stroke="none"/>')}</svg></div></div>
+        <div class="row"><div class="th idc"></div><div class="tx"><div class="t">PAN card</div><div class="m">Identity · •••• 912F</div></div><div class="rt"><svg class="i star" viewBox="0 0 24 24">${P.star.replace('/>', ' fill="currentColor" stroke="none"/>')}</svg></div></div>
+        <div class="row"><div class="th form"></div><div class="tx"><div class="t">Health policy</div><div class="m">Insurance · Family floater</div></div><div class="rt"><svg class="i star" viewBox="0 0 24 24">${P.star.replace('/>', ' fill="currentColor" stroke="none"/>')}</svg></div></div>
+      </div>
+      <div class="lbl" style="margin-top:6px"><span></span><a>See all 6 favourites</a></div>`,
+  end: () => `<div class="end" data-ic="lockic">Works offline · stored only on this phone</div>`,
+};
+P.med = '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M9 11h6M12 8v6"/>';
+P.cardic = '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>';
+const homes = {
+  A: () => H.band() + H.shelf() + H.expiring() + H.cats() + H.recent() + H.end(),
+  B: () => H.band(true) + H.expiring() + H.cats() + H.recent() + H.end(),
+  C: () => H.band() + H.expiring() + H.quick() + H.cats() + H.end(),
+};
+document.querySelectorAll('[data-home]').forEach(ph => {
+  ph.innerHTML = `<div class="screen">${homes[ph.dataset.home]()}</div><div class="fab">__plus__Add document</div><div class="nav" data-on="0"></div>`;
+});
+document.querySelectorAll('[data-ic]').forEach(el => el.insertAdjacentHTML('afterbegin', ic(el.dataset.ic)));
+document.querySelectorAll('.fab').forEach(f => f.innerHTML = f.innerHTML.replace('__plus__', ic('plus')));
+const tabs = [['home','Home'],['docs','Documents'],['bell','Reminders'],['gear','Settings']];
+document.querySelectorAll('.nav').forEach(n => {
+  const on = +n.dataset.on;
+  n.innerHTML = tabs.map(([i, l], k) => `<div class="${k === on ? 'on' : ''}"><i>${ic(i)}${k === 2 ? '<span class="badge">1</span>' : ''}</i>${l}</div>`).join('');
+});
+function mode(dark) {
+  document.body.classList.toggle('dark', dark);
+  document.getElementById('mode').textContent = dark ? 'dark' : 'light';
+  document.getElementById('bd').classList.toggle('on', dark);
+  document.getElementById('bl').classList.toggle('on', !dark);
+}
+document.getElementById('bl').onclick = () => mode(false);
+document.getElementById('bd').onclick = () => mode(true);
+if (location.search.includes('dark') || location.hash === '#dark') mode(true);
+</script>
+</body>
+</html>
