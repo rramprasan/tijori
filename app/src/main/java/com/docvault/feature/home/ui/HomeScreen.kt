@@ -63,10 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -104,6 +101,8 @@ import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.component.AddDocumentFab
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.designsystem.component.HomeSkeleton
+import com.docvault.core.designsystem.component.INK_LINE_ALPHA
+import com.docvault.core.designsystem.component.inkBand
 import com.docvault.core.designsystem.component.LightStatusBarIcons
 import com.docvault.core.designsystem.component.LoadingContent
 import com.docvault.core.designsystem.component.RollingNumber
@@ -169,15 +168,6 @@ private val EntranceRise = 12.dp
 private const val SECTION_EXPIRING = "expiring"
 private const val SECTION_FAVORITES = "favorites"
 private const val SECTION_RECENT = "recent"
-
-/** Onyx "ink" of the vault band: ≤ 8 % white light in the top corner. */
-private const val HERO_LIGHT_ALPHA = 0.08f
-
-/** The gold rule under the vault band (section 16). */
-private const val BAND_RULE_ALPHA = 0.6f
-
-/** Hairlines on the band: the search button's ring and the lines between stats. */
-private const val BAND_LINE_ALPHA = 0.16f
 
 /** The gold status pill's fill. */
 private const val STATUS_PILL_ALPHA = 0.14f
@@ -632,28 +622,12 @@ private fun VaultBand(
     countUp: State<Float> = remember { mutableFloatStateOf(1f) },
 ) {
     val brand = LocalBrandColors.current
-    val ink = brand.ink
     val onInk = brand.onInk
-    val inkDeep = brand.inkDeep
-    val rule = brand.signatureOnInk.copy(alpha = BAND_RULE_ALPHA)
-    val line = onInk.copy(alpha = BAND_LINE_ALPHA)
+    val line = onInk.copy(alpha = INK_LINE_ALPHA)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .drawWithCache {
-                val tones = Brush.linearGradient(listOf(ink, inkDeep), start = Offset.Zero, end = Offset(size.width, size.height))
-                val light = Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = HERO_LIGHT_ALPHA), Color.Transparent),
-                    center = Offset(size.width, 0f),
-                    radius = size.maxDimension * 0.75f,
-                )
-                val ruleHeight = Dimens.hairline.toPx()
-                onDrawBehind {
-                    drawRect(tones)
-                    drawRect(light)
-                    drawRect(rule, topLeft = Offset(0f, size.height - ruleHeight), size = Size(size.width, ruleHeight))
-                }
-            }
+            .inkBand()
             .padding(top = topInset)
             .padding(horizontal = Dimens.screenPadding + Dimens.space4)
             .padding(top = Dimens.space8, bottom = Dimens.space24),

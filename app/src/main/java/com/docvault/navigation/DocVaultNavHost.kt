@@ -240,7 +240,8 @@ fun DocVaultNavHost(
         val layoutDirection = LocalLayoutDirection.current
         // Bottom padding is per screen (below): a tab keeps room for the bottom bar while it
         // animates out under a full screen, so its FAB and cards don't jump when the bar goes.
-        // Top padding is per screen too: Home's vault band runs up under the status bar (section 16).
+        // Top padding is per screen too: the onyx bands of Home and Reminders run up under the
+        // status bar (section 16).
         val hostPadding = PaddingValues(
             start = innerPadding.calculateStartPadding(layoutDirection),
             end = innerPadding.calculateEndPadding(layoutDirection),
@@ -332,7 +333,8 @@ fun DocVaultNavHost(
                         }
                     }
                     composable<RemindersRoute> {
-                        Destination(tabBottom, statusBar) { RemindersScreen(onOpenDocument = openDocument) }
+                        // Its onyx band runs up under the status bar too.
+                        Destination(tabBottom, underStatusBar) { RemindersScreen(onOpenDocument = openDocument) }
                     }
                     composable<SettingsRoute> {
                         Destination(tabBottom, statusBar) {

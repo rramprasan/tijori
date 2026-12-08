@@ -11,15 +11,15 @@ import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +40,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.docvault.R
+import com.docvault.core.designsystem.LocalBrandColors
 import com.docvault.core.notifications.canPostReminderNotifications
 
 /**
@@ -119,28 +120,31 @@ fun AskNotificationPermissionOnce(access: NotificationAccess, hasReminders: Bool
     }
 }
 
-/** A gentle banner shown while reminders exist but notifications can't be shown. */
+/**
+ * A gentle notice shown while reminders exist but notifications can't be shown (section 16): a soft
+ * gold strip with a bell, the reason and "Turn on" — right above the reminders, not in Settings.
+ */
 @Composable
 fun NotificationsOffBanner(onTurnOn: () -> Unit, modifier: Modifier = Modifier) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ),
-        modifier = modifier.fillMaxWidth(),
+    val brand = LocalBrandColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(brand.signatureSoft, MaterialTheme.shapes.medium)
+            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(Icons.Outlined.Notifications, contentDescription = null)
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.notifications_off_title), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.notifications_off_body), style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick = onTurnOn) { Text(stringResource(R.string.notifications_turn_on)) }
+        Icon(Icons.Outlined.Notifications, contentDescription = null, tint = brand.signature, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.notifications_off_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(R.string.notifications_off_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        TextButton(onClick = onTurnOn) { Text(stringResource(R.string.notifications_turn_on)) }
     }
 }
 

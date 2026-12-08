@@ -6,29 +6,28 @@ import android.provider.Settings
 import android.text.format.Formatter
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -44,13 +43,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
@@ -62,22 +61,24 @@ import com.docvault.R
 import com.docvault.core.datastore.AppSettings
 import com.docvault.core.datastore.ThemeMode
 import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.LocalBrandColors
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.DocVaultTopBar
-import com.docvault.core.designsystem.component.GroupInfoRow
-import com.docvault.core.designsystem.component.GroupNote
-import com.docvault.core.designsystem.component.GroupRow
-import com.docvault.core.designsystem.component.GroupSwitchRow
-import com.docvault.core.designsystem.component.GroupedSection
+import com.docvault.core.designsystem.component.LedgerFootnote
+import com.docvault.core.designsystem.component.LedgerLabel
+import com.docvault.core.designsystem.component.LedgerRow
+import com.docvault.core.designsystem.component.LedgerSwitchRow
 import com.docvault.core.designsystem.component.SingleChoiceSheet
 import com.docvault.core.designsystem.component.SnackbarKind
 import com.docvault.core.designsystem.component.painterOf
 import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
 import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.dynamicColorSupported
+import com.docvault.core.designsystem.urgencyColors
 import com.docvault.core.util.DateFormatting
+import com.docvault.feature.documents.domain.ExpiryUrgency
 import com.docvault.feature.reminders.domain.ReminderDefaults
 import com.docvault.feature.security.domain.LockTimeout
 import com.docvault.feature.security.domain.SecuritySettings
@@ -85,11 +86,15 @@ import com.docvault.feature.security.ui.AuthResult
 import com.docvault.feature.security.ui.BiometricAuth
 import com.docvault.feature.settings.domain.StorageUsage
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
- * Settings tab (section 11, group B): a header card, then rounded groups — Appearance, Security
- * (section 6), Reminders, Documents (default currency and storage), Backup (section 7) and
- * About (section 8). Each row has a tinted icon circle, its title and current value.
+ * Settings tab (section 16, Ledger): a vault health check first (app lock, hidden from recent apps,
+ * a backup in the last month — each problem with its fix right there), then plain rows on rules
+ * under letter-spaced labels — Security, Reminders, Appearance, Documents, Backup, About — each with
+ * a small icon and its current value, and a closing "encrypted on this phone" note.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,20 +166,26 @@ fun SettingsScreen(
     ) { padding ->
         val current = security ?: return@Scaffold
         val prefs = appSettings ?: return@Scaffold
+        val today = remember { LocalDate.now() }
+        val backupAge = backup?.let { backupAgeDays(it, today) }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.screenPadding, vertical = Dimens.space8),
-            verticalArrangement = Arrangement.spacedBy(Dimens.sectionGap),
+                .padding(horizontal = Dimens.screenPadding)
+                .padding(top = Dimens.space4, bottom = Dimens.space24),
         ) {
-            SettingsHeaderCard()
-            AppearanceSection(
-                settings = prefs,
-                onThemeClick = { dialog = SettingsDialog.THEME },
-                onDynamicColorChange = viewModel::setDynamicColor,
-            )
+            backup?.let {
+                VaultHealth(
+                    lockEnabled = current.lockEnabled,
+                    hiddenInRecents = current.hideInRecents,
+                    backupAgeDays = backupAge,
+                    onTurnOnLock = { requestLockEnabled(true) },
+                    onHideInRecents = { viewModel.setHideInRecents(true) },
+                    onBackUp = onOpenBackup,
+                )
+            }
             SecuritySection(
                 settings = current,
                 onLockChange = ::requestLockEnabled,
@@ -186,6 +197,11 @@ fun SettingsScreen(
                 onDaysClick = { dialog = SettingsDialog.REMINDER_DAYS },
                 onTimeClick = { dialog = SettingsDialog.REMINDER_TIME },
                 onCardBillClick = { dialog = SettingsDialog.CARD_BILL_DAYS },
+            )
+            AppearanceSection(
+                settings = prefs,
+                onThemeClick = { dialog = SettingsDialog.THEME },
+                onDynamicColorChange = viewModel::setDynamicColor,
             )
             DocumentsSection(
                 peopleCount = peopleCount,
@@ -199,6 +215,7 @@ fun SettingsScreen(
             backup?.let { state ->
                 BackupSection(
                     state = state,
+                    ageDays = backupAge,
                     onOpenBackup = onOpenBackup,
                     onMonthlyReminderChange = viewModel::setMonthlyBackupReminder,
                 )
@@ -206,6 +223,11 @@ fun SettingsScreen(
             AboutSection(
                 onPrivacyClick = { dialog = SettingsDialog.PRIVACY },
                 onLicensesClick = onOpenLicenses,
+            )
+            LedgerFootnote(
+                text = stringResource(R.string.settings_footnote),
+                icon = painterOf(Icons.Outlined.Lock),
+                modifier = Modifier.padding(top = Dimens.sectionGap),
             )
         }
     }
@@ -291,69 +313,119 @@ fun SettingsScreen(
 
 private enum class SettingsDialog { THEME, REMINDER_DAYS, REMINDER_TIME, CARD_BILL_DAYS, CURRENCY, LOCK_TIMEOUT, PRIVACY }
 
-/** App icon, "Tijori" and "Offline · Encrypted · Version x" in quiet text, above the groups. */
+/** A backup older than this many days is overdue (the monthly backup reminder's interval). */
+internal const val BACKUP_OVERDUE_DAYS = 30L
+
+/** Whole days since the last backup (0 = today); null when there has never been one. */
+internal fun backupAgeDays(state: BackupSettingsState, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long? =
+    state.lastBackupAt?.let { ChronoUnit.DAYS.between(it.atZone(zone).toLocalDate(), today).coerceAtLeast(0) }
+
+/** True when there is no backup, or the last one is older than [BACKUP_OVERDUE_DAYS]. */
+internal fun backupOverdue(ageDays: Long?): Boolean = ageDays == null || ageDays > BACKUP_OVERDUE_DAYS
+
+/**
+ * The vault health check (section 16): the three things that keep documents safe as a checklist on
+ * a soft panel — the app lock, hiding Tijori from recent apps, and a backup in the last month — with
+ * "2 of 3" at the top. A problem gets the urgent color, a warning icon and its fix as a text button;
+ * a check that passes stays quiet. The gold shield is the screen's one brand mark.
+ */
 @Composable
-private fun SettingsHeaderCard() {
-    Row(
-        modifier = Modifier
+private fun VaultHealth(
+    lockEnabled: Boolean,
+    hiddenInRecents: Boolean,
+    backupAgeDays: Long?,
+    onTurnOnLock: () -> Unit,
+    onHideInRecents: () -> Unit,
+    onBackUp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val backupOk = !backupOverdue(backupAgeDays)
+    val passed = listOf(lockEnabled, hiddenInRecents, backupOk).count { it }
+    Column(
+        modifier = modifier
+            .padding(top = Dimens.space8)
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(Dimens.cardPadding)
-            .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large)
+            .padding(start = Dimens.cardPadding, end = Dimens.space8, top = Dimens.space12, bottom = Dimens.space8),
     ) {
-        Box(
-            modifier = Modifier
-                .size(HeaderIconSize)
-                .clip(MaterialTheme.shapes.medium)
-                .background(colorResource(R.color.ic_launcher_background)),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.padding(end = Dimens.space8).semantics(mergeDescendants = true) { heading() },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The adaptive icon's foreground is drawn on a 108 dp canvas around a 72 dp visible area.
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_foreground),
+            Icon(
+                painter = painterResource(R.drawable.ic_category_shield),
                 contentDescription = null,
-                modifier = Modifier.requiredSize(HeaderIconSize * 1.5f),
+                tint = LocalBrandColors.current.signature,
+                modifier = Modifier.size(24.dp),
+            )
+            Text(
+                text = stringResource(R.string.settings_health_title),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f).padding(start = Dimens.space12),
+            )
+            Text(
+                text = stringResource(R.string.settings_health_score, passed, HEALTH_CHECKS),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.width(Dimens.space16))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
-            Text(
-                text = stringResource(R.string.settings_header_summary, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column(Modifier.padding(top = Dimens.space4)) {
+            HealthCheck(
+                ok = lockEnabled,
+                text = stringResource(if (lockEnabled) R.string.settings_health_lock_on else R.string.settings_health_lock_off),
+                actionLabel = stringResource(R.string.settings_health_turn_on),
+                onAction = onTurnOnLock,
+            )
+            HealthCheck(
+                ok = hiddenInRecents,
+                text = stringResource(if (hiddenInRecents) R.string.settings_health_recents_on else R.string.settings_health_recents_off),
+                actionLabel = stringResource(R.string.settings_health_turn_on),
+                onAction = onHideInRecents,
+            )
+            HealthCheck(
+                ok = backupOk,
+                text = when (backupAgeDays) {
+                    null -> stringResource(R.string.settings_last_backup_never)
+                    0L -> stringResource(R.string.settings_health_backup_today)
+                    else -> pluralStringResource(R.plurals.settings_health_backup_days, backupAgeDays.toInt(), backupAgeDays.toInt())
+                },
+                actionLabel = stringResource(R.string.settings_health_back_up),
+                onAction = onBackUp,
             )
         }
     }
 }
 
-private val HeaderIconSize = 56.dp
+private const val HEALTH_CHECKS = 3
 
+/** One line of [VaultHealth]: a check or warning icon, the words, and the fix while it fails. */
 @Composable
-private fun AppearanceSection(
-    settings: AppSettings,
-    onThemeClick: () -> Unit,
-    onDynamicColorChange: (Boolean) -> Unit,
-) {
-    GroupedSection(title = stringResource(R.string.settings_section_appearance)) {
-        GroupRow(
-            title = stringResource(R.string.settings_theme),
-            icon = painterResource(R.drawable.ic_dark_mode),
-            value = stringResource(settings.themeMode.labelRes()),
-            onClick = onThemeClick,
+private fun HealthCheck(ok: Boolean, text: String, actionLabel: String, onAction: () -> Unit) {
+    val color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else urgencyColors(ExpiryUrgency.WITHIN_7_DAYS).accent
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = Dimens.minTouchTarget),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.Warning,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(20.dp),
         )
-        if (dynamicColorSupported) {
-            GroupSwitchRow(
-                title = stringResource(R.string.settings_dynamic_color),
-                icon = painterResource(R.drawable.ic_palette),
-                value = stringResource(R.string.settings_dynamic_color_summary),
-                checked = settings.dynamicColor,
-                onCheckedChange = onDynamicColorChange,
-            )
-        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (ok) Color.Unspecified else color,
+            modifier = Modifier.weight(1f).padding(start = Dimens.space12, end = Dimens.space8),
+        )
+        if (!ok) TextButton(onClick = onAction) { Text(actionLabel) }
     }
+}
+
+/** A section's letter-spaced label, lined up with the rows' icons; 24 dp above it (8 + 16). */
+@Composable
+private fun SectionLabel(title: String) {
+    LedgerLabel(title = title, inset = 0.dp, modifier = Modifier.padding(top = Dimens.space16))
 }
 
 @Composable
@@ -363,32 +435,30 @@ private fun SecuritySection(
     onTimeoutClick: () -> Unit,
     onHideInRecentsChange: (Boolean) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space12)) {
-        GroupedSection(title = stringResource(R.string.settings_section_security)) {
-            GroupSwitchRow(
-                title = stringResource(R.string.settings_lock_app),
-                icon = painterOf(Icons.Outlined.Lock),
-                value = stringResource(R.string.settings_lock_app_summary),
-                checked = settings.lockEnabled,
-                onCheckedChange = onLockChange,
-            )
-            GroupRow(
-                title = stringResource(R.string.settings_lock_after),
-                icon = painterResource(R.drawable.ic_schedule),
-                value = stringResource(settings.lockTimeout.labelRes()),
-                onClick = onTimeoutClick,
-                enabled = settings.lockEnabled,
-            )
-            GroupSwitchRow(
-                title = stringResource(R.string.settings_hide_in_recents),
-                icon = painterResource(R.drawable.ic_visibility_off),
-                value = stringResource(R.string.settings_hide_in_recents_summary),
-                checked = settings.hideInRecents,
-                onCheckedChange = onHideInRecentsChange,
-            )
-        }
-        GroupNote(text = stringResource(R.string.settings_encryption_note), icon = painterOf(Icons.Outlined.Lock))
-    }
+    SectionLabel(stringResource(R.string.settings_section_security))
+    LedgerSwitchRow(
+        title = stringResource(R.string.settings_lock_app),
+        icon = painterOf(Icons.Outlined.Lock),
+        summary = stringResource(R.string.settings_lock_app_summary),
+        checked = settings.lockEnabled,
+        onCheckedChange = onLockChange,
+    )
+    LedgerRow(
+        title = stringResource(R.string.settings_lock_after),
+        icon = painterResource(R.drawable.ic_schedule),
+        summary = stringResource(settings.lockTimeout.labelRes()),
+        onClick = onTimeoutClick,
+        enabled = settings.lockEnabled,
+        divider = true,
+    )
+    LedgerSwitchRow(
+        title = stringResource(R.string.settings_hide_in_recents),
+        icon = painterResource(R.drawable.ic_visibility_off),
+        summary = stringResource(R.string.settings_hide_in_recents_summary),
+        checked = settings.hideInRecents,
+        onCheckedChange = onHideInRecentsChange,
+        divider = true,
+    )
 }
 
 @Composable
@@ -399,24 +469,50 @@ private fun RemindersSection(
     onCardBillClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    GroupedSection(title = stringResource(R.string.settings_section_reminders)) {
-        GroupRow(
-            title = stringResource(R.string.settings_reminder_days),
-            icon = painterOf(Icons.Outlined.Notifications),
-            value = daysBeforeSummary(settings.reminderDaysBefore),
-            onClick = onDaysClick,
-        )
-        GroupRow(
-            title = stringResource(R.string.settings_reminder_time),
-            icon = painterResource(R.drawable.ic_schedule),
-            value = formatTime(context, settings.reminderTime),
-            onClick = onTimeClick,
-        )
-        GroupRow(
-            title = stringResource(R.string.settings_card_bill_title),
-            icon = painterResource(R.drawable.ic_category_card),
-            value = pluralStringResource(R.plurals.settings_card_bill_value, settings.cardBillDaysBefore, settings.cardBillDaysBefore),
-            onClick = onCardBillClick,
+    SectionLabel(stringResource(R.string.settings_section_reminders))
+    LedgerRow(
+        title = stringResource(R.string.settings_reminder_days),
+        icon = painterOf(Icons.Outlined.Notifications),
+        summary = daysBeforeSummary(settings.reminderDaysBefore),
+        onClick = onDaysClick,
+    )
+    LedgerRow(
+        title = stringResource(R.string.settings_reminder_time),
+        icon = painterResource(R.drawable.ic_schedule),
+        value = formatTime(context, settings.reminderTime),
+        onClick = onTimeClick,
+        divider = true,
+    )
+    LedgerRow(
+        title = stringResource(R.string.settings_card_bill_title),
+        icon = painterResource(R.drawable.ic_category_card),
+        value = pluralStringResource(R.plurals.settings_card_bill_value, settings.cardBillDaysBefore, settings.cardBillDaysBefore),
+        onClick = onCardBillClick,
+        divider = true,
+    )
+}
+
+@Composable
+private fun AppearanceSection(
+    settings: AppSettings,
+    onThemeClick: () -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit,
+) {
+    SectionLabel(stringResource(R.string.settings_section_appearance))
+    LedgerRow(
+        title = stringResource(R.string.settings_theme),
+        icon = painterResource(R.drawable.ic_dark_mode),
+        value = stringResource(settings.themeMode.labelRes()),
+        onClick = onThemeClick,
+    )
+    if (dynamicColorSupported) {
+        LedgerSwitchRow(
+            title = stringResource(R.string.settings_dynamic_color),
+            icon = painterResource(R.drawable.ic_palette),
+            summary = stringResource(R.string.settings_dynamic_color_summary),
+            checked = settings.dynamicColor,
+            onCheckedChange = onDynamicColorChange,
+            divider = true,
         )
     }
 }
@@ -434,91 +530,91 @@ private fun DocumentsSection(
 ) {
     val context = LocalContext.current
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
-    GroupedSection(title = stringResource(R.string.settings_section_documents)) {
-        GroupRow(
-            title = stringResource(R.string.settings_people),
-            icon = painterResource(R.drawable.ic_group),
-            value = when (peopleCount) {
-                null -> null
-                0 -> stringResource(R.string.settings_people_none)
-                else -> pluralStringResource(R.plurals.settings_people_count, peopleCount, peopleCount)
-            },
-            onClick = onOpenPeople,
-        )
-        GroupRow(
-            title = stringResource(R.string.settings_currency),
-            icon = painterResource(R.drawable.ic_category_receipt),
-            value = currency ?: stringResource(R.string.settings_currency_device, deviceCurrency),
-            onClick = onCurrencyClick,
-        )
-        GroupInfoRow(
-            title = stringResource(R.string.settings_storage_used),
-            icon = painterResource(R.drawable.ic_folder_outlined),
-            value = if (usage == null) {
-                stringResource(R.string.settings_storage_measuring)
-            } else {
-                stringResource(
-                    R.string.settings_storage_summary,
-                    size(usage.totalBytes),
-                    size(usage.filesBytes),
-                    size(usage.databaseBytes),
-                    size(usage.thumbnailBytes),
-                )
-            },
-        )
-        GroupRow(
-            title = stringResource(R.string.settings_clear_thumbnails),
-            icon = painterOf(Icons.Outlined.Delete),
-            value = stringResource(R.string.settings_clear_thumbnails_summary),
-            onClick = onClearThumbnails,
-            enabled = (usage?.thumbnailBytes ?: 0L) > 0L,
-            showChevron = false,
-        )
-    }
+    SectionLabel(stringResource(R.string.settings_section_documents))
+    LedgerRow(
+        title = stringResource(R.string.settings_people),
+        icon = painterResource(R.drawable.ic_group),
+        // None yet: a hint under the title; otherwise the count as the row's value.
+        summary = if (peopleCount == 0) stringResource(R.string.settings_people_none) else null,
+        value = peopleCount?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.settings_people_count, it, it) },
+        onClick = onOpenPeople,
+    )
+    LedgerRow(
+        title = stringResource(R.string.settings_currency),
+        icon = painterResource(R.drawable.ic_category_receipt),
+        value = currency ?: stringResource(R.string.settings_currency_device, deviceCurrency),
+        onClick = onCurrencyClick,
+        divider = true,
+    )
+    LedgerRow(
+        title = stringResource(R.string.settings_storage_used),
+        icon = painterResource(R.drawable.ic_folder_outlined),
+        value = usage?.let { size(it.totalBytes) } ?: stringResource(R.string.settings_storage_measuring),
+        summary = usage?.let {
+            stringResource(R.string.settings_storage_breakdown, size(it.filesBytes), size(it.databaseBytes), size(it.thumbnailBytes))
+        },
+        divider = true,
+    )
+    LedgerRow(
+        title = stringResource(R.string.settings_clear_thumbnails),
+        icon = painterOf(Icons.Outlined.Delete),
+        summary = stringResource(R.string.settings_clear_thumbnails_summary),
+        onClick = onClearThumbnails,
+        enabled = (usage?.thumbnailBytes ?: 0L) > 0L,
+        divider = true,
+    )
 }
 
+/** The last backup's date and age, in the urgent color once it is overdue (or there is none). */
 @Composable
 private fun BackupSection(
     state: BackupSettingsState,
+    ageDays: Long?,
     onOpenBackup: () -> Unit,
     onMonthlyReminderChange: (Boolean) -> Unit,
 ) {
-    GroupedSection(title = stringResource(R.string.settings_section_backup)) {
-        GroupRow(
-            title = stringResource(R.string.backup_title),
-            icon = painterResource(R.drawable.ic_backup_restore),
-            value = state.lastBackupAt
-                ?.let { stringResource(R.string.settings_last_backup, DateFormatting.format(it)) }
-                ?: stringResource(R.string.settings_last_backup_never),
-            onClick = onOpenBackup,
-        )
-        GroupSwitchRow(
-            title = stringResource(R.string.settings_backup_reminder),
-            icon = painterOf(Icons.Outlined.DateRange),
-            value = stringResource(R.string.settings_backup_reminder_summary),
-            checked = state.monthlyReminder,
-            onCheckedChange = onMonthlyReminderChange,
-        )
-    }
+    SectionLabel(stringResource(R.string.settings_section_backup))
+    val last = state.lastBackupAt
+    LedgerRow(
+        title = stringResource(R.string.backup_title),
+        icon = painterResource(R.drawable.ic_backup_restore),
+        summary = when {
+            last == null || ageDays == null -> stringResource(R.string.settings_last_backup_never)
+            ageDays == 0L -> stringResource(R.string.settings_last_backup_today)
+            else -> stringResource(
+                R.string.settings_last_backup,
+                DateFormatting.format(last),
+                pluralStringResource(R.plurals.home_card_days_ago, ageDays.toInt(), ageDays.toInt()),
+            )
+        },
+        summaryColor = if (backupOverdue(ageDays)) urgencyColors(ExpiryUrgency.WITHIN_7_DAYS).accent else Color.Unspecified,
+        onClick = onOpenBackup,
+    )
+    LedgerSwitchRow(
+        title = stringResource(R.string.settings_backup_reminder),
+        icon = painterOf(Icons.Outlined.DateRange),
+        summary = stringResource(R.string.settings_backup_reminder_summary),
+        checked = state.monthlyReminder,
+        onCheckedChange = onMonthlyReminderChange,
+        divider = true,
+    )
 }
 
 @Composable
 private fun AboutSection(onPrivacyClick: () -> Unit, onLicensesClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space12)) {
-        GroupedSection(title = stringResource(R.string.settings_section_about)) {
-            GroupRow(
-                title = stringResource(R.string.settings_privacy_policy),
-                icon = painterResource(R.drawable.ic_category_shield),
-                onClick = onPrivacyClick,
-            )
-            GroupRow(
-                title = stringResource(R.string.licenses_title),
-                icon = painterOf(Icons.AutoMirrored.Outlined.List),
-                onClick = onLicensesClick,
-            )
-        }
-        GroupNote(text = stringResource(R.string.settings_offline_promise), icon = painterResource(R.drawable.ic_offline))
-    }
+    SectionLabel(stringResource(R.string.settings_section_about))
+    LedgerRow(
+        title = stringResource(R.string.settings_privacy_policy),
+        icon = painterResource(R.drawable.ic_category_shield),
+        onClick = onPrivacyClick,
+    )
+    LedgerRow(
+        title = stringResource(R.string.licenses_title),
+        icon = painterOf(Icons.AutoMirrored.Outlined.List),
+        value = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
+        onClick = onLicensesClick,
+        divider = true,
+    )
 }
 
 @StringRes
@@ -532,10 +628,11 @@ private fun LockTimeout.labelRes(): Int = when (this) {
 
 @ThemePreviews
 @Composable
-private fun SettingsHeaderCardPreview() {
+private fun VaultHealthPreview() {
     PreviewSurface {
-        Column(Modifier.padding(Dimens.screenPadding), verticalArrangement = Arrangement.spacedBy(Dimens.sectionGap)) {
-            SettingsHeaderCard()
+        Column(Modifier.padding(horizontal = Dimens.screenPadding), verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+            VaultHealth(true, true, 34, {}, {}, {})
+            VaultHealth(true, true, 2, {}, {}, {})
             AboutSection(onPrivacyClick = {}, onLicensesClick = {})
         }
     }

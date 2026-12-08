@@ -36,6 +36,20 @@
 
 Newest first. One entry per session.
 
+### 2026-12-08 — Settings and Reminders screens (Ledger, Onyx & Gold)
+- Built from the Reminders ("A week strip + an agenda") and Settings ("Vault health first, then grouped rows") mockups in `design-system/tijori/screens.html`.
+- Settings (`feature/settings/ui/SettingsScreen.kt`):
+  - A vault health check at the top: app lock, hidden from recent apps, a backup in the last 30 days, with "2 of 3". A failing check is orange with a warning icon and its fix right there (Turn on / Back up); passing ones stay quiet.
+  - Then plain rows on rules under letter-spaced labels, in the mockup's order: Security, Reminders, Appearance, Documents, Backup, About. Each row has a small icon, its current value on the right (or a hint under the title) and a switch where there is one. New shared `LedgerRow` / `LedgerSwitchRow` / `LedgerFootnote` in `core/designsystem/component/Ledger.kt`; `GroupRow` stays for Backup, Categories and People.
+  - The header card (icon, "Offline · Encrypted · Version") is gone: the version is now on the licences row, and "Encrypted on this phone · nothing is uploaded" closes the page. The backup row's "Last backup …" turns orange once overdue. Storage shows the total on the right and the breakdown under it. "Match wallpaper colors" now says "instead of gold" (not "teal").
+- Reminders (`feature/reminders/ui/RemindersScreen.kt`, new `ReminderAgendaRow.kt`):
+  - An onyx band like Home's, running under the status bar: the title, then "due in the next 7 days" and "overdue · <document>" (or "reminders on" when nothing is overdue), and a 7-day strip from today with gold dots on days with reminders (orange on today while something is overdue). It collapses into a small bar on scroll. Home's band painting moved to a shared `Modifier.inkBand()` (`InkBand.kt`).
+  - The agenda uses Home's dated rows: day + month, the document, "Expires 23 Dec 2026 · 7 days before" (or the bill / your message, repeat, Off / Sent / Due now), and a switch. The delete button is gone from the row: swipe it left to delete (Undo in the snackbar); TalkBack offers "Delete reminder" as an action. The document page's reminder rows are unchanged.
+  - "Notifications are off" is a soft gold strip (also on the document page). A closing note says "All reminders ring at 9:00 AM" (from Settings).
+- Fixed: the status bar icons turned dark over the band when switching from Home to Reminders (Home's light-icon cleanup ran after Reminders set them); `LightStatusBarIcons` now counts overlapping requests.
+- Checked: `installDebug` on the API 36 emulator, light and dark: both screens, swipe to delete + Undo, the health check's "Turn on" (then switched back). No crash in the crash log.
+- Not done: real phone, font scale 1.5 / 2.0, TalkBack, the band collapsing on a long list (the emulator has only 4 reminders), an overdue reminder on screen.
+
 ### 2026-12-08 — Documents screen (Ledger, Onyx & Gold)
 - Built from the Documents mockup in `design-system/tijori/screens.html` ("Category tabs + grouped by expiry"). Same screen for the Documents tab and every list opened from Home.
 - Done (`feature/documents/ui/list/`):

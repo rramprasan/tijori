@@ -15,7 +15,6 @@
     <string name="settings_lock_after">Lock after</string>
     <string name="settings_hide_in_recents">Hide in recent apps</string>
     <string name="settings_hide_in_recents_summary">Hide Tijori’s screen in the app switcher and block screenshots</string>
-    <string name="settings_encryption_note">Your documents and their details are encrypted on this phone. Nothing is ever uploaded.</string>
     <string name="settings_no_screen_lock_title">Set up a screen lock first</string>
     <string name="settings_no_screen_lock_body">App lock uses your phone’s fingerprint, face, PIN, pattern or password. Set up a screen lock in your phone’s settings, then try again.</string>
     <string name="lock_timeout_immediately">Immediately</string>
@@ -241,6 +240,16 @@
     <string name="reminders_this_month">This month</string>
     <string name="reminders_later">Later</string>
     <string name="reminders_empty_title">No upcoming reminders</string>
+    <!-- Reminders band and agenda (section 16, Ledger). -->
+    <string name="reminders_stat_next_days">due in the next 7 days</string>
+    <string name="reminders_stat_overdue">overdue</string>
+    <string name="reminders_stat_overdue_named">overdue · %1$s</string>
+    <plurals name="reminders_stat_live">
+        <item quantity="one">reminder on</item>
+        <item quantity="other">reminders on</item>
+    </plurals>
+    <string name="reminders_footnote">All reminders ring at %1$s</string>
+    <string name="reminder_custom_meta">Your reminder</string>
     <string name="reminders_empty_body">Documents with an expiry or due date get reminders automatically. You can also add your own on a document’s page.</string>
     <string name="reminder_day_after">The day after</string>
     <plurals name="reminder_days_after">
@@ -408,7 +417,9 @@
     </plurals>
     <!-- Backup & restore (section 7) -->
     <string name="settings_section_backup">Backup</string>
-    <string name="settings_last_backup">Last backup: %1$s</string>
+    <!-- Settings Backup row: "Last backup 4 Nov 2026 · 34 days ago". -->
+    <string name="settings_last_backup">Last backup %1$s · %2$s</string>
+    <string name="settings_last_backup_today">Last backup today</string>
     <string name="settings_last_backup_never">No backup yet</string>
     <string name="settings_backup_reminder">Monthly backup reminder</string>
     <string name="settings_backup_reminder_summary">Remind me if I haven’t made a backup in a month</string>
@@ -510,7 +521,7 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_dynamic_color">Match wallpaper colors</string>
-    <string name="settings_dynamic_color_summary">Use your wallpaper’s colors instead of Tijori’s teal</string>
+    <string name="settings_dynamic_color_summary">Use your wallpaper’s colors instead of gold</string>
     <string name="settings_section_reminders">Reminders</string>
     <string name="settings_reminder_days">Remind me before</string>
     <string name="settings_reminder_days_summary">%1$s before, plus on the day and the day after</string>
@@ -534,13 +545,27 @@
     <string name="settings_section_storage">Storage</string>
     <string name="settings_storage_used">Storage used</string>
     <string name="settings_storage_measuring">Measuring…</string>
-    <string name="settings_storage_summary">%1$s in total · files %2$s · database %3$s · thumbnails %4$s</string>
+    <string name="settings_storage_breakdown">Files %1$s · database %2$s · thumbnails %3$s</string>
     <string name="settings_clear_thumbnails">Clear thumbnail cache</string>
     <string name="settings_clear_thumbnails_summary">Previews are made again when you next see them</string>
     <string name="settings_thumbnails_cleared">Thumbnail cache cleared</string>
     <string name="settings_section_about">About</string>
-    <string name="settings_header_summary">Offline · Encrypted · Version %1$s</string>
-    <string name="settings_offline_promise">This app works fully offline and never uses the internet. It has no internet permission, no accounts, no ads and no tracking.</string>
+    <!-- Settings (section 16, Ledger): vault health check and the closing note. -->
+    <string name="settings_health_title">Vault health</string>
+    <string name="settings_health_score">%1$d of %2$d</string>
+    <string name="settings_health_lock_on">App lock is on</string>
+    <string name="settings_health_lock_off">App lock is off</string>
+    <string name="settings_health_recents_on">Hidden from recent apps</string>
+    <string name="settings_health_recents_off">Shown in recent apps</string>
+    <string name="settings_health_backup_today">Backed up today</string>
+    <plurals name="settings_health_backup_days">
+        <item quantity="one">Last backup %d day ago</item>
+        <item quantity="other">Last backup %d days ago</item>
+    </plurals>
+    <string name="settings_health_turn_on">Turn on</string>
+    <string name="settings_health_back_up">Back up</string>
+    <string name="settings_version">v%1$s</string>
+    <string name="settings_footnote">Encrypted on this phone · nothing is uploaded</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="privacy_policy_text">Tijori does not collect, share or sell any data.
 

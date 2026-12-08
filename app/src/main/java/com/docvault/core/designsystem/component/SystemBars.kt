@@ -50,10 +50,14 @@ fun ImmersiveSystemBars(hidden: Boolean) {
     }
 }
 
+/** How many [LightStatusBarIcons] are shown right now (two overlap while tabs cross-fade). */
+private var lightStatusBarRequests = 0
+
 /**
  * Light status bar icons while this is shown — for a screen whose top runs dark content under the
- * status bar in both themes (Home's onyx vault band, section 16). The navigation bar is left alone.
- * When it leaves, the icons go back to the theme's: dark on a light theme ([lightTheme]).
+ * status bar in both themes (the onyx bands of Home and Reminders, section 16). The navigation bar
+ * is left alone. When the last one leaves, the icons go back to the theme's: dark on a light theme
+ * ([lightTheme]). Counted, so Home leaving after Reminders arrived doesn't turn them dark again.
  */
 @Composable
 fun LightStatusBarIcons(lightTheme: Boolean) {
@@ -61,7 +65,11 @@ fun LightStatusBarIcons(lightTheme: Boolean) {
     val window = LocalActivity.current?.window ?: return
     DisposableEffect(window, view, lightTheme) {
         val controller = WindowCompat.getInsetsController(window, view)
+        lightStatusBarRequests++
         controller.isAppearanceLightStatusBars = false
-        onDispose { controller.isAppearanceLightStatusBars = lightTheme }
+        onDispose {
+            lightStatusBarRequests--
+            if (lightStatusBarRequests == 0) controller.isAppearanceLightStatusBars = lightTheme
+        }
     }
 }
