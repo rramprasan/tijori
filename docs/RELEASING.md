@@ -119,3 +119,13 @@ To make the base64 text on Windows and copy it to the clipboard:
 On macOS / Linux: `base64 -i tijori-release.jks | pbcopy` (or `base64 -w0 tijori-release.jks`).
 
 Paste it as the value of `KEYSTORE_BASE64`, then clear the clipboard. GitHub never shows a secret again after you save it, and the workflow deletes the decoded keystore when it finishes.
+
+## 6. Website and privacy policy (GitHub Pages)
+
+The landing page and privacy policy live in [`site/`](../site/) (plain HTML/CSS, no external requests) and are published by [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) whenever `site/` changes on `main`.
+
+- One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+- Landing page: <https://rramprasan.github.io/tijori/>
+- Privacy policy (for Play Console): <https://rramprasan.github.io/tijori/privacy.html>
+- `site/privacy.html` is a hand-made copy of [`privacy-policy.md`](privacy-policy.md): change both together.
+- The QR code (`site/assets/qr-latest-release.svg`) points at `https://github.com/rramprasan/tijori/releases/latest`, so it never needs regenerating for new versions.

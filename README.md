@@ -115,7 +115,7 @@ Android itself also checks that every update is signed with the same key as the 
 
 ## Privacy
 
-Tijori collects nothing. See the [privacy policy](docs/privacy-policy.md).
+Tijori collects nothing. See the [privacy policy](https://rramprasan.github.io/tijori/privacy.html) (source: [`docs/privacy-policy.md`](docs/privacy-policy.md)).
 
 | Permission | Why |
 |-----------|-----|

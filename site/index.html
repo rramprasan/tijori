@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Tijori: a private, offline document vault for Android</title>
+  <meta name="description" content="Keep every important document on your phone, locked and encrypted, with a reminder before anything expires. Fully offline: no account, no cloud, no tracking.">
+  <meta name="theme-color" content="#020617">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="brand">
+          <img src="assets/icon-256.png" alt="" width="72" height="72">
+          <div>
+            <span class="brand-name">Tijori</span>
+            <span class="brand-meaning">तिजोरी, a home safe</span>
+          </div>
+        </div>
+
+        <h1>Every important document, locked on your phone.</h1>
+        <p class="pitch">A private, offline vault for bills, policies, warranties and IDs, with a reminder before anything expires.</p>
+
+        <a class="button" href="https://github.com/rramprasan/tijori/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M11 4h2v9.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V4zM5 18h14v2H5z"/></svg>
+          Download for Android
+        </a>
+        <p class="download-meta">Free · Android 8.0 or newer · About 20 MB · Not on Google Play yet</p>
+      </div>
+
+      <figure class="qr-card">
+        <img src="assets/qr-latest-release.svg" alt="QR code linking to the latest Tijori release on GitHub" width="192" height="192">
+        <p>Scan with your phone to open the download page.</p>
+      </figure>
+    </div>
+  </header>
+
+  <main id="main">
+    <section>
+      <div class="wrap">
+        <h2>What it does</h2>
+        <p class="lead">Bills, insurance policies, warranties, ID cards, medical records and vehicle papers end up scattered across chats, email and a drawer. Tijori keeps them in one place and tells you before a renewal date slips by.</p>
+
+        <ul class="features">
+          <li>
+            <h3><span class="dot" aria-hidden="true"></span>Scan, snap or import</h3>
+            <p>Scan with edge detection and cropping, take a photo, or pick PDFs and images. Several files per document, sorted into ready-made categories.</p>
+          </li>
+          <li>
+            <h3><span class="dot" aria-hidden="true"></span>Less typing</h3>
+            <p>Reads the text in your photos and PDFs on the phone itself and suggests dates, numbers, amounts and the issuer.</p>
+          </li>
+          <li>
+            <h3><span class="dot" aria-hidden="true"></span>Never miss a renewal</h3>
+            <p>Expiry and due dates become reminders automatically, with monthly or yearly repeats for recurring bills.</p>
+          </li>
+          <li>
+            <h3><span class="dot" aria-hidden="true"></span>Find anything</h3>
+            <p>Search titles, numbers, notes, people, or any word inside your files. Filter by category, expiry or family member.</p>
+          </li>
+          <li>
+            <h3><span class="dot" aria-hidden="true"></span>Locked and encrypted</h3>
+            <p>App lock with fingerprint, face or PIN. Every file is encrypted with AES-256-GCM and the database with SQLCipher.</p>
+          </li>
+          <li>
+            <h3><span class="dot" aria-hidden="true"></span>Back up on your terms</h3>
+            <p>One password-protected backup file you save wherever you like, and restore by replacing or merging.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="privacy-band">
+      <div class="wrap">
+        <h2>Fully offline, by design</h2>
+        <p class="lead">Tijori doesn't even have the Internet permission. Your documents never leave your phone unless you share or back them up yourself.</p>
+        <ul class="checks">
+          <li>No account, no cloud, no ads</li>
+          <li>No analytics, no tracking, no crash reporting</li>
+          <li>Encrypted on the device; Android cloud backup turned off</li>
+        </ul>
+        <p><a href="privacy.html">Read the privacy policy</a></p>
+      </div>
+    </section>
+
+    <section class="install">
+      <div class="wrap">
+        <h2>How to install</h2>
+        <ol>
+          <li>Open the <a href="https://github.com/rramprasan/tijori/releases/latest">latest release</a> on your phone and, under <strong>Assets</strong>, tap <code>Tijori-&lt;version&gt;-arm64.apk</code>. On an older 32-bit phone that says "App not installed", use the <code>armv7</code> file instead.</li>
+          <li>Open the downloaded file. When Android asks, allow installing apps from your browser or file manager.</li>
+          <li>Android may warn that the app is from an unknown developer, because it isn't from Google Play yet.</li>
+        </ol>
+        <p class="note">Each release lists SHA-256 checksums so you can <a href="https://github.com/rramprasan/tijori#verify-your-download">verify your download</a>. Document scanning needs Google Play services; without them you can still take photos or pick files.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <nav aria-label="Footer">
+        <a href="privacy.html">Privacy policy</a>
+        <a href="https://github.com/rramprasan/tijori">Source on GitHub</a>
+        <a href="https://github.com/rramprasan/tijori/releases">All releases</a>
+        <a href="https://github.com/rramprasan/tijori/issues">Report a problem</a>
+      </nav>
+      <p>This site uses no cookies, trackers or third-party content. Fonts: <a href="assets/fonts/OFL-Outfit.txt">Outfit</a> and <a href="assets/fonts/OFL-WorkSans.txt">Work Sans</a> (SIL Open Font License).</p>
+    </div>
+  </footer>
+</body>
+</html>

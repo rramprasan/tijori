@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Privacy policy · Tijori</title>
+  <meta name="description" content="Tijori does not collect, share or sell any data. Everything stays on your phone, encrypted.">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Generated from docs/privacy-policy.md: keep the two in sync. -->
+  <header class="doc-header">
+    <div class="wrap">
+      <a href="./"><img src="assets/icon-256.png" alt="" width="40" height="40">Tijori</a>
+    </div>
+  </header>
+
+  <main class="wrap doc">
+    <h1>Privacy policy</h1>
+    <p class="updated"><em>Last updated: 2026-12-04. Applies to Tijori for Android, version 1.0 and later.</em></p>
+
+    <p><strong>Tijori does not collect, share or sell any data.</strong></p>
+
+    <ul>
+      <li><strong>Everything stays on your phone.</strong> The documents, files, dates, amounts and notes you add are stored only in the app's private storage on your device, encrypted (AES-256; the database with SQLCipher).</li>
+      <li><strong>No internet.</strong> The app does not request the Android <code>INTERNET</code> permission, so it cannot send anything anywhere. There are no accounts, ads, analytics or crash reporting. (The Google document scanner library includes Google's usage-logging code; without the internet permission it can't send anything from Tijori.)</li>
+      <li><strong>No cloud backup.</strong> Android's automatic cloud backup and device-to-device transfer are switched off for Tijori.</li>
+      <li><strong>You decide what leaves the phone.</strong> Data leaves the device only when you choose to: when you share a file with another app, or when you save a backup file to a place you pick (optionally protected with a password). Tijori never sees where that file goes afterwards.</li>
+      <li><strong>Permissions:</strong>
+        <ul>
+          <li>Notifications — to remind you before documents expire or bills fall due.</li>
+          <li>Biometrics — for the optional app lock; fingerprints and face data never reach the app.</li>
+          <li>Foreground service (data sync) — so a backup or restore can finish while the app is in the background. It only reads and writes local files.</li>
+          <li>The camera and the file picker open only when you tap them.</li>
+          <li>"Scan document" opens Google's document scanner, which is part of Google Play services and works on this phone; Tijori receives only the scanned pages. Google Play services is covered by Google's own privacy policy.</li>
+        </ul>
+      </li>
+      <li><strong>Reading text in your files.</strong> To suggest dates and amounts and to let you search inside files, Tijori reads the text in your photos and PDFs with a text recognizer built into the app. This happens entirely on your phone; the text is kept in the encrypted database and never leaves the device.</li>
+      <li><strong>Deleting your data.</strong> Uninstalling Tijori (or clearing its storage in Android settings) deletes all of its data from the phone. Backup files you saved elsewhere are not touched.</li>
+      <li><strong>Children.</strong> Tijori is a general-purpose app and does not knowingly collect information from anyone, including children.</li>
+      <li><strong>Changes.</strong> If this policy changes, the new version will be published with the app update and on the store listing.</li>
+    </ul>
+
+    <p>Contact: questions about this policy or the app can be raised at <a href="https://github.com/rramprasan/tijori/issues">github.com/rramprasan/tijori/issues</a>.</p>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <nav aria-label="Footer">
+        <a href="./">Tijori home</a>
+        <a href="https://github.com/rramprasan/tijori">Source on GitHub</a>
+        <a href="https://github.com/rramprasan/tijori/releases/latest">Download</a>
+      </nav>
+      <p>This site uses no cookies, trackers or third-party content.</p>
+    </div>
+  </footer>
+</body>
+</html>

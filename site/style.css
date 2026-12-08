@@ -1,0 +1,215 @@
+/* Tijori site. Colours from the app icon and BrandColors.kt (Sapphire Ledger). No external requests. */
+
+@font-face {
+  font-family: "Outfit";
+  src: url("assets/fonts/outfit-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Work Sans";
+  src: url("assets/fonts/work-sans-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --ink-deep: #020617;
+  --ink: #0f172a;
+  --ink-raised: #1e293b;
+  --sapphire: #2563eb;
+  --sapphire-hover: #1d4ed8;
+  --sky: #93c5fd;
+  --sapphire-soft: #dbeafe;
+  --paper: #f8fafc;
+  --surface: #ffffff;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --on-ink: #f8fafc;
+  --on-ink-muted: #cbd5e1;
+  --line: #e2e8f0;
+  --radius: 16px;
+  --max: 1080px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0b0f14;
+    --surface: #121a26;
+    --text: #e8ecf2;
+    --text-muted: #a3afc2;
+    --line: #1e2a3d;
+    --sapphire-soft: #1e2a44;
+  }
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: "Work Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--paper);
+}
+
+h1, h2, h3 {
+  font-family: "Outfit", "Work Sans", system-ui, sans-serif;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.5em;
+}
+
+a { color: var(--sapphire); }
+@media (prefers-color-scheme: dark) { a { color: var(--sky); } }
+a:focus-visible, .button:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
+
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 16px; top: 16px; background: var(--surface); padding: 8px 12px; border-radius: 8px; z-index: 10; }
+
+/* ---------- Hero ---------- */
+
+.hero {
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgba(37, 99, 235, 0.35), transparent 60%),
+    linear-gradient(180deg, var(--ink-deep), var(--ink));
+  color: var(--on-ink);
+  padding: 56px 0 72px;
+}
+
+.hero a { color: var(--sky); }
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 48px;
+  align-items: center;
+}
+
+.brand { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
+.brand img { width: 72px; height: 72px; border-radius: 18px; }
+.brand-name { font-family: "Outfit", sans-serif; font-size: 2rem; font-weight: 700; }
+.brand-meaning { display: block; font-size: 0.9rem; color: var(--on-ink-muted); }
+
+.hero h1 { font-size: clamp(2rem, 4.5vw, 3.1rem); font-weight: 700; max-width: 18ch; }
+.pitch { font-size: 1.2rem; color: var(--on-ink-muted); max-width: 40ch; margin: 0 0 32px; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--sapphire);
+  color: #fff;
+  text-decoration: none;
+  font-family: "Outfit", sans-serif;
+  font-weight: 600;
+  font-size: 1.25rem;
+  padding: 18px 30px;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(37, 99, 235, 0.35);
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.hero a.button, a.button { color: #fff; }
+.button:hover { background: var(--sapphire-hover); transform: translateY(-1px); }
+.button svg { width: 26px; height: 26px; flex: none; }
+
+.download-meta { margin: 14px 0 0; font-size: 0.95rem; color: var(--on-ink-muted); }
+
+.qr-card {
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 20px 20px 16px;
+  text-align: center;
+  width: 232px;
+  box-shadow: 0 20px 50px rgba(2, 6, 23, 0.5);
+}
+.qr-card img { display: block; width: 192px; height: 192px; margin: 0 auto 10px; border-radius: 6px; }
+.qr-card p { margin: 0; font-size: 0.92rem; color: var(--text-muted); line-height: 1.4; }
+
+/* Scanning a QR code on the phone it's shown on is pointless. */
+@media (max-width: 760px) {
+  .hero-grid { grid-template-columns: 1fr; }
+  .qr-card { display: none; }
+  .hero { padding: 40px 0 56px; }
+  .button { width: 100%; justify-content: center; }
+}
+
+/* ---------- Sections ---------- */
+
+section { padding: 64px 0; }
+section h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); }
+.lead { color: var(--text-muted); max-width: 60ch; margin: 0 0 32px; }
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.features li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 22px 22px 18px;
+}
+.features h3 { font-size: 1.15rem; margin-bottom: 0.35em; }
+.features p { margin: 0; color: var(--text-muted); font-size: 1rem; }
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sapphire);
+  margin-right: 10px;
+  vertical-align: 0.1em;
+}
+
+.privacy-band { background: var(--ink); color: var(--on-ink); }
+.privacy-band .lead { color: var(--on-ink-muted); }
+.privacy-band a { color: var(--sky); }
+.checks { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 10px; }
+.checks li::before { content: "✓"; color: var(--sky); font-weight: 700; margin-right: 12px; }
+
+.install ol { padding-left: 1.3em; max-width: 70ch; }
+.install li { margin-bottom: 0.5em; }
+.note { color: var(--text-muted); font-size: 0.95rem; }
+
+/* ---------- Footer ---------- */
+
+footer {
+  border-top: 1px solid var(--line);
+  padding: 28px 0 40px;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 8px; }
+footer p { margin: 0; }
+
+/* ---------- Privacy policy page ---------- */
+
+.doc-header { background: var(--ink); color: var(--on-ink); padding: 28px 0; }
+.doc-header a { color: var(--on-ink); text-decoration: none; display: inline-flex; align-items: center; gap: 12px; font-family: "Outfit", sans-serif; font-weight: 600; font-size: 1.3rem; }
+.doc-header img { width: 40px; height: 40px; border-radius: 10px; }
+
+.doc { max-width: 760px; padding-top: 48px; padding-bottom: 64px; }
+.doc h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); }
+.doc .updated { color: var(--text-muted); margin-top: 0; }
+.doc li { margin-bottom: 0.6em; }
+.doc ul ul { margin-top: 0.5em; }
+code { font-size: 0.92em; background: var(--sapphire-soft); padding: 0.1em 0.35em; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .button { transition: none; }
+  .button:hover { transform: none; }
+}

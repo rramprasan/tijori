@@ -19,4 +19,6 @@ Tijori does not collect, share or sell any data.
 - **Children.** Tijori is a general-purpose app and does not knowingly collect information from anyone, including children.
 - **Changes.** If this policy changes, the new version will be published with the app update and on the store listing.
 
-Contact: _add the developer contact email for the Play Store listing before publishing._
+Contact: questions about this policy or the app can be raised at [github.com/rramprasan/tijori/issues](https://github.com/rramprasan/tijori/issues).
+
+This policy is also published at <https://rramprasan.github.io/tijori/privacy.html>.
