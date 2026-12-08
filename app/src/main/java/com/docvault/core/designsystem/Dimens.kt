@@ -27,4 +27,7 @@ object Dimens {
 
     /** Minimum touch target (accessibility). */
     val minTouchTarget = 48.dp
+
+    /** Card and field edges (section 15): one hairline in `outlineVariant`. */
+    val hairline = 1.dp
 }

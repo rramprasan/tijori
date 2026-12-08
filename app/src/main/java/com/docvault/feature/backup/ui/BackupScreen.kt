@@ -170,7 +170,7 @@ fun BackupScreen(
 
 /**
  * The backup status as one hero card (section 11, group B): "Last backup" with the days since in
- * big Fraunces numerals ("3 days ago", "Today", or "No backup yet"), the date, the running job's
+ * big Outfit numerals ("3 days ago", "Today", or "No backup yet"), the date, the running job's
  * progress, and the two actions.
  */
 @Composable

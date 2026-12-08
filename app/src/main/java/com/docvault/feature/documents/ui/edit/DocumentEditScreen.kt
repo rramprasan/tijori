@@ -142,7 +142,7 @@ import java.time.LocalDate
  * Same fields and behaviour as before — layout only.
  *
  * When adding, the screen grows out of the "Add document" FAB and shrinks back into it on cancel
- * (section 11, D4). A successful save shows the brass "saved" seal before closing (D5).
+ * (section 11, D4). A successful save shows the emerald "saved" seal before closing (D5).
  *
  * @param onSaved called after a successful save (and the seal) with the document id and whether it was new.
  */

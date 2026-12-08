@@ -249,7 +249,7 @@ private fun OnboardingPage(
 }
 
 /**
- * Dots; the current one widens into a brass pill (section 11, rule 1: an onboarding brand
+ * Dots; the current one widens into a emerald pill (section 11, rule 1: an onboarding brand
  * moment). TalkBack reads "Page 2 of 3".
  */
 @Composable
@@ -269,7 +269,7 @@ private fun PageIndicator(current: Int, count: Int, modifier: Modifier = Modifie
                 label = "indicator width",
             )
             val color by animateColorAsState(
-                targetValue = if (selected) LocalBrandColors.current.brass else MaterialTheme.colorScheme.outlineVariant,
+                targetValue = if (selected) LocalBrandColors.current.signature else MaterialTheme.colorScheme.outlineVariant,
                 animationSpec = Motion.tween(reduced, Motion.DURATION_MEDIUM),
                 label = "indicator color",
             )

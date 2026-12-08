@@ -47,7 +47,8 @@ import kotlinx.coroutines.withContext
 private enum class License(@param:StringRes val label: Int, @param:RawRes val text: Int?) {
     APACHE_2_0(R.string.license_apache_2_0, R.raw.license_apache_2_0),
     SQLCIPHER(R.string.license_bsd_sqlcipher, R.raw.license_sqlcipher),
-    OFL_FRAUNCES(R.string.license_ofl_1_1, R.raw.license_ofl_fraunces),
+    OFL_OUTFIT(R.string.license_ofl_1_1, R.raw.license_ofl_outfit),
+    OFL_WORK_SANS(R.string.license_ofl_1_1, R.raw.license_ofl_work_sans),
     PUBLIC_DOMAIN(R.string.license_public_domain, null),
     /** Proprietary; its terms are not shipped in the APK (they live on Google's site). */
     GOOGLE_PLAY_SERVICES(R.string.license_google_play_services, null),
@@ -67,7 +68,9 @@ private val LIBRARIES = listOf(
     OpenSourceLibrary("Guava: ListenableFuture", "The Guava Authors", License.APACHE_2_0),
     OpenSourceLibrary("SQLCipher for Android", "Zetetic LLC", License.SQLCIPHER),
     OpenSourceLibrary("SQLite", "D. Richard Hipp and contributors", License.PUBLIC_DOMAIN),
-    OpenSourceLibrary("Fraunces (typeface)", "The Fraunces Project Authors", License.OFL_FRAUNCES),
+    // Section 15: Midnight Vault typefaces.
+    OpenSourceLibrary("Outfit (typeface)", "The Outfit Project Authors", License.OFL_OUTFIT),
+    OpenSourceLibrary("Work Sans (typeface)", "The Work Sans Project Authors", License.OFL_WORK_SANS),
     // Section 9 (D55): the document scanner and what it brings along.
     OpenSourceLibrary("Firebase Components, Firebase Encoders, Google Android Data Transport", "Google LLC", License.APACHE_2_0),
     OpenSourceLibrary("ML Kit Document Scanner, Google Play services client libraries", "Google LLC", License.GOOGLE_PLAY_SERVICES),

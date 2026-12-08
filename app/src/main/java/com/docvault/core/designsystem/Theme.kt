@@ -9,6 +9,9 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import com.docvault.core.datastore.ThemeMode
 
@@ -92,10 +95,10 @@ private val DarkColors = darkColorScheme(
 
 /**
  * DocVault theme. Every Material 3 color role is set for both schemes (D56), so components
- * that use the container roles (bottom bar, dialogs, menus, filled cards) stay teal-grey.
+ * that use the container roles (bottom bar, dialogs, menus, filled cards) stay slate-navy.
  * [themeMode] and [dynamicColor] come from Settings (section 8). The brand palette is the
  * default; Material You ("Match wallpaper colors", Android 12+) is opt-in (section 11, Q1).
- * Also provides [LocalBrandColors] (brass, never replaced by wallpaper colors) and
+ * Also provides [LocalBrandColors] (emerald signature and navy ink, never replaced by wallpaper colors) and
  * [LocalReducedMotion].
  */
 @Composable
@@ -137,3 +140,13 @@ fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {
 
 /** Material You colors exist from Android 12. */
 val dynamicColorSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+/**
+ * The fill for cards and search fields sitting on the page (section 15): white in light, one navy
+ * step up in dark. Pair it with a [Dimens.hairline] border in `outlineVariant`.
+ */
+@Composable
+@ReadOnlyComposable
+fun cardSurface(): Color = MaterialTheme.colorScheme.let {
+    if (it.surface.luminance() > 0.5f) it.surfaceContainerLowest else it.surfaceContainer
+}

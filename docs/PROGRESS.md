@@ -1,7 +1,7 @@
 # Tijori (DocVault) — Progress
 
-**Last updated:** 2026-12-07
-**Current focus:** Section 13 (credit & debit cards) is coded (Room v4, backup format v3) and builds; the v3 → v4 migration was checked on the emulator, but the card screens, the prompt and backups with cards have not been tried on any device yet. Not committed. Sections 12 and 14 are still waiting for their real-phone check. Still not done from earlier sections: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
+**Last updated:** 2026-12-08
+**Current focus:** Section 15 (Midnight Vault look) is coded on branch `design/new-visual-direction` and checked on the emulator; not committed. Before that: Section 13 (credit & debit cards) is coded (Room v4, backup format v3) and builds; the v3 → v4 migration was checked on the emulator, but the card screens, the prompt and backups with cards have not been tried on any device yet. Not committed. Sections 12 and 14 are still waiting for their real-phone check. Still not done from earlier sections: TalkBack pass, release keystore, a multi-page scan, and your own look at the motion
 **Next up:** Try section 13 on your phone (the "Check on a phone" task in `13-cards.md`: add / reveal / copy / call, screen lock removed, backups with and without a password restored on a fresh install), together with sections 12 and 14. Then the open questions below
 **Tests:** Skipped for now
 
@@ -28,12 +28,23 @@
 | 12 | [Text recognition: autofill & search in files](sections/12-text-recognition.md) | ✅ | post-v1 | Q1–Q3 answered (D96–D98). ML Kit Text Recognition bundled; DB v2 (read text + FTS index); suggestions in Add/Edit; Search finds words inside files. Verified on API 36 emulator (debug + release); not yet on a real phone |
 | 13 | [Credit & debit cards](sections/13-cards.md) | 🟨 | post-v1 | Q1–Q5 answered (D113–D117), coded 2026-12-07 (D118–D129). Room v4 (`categories.systemKey`, `card_details`), backup format v3. Card number sealed with an auth-bound Keystore key, shown / copied only after a fingerprint or PIN; never CVV / PIN. Builds; migration checked on the emulator. Left: the phone check (card flows, prompt, backups) |
 | 14 | [Family members](sections/14-family-members.md) | ✅ | post-v1 | Q1–Q5 answered (D101–D105). Room v3 (`people`, `documents.personId`), backup format v2. One person (or no one) per document; filters on Home, Documents, Reminders; name search; "· Name" in notifications; hidden until a person is added. Verified on API 36 emulator (debug; release builds). Not yet: TalkBack pass, real phone |
+| 15 | [Midnight Vault](sections/15-midnight-vault.md) | 🟨 | post-v1 | New visual direction picked from three mockups (D130). Navy + emerald palette, Outfit / Work Sans (D131), restyled Home. Checked on API 36 emulator (debug, light and dark). Left: real phone, large text, TalkBack, a look at the other screens, and the app icon |
 
 **MVP** = sections 1–5 done. **v1.0** = sections 1–8 done.
 
 ## Work log
 
 Newest first. One entry per session.
+
+### 2026-12-08 — Section 15 (Midnight Vault)
+- Mocked up three directions with the ui-ux-pro-max skill next to emulator screenshots (`design-system/tijori/directions.html`); you picked B, Midnight Vault.
+- Done:
+  - Palette (`Color.kt`, `UrgencyColors.kt`): slate-navy neutrals, emerald primary, amber tertiary; every text pair ≥ 4.5:1.
+  - `BrandColors`: brass → emerald "signature" (same one-per-screen rule), plus a navy `ink` / `inkDeep` / `onInk` for the Home vault card and the card face.
+  - Type: Outfit + Work Sans bundled (OFL, in Licenses); Fraunces and its license removed.
+  - Home: vault card with "Encrypted · Offline" pill, bordered search field, new Expiring soon cards with a days-left bar, bordered category tiles, solid emerald FAB. `cardSurface()` and `Dimens.hairline` added.
+- Checked: debug build on the API 36 emulator, screenshots in `design-system/tijori/after/`.
+- Not done: real phone, font scale 1.5 / 2.0, TalkBack, the other screens, a new app icon (it's still teal + gold).
 
 ### 2026-12-07 — Section 13 (credit & debit cards)
 - Done (all three sessions' code tasks):
@@ -618,6 +629,11 @@ Full list with reasons in [01-architecture.md](01-architecture.md#key-decisions)
 | D127 | 2026-12-07 | Section 13: the card form hides Reference number and Amount; file-text suggestions offer only the bank and the holder. |
 | D128 | 2026-12-07 | Section 13 backup: with a password and at least one full number, the backup screen asks for a fingerprint / PIN before the worker starts. The prompt is titled "Back up card numbers"; closing it returns to the password dialog, and a failure shows a note there. The numbers reach the worker in memory like the password (D44) and are wiped when the job ends. Without a password, or if a number can't be sealed on restore, only the last 4 are kept. |
 | D129 | 2026-12-07 | Section 13 restore: Cards is matched by `systemKey`. In backups from before section 13, a custom category named like Cards here is merged into Cards (which keeps this phone's look). In Merge, a card is a duplicate when bank (case and spaces ignored) + last 4 + expiry month / year match. The bill reminder keeps its switch, and also its fired state while it still points at the coming due date. Otherwise it's recomputed, then this phone's days-before setting applies. |
+| D130 | 2026-12-08 | Section 15: new look "Midnight Vault" (direction B of three mockups): navy neutrals, one emerald accent, dark as the showcase theme. Replaces section 11's teal + brass. |
+| D131 | 2026-12-08 | Section 15: Outfit (headings, numerals) + Work Sans (body), both OFL 1.1, bundled as variable fonts (~470 KB); Fraunces removed. Body tracking 0 sp, labels 0.1 sp. |
+| D132 | 2026-12-08 | Section 15: the default theme stays "follow the phone"; dark is not forced on new installs. |
+| D133 | 2026-12-08 | Section 15: the brand "metal" becomes the emerald `signature` (same one-per-screen rule as brass, D60); the vault card and card face use a fixed navy `ink` from `BrandColors`, so wallpaper colors never change them. |
+| D134 | 2026-12-08 | Section 15: the app icon, splash and lock-screen icon keep the teal + gold artwork for now; a new icon is its own task. |
 
 ## Open questions
 

@@ -50,8 +50,8 @@ private const val CHECK_MS = 200
 private const val HOLD_MS = 250
 
 /**
- * The "saved" seal (section 11, D5 — a signature moment): over a soft scrim, a brass-soft disc
- * settles in with the signature spring while a brass ring and then a check are drawn in
+ * The "saved" seal (section 11, D5 — a signature moment): over a soft scrim, a emerald-soft disc
+ * settles in with the signature spring while a emerald ring and then a check are drawn in
  * (path trim, 500 ms); after a short hold [onFinished] closes the screen. Blocks touches while
  * shown; TalkBack hears "Saved". Callers skip it (and close at once) when animations are off.
  */
@@ -96,7 +96,7 @@ fun SavedSeal(onFinished: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * The seal itself: a [SealSize] brass-soft disc (scaled by [disc]) with a brass ring and check
+ * The seal itself: a [SealSize] emerald-soft disc (scaled by [disc]) with a emerald ring and check
  * trimmed to [ring] / [check] (0..1). All three are read while drawing, so nothing recomposes.
  */
 @Composable
@@ -111,7 +111,7 @@ private fun SealMark(disc: () -> Float, ring: () -> Float, check: () -> Float, m
                 scaleY = scale
                 alpha = disc().coerceIn(0f, 1f)
             }
-            .background(brand.brassSoft, CircleShape)
+            .background(brand.signatureSoft, CircleShape)
             .drawWithCache {
                 val stroke = SealStroke.toPx()
                 val inset = stroke * 2.5f
@@ -137,11 +137,11 @@ private fun SealMark(disc: () -> Float, ring: () -> Float, check: () -> Float, m
                     ringPart.reset()
                     measure.setPath(ringPath, false)
                     measure.getSegment(0f, ringLength * ring().coerceIn(0f, 1f), ringPart, true)
-                    drawPath(ringPart, brand.brass, style = style)
+                    drawPath(ringPart, brand.signature, style = style)
                     checkPart.reset()
                     measure.setPath(checkPath, false)
                     measure.getSegment(0f, checkLength * check().coerceIn(0f, 1f), checkPart, true)
-                    drawPath(checkPart, brand.brass, style = style)
+                    drawPath(checkPart, brand.signature, style = style)
                 }
             },
     )

@@ -96,6 +96,8 @@
     <!-- Section 11 E: skeleton loading (TalkBack) -->
     <string name="loading">Loading…</string>
     <string name="home_tagline">Your private vault, kept only on this phone</string>
+    <!-- Home vault card status (section 15). Both are always true: files and database are encrypted; the app has no Internet permission. -->
+    <string name="home_vault_status">Encrypted · Offline</string>
     <string name="home_search_pill">Search documents</string>
     <!-- Section 11: Home greeting ("Good morning · Saturday, 5 December") and hero stat labels (the number is shown above them). -->
     <string name="home_greeting_morning">Good morning</string>
@@ -118,8 +120,8 @@
     <string name="home_card_expired">Expired</string>
     <string name="home_card_yesterday">Yesterday</string>
     <plurals name="home_card_days_left">
-        <item quantity="one">day left</item>
-        <item quantity="other">days left</item>
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
     </plurals>
     <plurals name="home_card_days_ago">
         <item quantity="one">%d day ago</item>

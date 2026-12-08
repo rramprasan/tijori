@@ -5,39 +5,52 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * The brand's "metal" (section 11, rule 1): brass from the app icon's clasp (D60). Not a Material
- * role, so "Match wallpaper colors" never replaces it. Used **only for brand moments** — the
- * wordmark hairline, the lock / unlock keyhole, onboarding, splash, the "saved" seal, the selected
- * tab dot — never on data or urgency, and at most one brass thing per screen.
+ * Brand colors that are not Material roles, so "Match wallpaper colors" never replaces them
+ * (section 15, Midnight Vault).
+ *
+ * The **signature** is the "secure" emerald. Used **only for brand moments** — the vault status dot
+ * on Home, the lock / unlock keyhole, onboarding, the "saved" seal, the selected-tab dot — never on
+ * data or urgency (red / amber keep that meaning), at most one signature thing per screen.
+ *
+ * The **ink** is the deep navy of the Home vault card and the payment-card face; [onInk] is text
+ * and icons on it.
  *
  * Every tone keeps ≥ 3:1 contrast against what it sits on:
- * @property brass on the theme's surfaces (light: a deeper brass, 3.9:1 on `surface`; dark: 9:1).
- * @property onBrass text / icons on a [brass] fill.
- * @property brassSoft a quiet brass-tinted container (badges, the seal's halo).
- * @property brassOnInk on the deep teal "ink" of the Home hero and the lock screen
- *  (light: 3.5:1 on `primary`; dark: 4.7:1 on `primaryContainer`).
+ * @property signature on the theme's surfaces (light 5.2:1, dark 9.8:1).
+ * @property onSignature text / icons on a [signature] fill.
+ * @property signatureSoft a quiet emerald container (badges, the seal's halo).
+ * @property signatureOnInk on [ink] (6:1).
  */
 @Immutable
 data class BrandColors(
-    val brass: Color,
-    val onBrass: Color,
-    val brassSoft: Color,
-    val brassOnInk: Color,
+    val signature: Color,
+    val onSignature: Color,
+    val signatureSoft: Color,
+    val signatureOnInk: Color,
+    val ink: Color,
+    val inkDeep: Color,
+    val onInk: Color,
 )
 
 internal val LightBrandColors = BrandColors(
-    brass = Color(0xFF9A7A16),
-    onBrass = Color(0xFFFFFFFF),
-    brassSoft = Color(0xFFF4E8C4),
-    brassOnInk = Color(0xFFC9A227),
+    signature = Color(0xFF047857),
+    onSignature = Color(0xFFFFFFFF),
+    signatureSoft = Color(0xFFD1FAE5),
+    signatureOnInk = Color(0xFF34D399),
+    ink = Color(0xFF1E3A5F),
+    inkDeep = Color(0xFF16304F),
+    onInk = Color(0xFFFFFFFF),
 )
 
-/** Slightly warmer brass for the midnight dark theme. */
+/** Brighter emerald for the dark theme; the ink stays navy and steps down to the background. */
 internal val DarkBrandColors = BrandColors(
-    brass = Color(0xFFD9B44A),
-    onBrass = Color(0xFF2A2000),
-    brassSoft = Color(0xFF3A3115),
-    brassOnInk = Color(0xFFD9B44A),
+    signature = Color(0xFF34D399),
+    onSignature = Color(0xFF052E1F),
+    signatureSoft = Color(0xFF0F3B2E),
+    signatureOnInk = Color(0xFF34D399),
+    ink = Color(0xFF1E3A5F),
+    inkDeep = Color(0xFF111A2E),
+    onInk = Color(0xFFE8EDF4),
 )
 
 /** Brand colors of the current theme; set by [DocVaultTheme]. */

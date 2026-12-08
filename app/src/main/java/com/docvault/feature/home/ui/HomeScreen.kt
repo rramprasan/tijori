@@ -8,10 +8,13 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Stable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.ui.geometry.CornerRadius
+import com.docvault.core.designsystem.cardSurface
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,7 +36,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
@@ -69,12 +71,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -89,7 +86,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.vectorResource
@@ -112,7 +108,6 @@ import com.docvault.core.designsystem.component.LoadingContent
 import com.docvault.core.designsystem.component.RollingNumber
 import com.docvault.core.designsystem.component.ScrollToStartOnChange
 import com.docvault.core.designsystem.numeralLarge
-import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.pressScale
 import com.docvault.core.designsystem.sharedContainer
 import com.docvault.core.designsystem.tabularNumbers
@@ -178,16 +173,18 @@ private const val SECTION_RECENT = "recent"
 /** Scroll distance per event (px) that counts as a direction change for the FAB. */
 private const val FAB_SCROLL_THRESHOLD = 1f
 
-/** The "Expiring soon" ring is full at this many days left and empty on the day. */
-private const val RING_FULL_DAYS = 30f
-private val RingSize = 60.dp
-private val RingStroke = 4.dp
 
-/** Deep-teal "ink" behind the hero: ≤ 8 % white light in the top corner (section 11). */
+/** Navy "ink" behind the vault card: ≤ 8 % white light in the top corner, an 8 % white edge. */
 private const val HERO_LIGHT_ALPHA = 0.08f
-private const val HERO_DEEP_TONE = 0.22f
-private val HairlineWidth = 40.dp
-private val HairlineHeight = 2.dp
+private const val HERO_EDGE_ALPHA = 0.08f
+
+/** The emerald status pill's fill (section 15). */
+private const val STATUS_PILL_ALPHA = 0.14f
+
+/** The "Expiring soon" bar is full at this many days left and empty on the day. */
+private const val BAR_FULL_DAYS = 30f
+private val BarHeight = 6.dp
+private val CardIconTile = 40.dp
 
 /**
  * Home: greeting, the vault hero (wordmark + stats), search pill, expiring soon (with days-left
@@ -658,11 +655,11 @@ private fun Greeting(today: LocalDate, modifier: Modifier = Modifier) {
 }
 
 /**
- * The vault hero (section 11): a deep teal "ink" card — two close tones and a very soft light in
- * the top corner — with the "Tijori" wordmark, a short brass hairline, and the vault's state as big
- * numerals that open the matching lists (D58). Stats that are 0 are hidden; an empty vault shows
- * a short tagline. Ink = `primary` in light, `primaryContainer` in dark (both deep teal with the
- * brand palette, and still dark-on-light-text with wallpaper colors).
+ * The vault card (section 15, Midnight Vault): a navy "ink" card — two close tones, a very soft
+ * light in the top corner and a hairline edge — with the shield + "Tijori" wordmark, an
+ * "Encrypted · Offline" status pill (the brand's one emerald moment on Home), and the vault's state
+ * as big numerals that open the matching lists (D58). Stats that are 0 are hidden; an empty vault
+ * shows a short tagline. The ink comes from [LocalBrandColors], so wallpaper colors never change it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -676,15 +673,15 @@ private fun VaultHero(
     modifier: Modifier = Modifier,
     countUp: State<Float> = remember { mutableFloatStateOf(1f) },
 ) {
-    val colors = MaterialTheme.colorScheme
-    val dark = colors.surface.luminance() < 0.5f
-    val ink = if (dark) colors.primaryContainer else colors.primary
-    val onInk = if (dark) colors.onPrimaryContainer else colors.onPrimary
-    val inkDeep = lerp(ink, Color.Black, HERO_DEEP_TONE)
+    val brand = LocalBrandColors.current
+    val ink = brand.ink
+    val onInk = brand.onInk
+    val inkDeep = brand.inkDeep
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
+            .border(Dimens.hairline, Color.White.copy(alpha = HERO_EDGE_ALPHA), MaterialTheme.shapes.large)
             .drawWithCache {
                 val tones = Brush.linearGradient(listOf(ink, inkDeep), start = Offset.Zero, end = Offset(size.width, size.height))
                 val light = Brush.radialGradient(
@@ -699,19 +696,24 @@ private fun VaultHero(
             },
     ) {
         CompositionLocalProvider(LocalContentColor provides onInk) {
-            Column(Modifier.padding(start = Dimens.space24, end = Dimens.space24, top = Dimens.space24, bottom = 20.dp)) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.displaySmall,
-                    modifier = Modifier.semantics { heading() },
-                )
-                // The brand's one brass moment on Home.
-                Box(
-                    Modifier
-                        .padding(top = Dimens.space8)
-                        .size(width = HairlineWidth, height = HairlineHeight)
-                        .background(LocalBrandColors.current.brassOnInk, CircleShape),
-                )
+            Column(Modifier.padding(start = Dimens.space24, end = Dimens.space24, top = 20.dp, bottom = 20.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_category_shield),
+                        contentDescription = null,
+                        tint = brand.signatureOnInk,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+                VaultStatusPill(dot = brand.signatureOnInk, modifier = Modifier.padding(top = Dimens.space12))
                 if (documentCount == 0) {
                     Text(
                         text = stringResource(R.string.home_tagline),
@@ -758,7 +760,26 @@ private fun VaultHero(
     }
 }
 
-/** A big Fraunces numeral over a small label, on a faint tile; tapping opens the matching list. */
+/** "● Encrypted · Offline" on a faint emerald pill: always true (section 15), never a control. */
+@Composable
+private fun VaultStatusPill(dot: Color, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .background(dot.copy(alpha = STATUS_PILL_ALPHA), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(7.dp).background(dot, CircleShape))
+        Text(
+            text = stringResource(R.string.home_vault_status),
+            style = MaterialTheme.typography.labelMedium,
+            color = LocalContentColor.current.copy(alpha = 0.92f),
+        )
+    }
+}
+
+/** A big Outfit numeral over a small label, on a faint tile; tapping opens the matching list. */
 @Composable
 private fun HeroStat(
     count: Int,
@@ -837,7 +858,13 @@ private fun AddDocumentFab(expanded: Boolean, onClick: () -> Unit) {
     val reduced = LocalReducedMotion.current
     val label = stringResource(R.string.action_add_document)
     // Add document grows out of it and shrinks back into it (D4).
-    FloatingActionButton(onClick = onClick, modifier = Modifier.sharedContainer(SharedKeys.ADD_DOCUMENT, cornerRadius = FabCornerRadius)) {
+    // Solid emerald: the screen's one primary action (section 15).
+    FloatingActionButton(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        modifier = Modifier.sharedContainer(SharedKeys.ADD_DOCUMENT, cornerRadius = FabCornerRadius),
+    ) {
         Row(
             modifier = Modifier
                 .animateContentSize(Motion.tween(reduced, Motion.DURATION_MEDIUM))
@@ -858,9 +885,10 @@ private fun SearchPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.medium,
+        color = cardSurface(),
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outlineVariant),
         interactionSource = interaction,
         modifier = modifier.pressScale(interaction).fillMaxWidth(),
     ) {
@@ -901,10 +929,10 @@ private fun SectionHeader(
 }
 
 /**
- * Days-left ring + text, then title and provider. The ring is full at 30 days and empty on the
- * day; it shows the number of days left, or the urgency icon once due. The urgency icon and words
- * mean color is never the only signal. Every card has the same lines, so cards in the row are the
- * same height.
+ * An "Expiring soon" card (section 15): the category icon on a small tile, title and provider,
+ * then a days-left bar (full at 30 days, empty on the day) over the urgency icon and words ("6 days
+ * left", "Today", "Expired") and the date. Urgency is never color only. Every card has the same
+ * lines, so cards in the row are the same height.
  */
 @Composable
 private fun ExpiringCard(
@@ -924,7 +952,8 @@ private fun ExpiringCard(
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = colors.container, contentColor = colors.content),
+        colors = CardDefaults.cardColors(containerColor = cardSurface(), contentColor = MaterialTheme.colorScheme.onSurface),
+        border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outlineVariant),
         interactionSource = interaction,
         // Grows into the document's page (D3) when it is the card that was tapped.
         modifier = modifier
@@ -933,56 +962,18 @@ private fun ExpiringCard(
             .width(ExpiringCardWidth),
     ) {
         Column(Modifier.padding(Dimens.cardPadding)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space12), verticalAlignment = Alignment.CenterVertically) {
-                DaysLeftRing(
-                    fraction = (days / RING_FULL_DAYS).coerceIn(0f, 1f),
-                    color = colors.accent,
-                    track = colors.content.copy(alpha = 0.15f),
-                    ringKey = document.id,
-                ) {
-                    if (days > 0) {
-                        Text(
-                            text = days.toString(),
-                            style = MaterialTheme.typography.numeralMedium,
-                            maxLines = 1,
-                            autoSize = TextAutoSize.StepBased(
-                                minFontSize = 12.sp,
-                                maxFontSize = MaterialTheme.typography.numeralMedium.fontSize,
-                            ),
-                            modifier = Modifier.padding(horizontal = Dimens.space8),
-                        )
-                    } else if (icon != null) {
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
-                    }
-                }
-                Column(Modifier.weight(1f)) {
-                    if (days > 0) {
-                        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = pluralStringResource(R.plurals.home_card_days_left, days.toCount(), days.toCount()),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(if (days == 0L) R.string.home_card_today else R.string.home_card_expired),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = when {
-                            days >= 0L -> DateFormatting.format(expiry)
-                            days == -1L -> stringResource(R.string.home_card_yesterday)
-                            else -> pluralStringResource(R.plurals.home_card_days_ago, (-days).toCount(), (-days).toCount())
-                        },
-                        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .size(CardIconTile)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = CategoryIcons.icon(category?.iconKey ?: CategoryIcons.FALLBACK_KEY),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
             Spacer(Modifier.height(Dimens.space12))
             Text(
@@ -994,6 +985,40 @@ private fun ExpiringCard(
             Text(
                 text = document.provider ?: category?.name.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(Dimens.space12))
+            DaysLeftBar(
+                fraction = (days / BAR_FULL_DAYS).coerceIn(0f, 1f),
+                color = colors.accent,
+                track = MaterialTheme.colorScheme.surfaceContainerHighest,
+                barKey = document.id,
+            )
+            Spacer(Modifier.height(Dimens.space8))
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space4), verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                Text(
+                    text = when {
+                        days > 0L -> pluralStringResource(R.plurals.home_card_days_left, days.toCount(), days.toCount())
+                        days == 0L -> stringResource(R.string.home_card_today)
+                        else -> stringResource(R.string.home_card_expired)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = when {
+                    days >= 0L -> DateFormatting.format(expiry)
+                    days == -1L -> stringResource(R.string.home_card_yesterday)
+                    else -> pluralStringResource(R.plurals.home_card_days_ago, (-days).toCount(), (-days).toCount())
+                },
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1002,23 +1027,22 @@ private fun ExpiringCard(
 }
 
 /**
- * A thin circular arc ([fraction] of a full turn, from 12 o'clock) around [content]. It draws in
- * once (450 ms) the first time the card with [ringKey] appears — not again after scrolling away
- * and back, or returning to Home — and is drawn complete when animations are off. The sweep is
- * read in the draw phase, so animating it never recomposes.
+ * A thin rounded bar filled to [fraction]. It fills in once (450 ms) the first time the card with
+ * [barKey] appears — not again after scrolling away and back, or returning to Home — and is drawn
+ * full when animations are off. The fill is read in the draw phase, so animating it never
+ * recomposes. Decorative: the words under it say the same thing.
  */
 @Composable
-private fun DaysLeftRing(
+private fun DaysLeftBar(
     fraction: Float,
     color: Color,
     track: Color,
-    ringKey: Long,
-    content: @Composable BoxScope.() -> Unit,
+    barKey: Long,
 ) {
     val reduced = LocalReducedMotion.current
-    var drawn by rememberSaveable(ringKey) { mutableStateOf(false) }
-    val progress = remember(ringKey) { Animatable(if (drawn || reduced) 1f else 0f) }
-    LaunchedEffect(ringKey) {
+    var drawn by rememberSaveable(barKey) { mutableStateOf(false) }
+    val progress = remember(barKey) { Animatable(if (drawn || reduced) 1f else 0f) }
+    LaunchedEffect(barKey) {
         if (!drawn) {
             progress.animateTo(1f, Motion.tween(reduced, Motion.DURATION_LONG, Motion.EmphasizedDecelerate))
             drawn = true
@@ -1026,36 +1050,22 @@ private fun DaysLeftRing(
     }
     Box(
         modifier = Modifier
-            .size(RingSize)
+            .fillMaxWidth()
+            .height(BarHeight)
             .drawBehind {
-                val stroke = RingStroke.toPx()
-                val inset = stroke / 2
-                val arcSize = Size(size.width - stroke, size.height - stroke)
-                val topLeft = Offset(inset, inset)
-                drawArc(track, 0f, 360f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke))
-                val sweep = 360f * fraction * progress.value
-                if (sweep > 0f) {
-                    drawArc(
-                        color = color,
-                        startAngle = -90f,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(stroke, cap = StrokeCap.Round),
-                    )
-                }
+                val radius = CornerRadius(size.height / 2)
+                drawRoundRect(track, cornerRadius = radius)
+                val width = size.width * fraction * progress.value
+                if (width > 0f) drawRoundRect(color, size = Size(width.coerceAtLeast(size.height), size.height), cornerRadius = radius)
             },
-        contentAlignment = Alignment.Center,
-        content = content,
     )
 }
 
 private fun Long.toCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 /**
- * A filled tile tinted with the category color; icon top-left, name and count below.
- * Empty categories stay untinted with quieter text, so full ones stand out.
+ * A category tile (section 15): a bordered card with the category's icon in its own color, name and
+ * count below. Empty categories get quieter text, so full ones stand out.
  */
 @Composable
 private fun CategoryTile(
@@ -1063,16 +1073,14 @@ private fun CategoryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val base = MaterialTheme.colorScheme.surfaceContainerLow
     val color = CategoryColors.parse(category.colorHex)
     val hasDocuments = category.documentCount > 0
     val interaction = remember { MutableInteractionSource() }
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = if (hasDocuments) color.copy(alpha = CATEGORY_TINT_ALPHA).compositeOver(base) else base,
-        ),
+        colors = CardDefaults.cardColors(containerColor = cardSurface()),
+        border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outlineVariant),
         interactionSource = interaction,
         modifier = modifier.pressScale(interaction),
     ) {
@@ -1080,12 +1088,20 @@ private fun CategoryTile(
             modifier = Modifier.fillMaxWidth().padding(Dimens.space12),
             verticalArrangement = Arrangement.spacedBy(Dimens.space4),
         ) {
-            Icon(
-                imageVector = CategoryIcons.icon(category.iconKey),
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.padding(bottom = Dimens.space4).size(24.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .padding(bottom = Dimens.space4)
+                    .size(36.dp)
+                    .background(color.copy(alpha = if (hasDocuments) CATEGORY_TINT_ALPHA else 0.06f), MaterialTheme.shapes.small),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = CategoryIcons.icon(category.iconKey),
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Text(
                 text = category.name,
                 style = MaterialTheme.typography.titleSmall,

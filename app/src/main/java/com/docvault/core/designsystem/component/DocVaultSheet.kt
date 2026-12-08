@@ -51,7 +51,7 @@ class DocVaultSheetScope internal constructor(
 }
 
 /**
- * The app's bottom sheet (section 11, group B): a drag handle, an optional Fraunces title and
+ * The app's bottom sheet (section 11, group B): a drag handle, an optional Outfit title and
  * large rows. Used where a choice reads better than a dialog — sort order, theme, "Add files",
  * reminder add / edit. Confirmations stay [ConfirmDialog]s. Inherits FLAG_SECURE from the activity.
  *

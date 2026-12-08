@@ -33,7 +33,7 @@ private const val LOCK_MS = 200
 /**
  * The app lock's signature moment (section 11, D2), around the whole app ([content]).
  *
- * - **Unlock**: the lock badge's brass keyhole turns a quarter turn, then the lock screen grows to
+ * - **Unlock**: the lock badge's emerald keyhole turns a quarter turn, then the lock screen grows to
  *   1.06 and fades while the app underneath grows in from 0.96 with the signature spring.
  * - **Lock** (timeout / "Immediately"): the lock screen is opaque at once — locking only happens
  *   while the app goes to or comes from the background, so nothing of the app may show — and its

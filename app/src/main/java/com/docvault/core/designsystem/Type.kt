@@ -12,81 +12,90 @@ import com.docvault.R
 
 private val Base = Typography()
 
-/** Headlines sit slightly tighter; quieter, more "set" than the defaults. */
+/** Headlines sit slightly tighter; geometric type reads crisper a little closed up. */
 private val HeadlineLetterSpacing = (-0.25).sp
 
-/**
- * Fraunces settings shared by every weight: optical size tuned for headline sizes, a little
- * softness for a calmer, rounder serif, and no "wonky" alternates (D59).
- */
-private fun frauncesSettings(weight: FontWeight) = FontVariation.Settings(
-    FontVariation.weight(weight.weight),
-    FontVariation.Setting("opsz", 48f),
-    FontVariation.Setting("SOFT", 50f),
-    FontVariation.Setting("WONK", 0f),
-)
+/** One instance of a variable font ([res]) at [weight]. */
+@OptIn(ExperimentalTextApi::class)
+private fun variable(res: Int, weight: FontWeight) =
+    Font(res, weight = weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
 
 /**
- * Fraunces (SIL OFL 1.1, bundled in `res/font`, D59): the variable font, instanced at the weights
- * the display and headline styles use. Only the wordmark, display and headline styles use it;
- * everything else stays on the system font. (`Font` with `variationSettings` is still marked
- * experimental; variable fonts in resources are fully supported from API 26, our minSdk.)
+ * Outfit (SIL OFL 1.1, bundled in `res/font`, section 15): a geometric sans for the wordmark,
+ * display and headline styles, screen titles and big numerals. (`Font` with `variationSettings` is
+ * still marked experimental; variable fonts in resources are fully supported from API 26, our
+ * minSdk.)
  */
-@OptIn(ExperimentalTextApi::class)
-private val Fraunces = FontFamily(
-    Font(R.font.fraunces, weight = FontWeight.Normal, variationSettings = frauncesSettings(FontWeight.Normal)),
-    Font(R.font.fraunces, weight = FontWeight.SemiBold, variationSettings = frauncesSettings(FontWeight.SemiBold)),
+private val Outfit = FontFamily(
+    variable(R.font.outfit, FontWeight.Normal),
+    variable(R.font.outfit, FontWeight.Medium),
+    variable(R.font.outfit, FontWeight.SemiBold),
+    variable(R.font.outfit, FontWeight.Bold),
+)
+
+/** Work Sans (SIL OFL 1.1, section 15): everything you read or type. */
+private val WorkSans = FontFamily(
+    variable(R.font.work_sans, FontWeight.Normal),
+    variable(R.font.work_sans, FontWeight.Medium),
+    variable(R.font.work_sans, FontWeight.SemiBold),
 )
 
 private fun TextStyle.headline(weight: FontWeight): TextStyle =
-    copy(fontFamily = Fraunces, fontWeight = weight, letterSpacing = HeadlineLetterSpacing)
+    copy(fontFamily = Outfit, fontWeight = weight, letterSpacing = HeadlineLetterSpacing)
 
 /**
- * Material 3 type scale ("editorial type", section 11): Fraunces for display and headline styles
- * and for `titleLarge` (top bar / screen titles); the system font for everything you read or type.
+ * Work Sans is already open-set, so body text drops Material's extra tracking (0.25–0.5 sp) to
+ * 0 and labels keep only a touch (0.1 sp).
+ */
+private fun TextStyle.body(weight: FontWeight? = null, tracking: Float = 0f): TextStyle =
+    copy(fontFamily = WorkSans, fontWeight = weight ?: fontWeight, letterSpacing = tracking.sp)
+
+/**
+ * Material 3 type scale ("Midnight Vault", section 15): Outfit for display and headline styles
+ * and for `titleLarge` (top bar / screen titles); Work Sans for everything you read or type.
  *
  * The styles the app uses, by role (two weights per screen at most):
- * 1. Wordmark — `displaySmall` ("Tijori" on Home).
+ * 1. Wordmark — `displaySmall` / `headlineSmall` ("Tijori" on Home).
  * 2. Numerals — [numeralLarge] / [numeralMedium] (days left, counts, amounts in hero spots).
  * 3. Screen titles — `headlineMedium` (expanded top bars, lock screen), `titleLarge` (collapsed
  *    bars), `headlineSmall` (dialogs, empty states).
- * 4. Section and card titles — `titleMedium` / `titleSmall` (system, semibold).
+ * 4. Section and card titles — `titleMedium` / `titleSmall` (Work Sans, semibold).
  * 5. Body — `bodyLarge` / `bodyMedium`.
  * 6. Supporting text — `bodySmall`.
  * 7. Labels — `labelLarge` / `labelMedium` / `labelSmall` (chips, pills, captions).
  * Sizes come from these styles only; no ad-hoc `copy(fontSize = …)` (auto-size min/max excepted).
  */
 internal val DocVaultTypography = Typography(
-    displayLarge = Base.displayLarge.headline(FontWeight.Normal),
-    displayMedium = Base.displayMedium.headline(FontWeight.Normal),
-    displaySmall = Base.displaySmall.headline(FontWeight.Normal),
+    displayLarge = Base.displayLarge.headline(FontWeight.SemiBold),
+    displayMedium = Base.displayMedium.headline(FontWeight.SemiBold),
+    displaySmall = Base.displaySmall.headline(FontWeight.SemiBold),
     headlineLarge = Base.headlineLarge.headline(FontWeight.SemiBold),
     headlineMedium = Base.headlineMedium.headline(FontWeight.SemiBold),
     headlineSmall = Base.headlineSmall.headline(FontWeight.SemiBold),
     titleLarge = Base.titleLarge.headline(FontWeight.SemiBold),
-    titleMedium = Base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    titleSmall = Base.titleSmall,
-    bodyLarge = Base.bodyLarge,
-    bodyMedium = Base.bodyMedium,
-    bodySmall = Base.bodySmall,
-    labelLarge = Base.labelLarge,
-    labelMedium = Base.labelMedium,
-    labelSmall = Base.labelSmall.copy(letterSpacing = (Base.labelSmall.letterSpacing.value + 0.5f).sp),
+    titleMedium = Base.titleMedium.body(FontWeight.SemiBold),
+    titleSmall = Base.titleSmall.body(FontWeight.SemiBold),
+    bodyLarge = Base.bodyLarge.body(),
+    bodyMedium = Base.bodyMedium.body(),
+    bodySmall = Base.bodySmall.body(),
+    labelLarge = Base.labelLarge.body(FontWeight.SemiBold, tracking = 0.1f),
+    labelMedium = Base.labelMedium.body(FontWeight.Medium, tracking = 0.1f),
+    labelSmall = Base.labelSmall.body(FontWeight.Medium, tracking = 0.4f),
 )
 
-/** Big Fraunces figures for hero spots (Home stats). Tabular, so changing counts don't jiggle. */
+/** Big Outfit figures for hero spots (Home stats). Tabular, so changing counts don't jiggle. */
 private val NumeralLarge = TextStyle(
-    fontFamily = Fraunces,
-    fontWeight = FontWeight.Normal,
-    fontSize = 40.sp,
-    lineHeight = 44.sp,
+    fontFamily = Outfit,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 36.sp,
+    lineHeight = 40.sp,
     letterSpacing = (-0.5).sp,
     fontFeatureSettings = "tnum",
 )
 
-/** Medium Fraunces figures (days left on the "Expiring soon" cards). */
+/** Medium Outfit figures (days left, amounts). */
 private val NumeralMedium = TextStyle(
-    fontFamily = Fraunces,
+    fontFamily = Outfit,
     fontWeight = FontWeight.SemiBold,
     fontSize = 28.sp,
     lineHeight = 32.sp,
@@ -94,11 +103,11 @@ private val NumeralMedium = TextStyle(
     fontFeatureSettings = "tnum",
 )
 
-/** Large Fraunces numerals (section 11): counts in the Home hero. */
+/** Large Outfit numerals: counts in the Home vault card. */
 @Suppress("UnusedReceiverParameter")
 val Typography.numeralLarge: TextStyle get() = NumeralLarge
 
-/** Medium Fraunces numerals (section 11): days left, amounts in hero spots. */
+/** Medium Outfit numerals: days left, amounts in hero spots. */
 @Suppress("UnusedReceiverParameter")
 val Typography.numeralMedium: TextStyle get() = NumeralMedium
 

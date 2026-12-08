@@ -31,7 +31,7 @@ import com.docvault.core.designsystem.ThemePreviews
 
 /**
  * The one top bar of every secondary screen (section 11, group A): a large collapsing bar with
- * the title in Fraunces (`headlineMedium` expanded, `titleLarge` collapsed — the bar cross-fades
+ * the title in Outfit (`headlineMedium` expanded, `titleLarge` collapsed — the bar cross-fades
  * one into the other on scroll), the same back icon and actions everywhere, and a
  * `surfaceContainer` background only once content scrolls under it.
  *

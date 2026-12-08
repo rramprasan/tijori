@@ -76,7 +76,7 @@ import kotlinx.coroutines.launch
  * which turns the app lock off ([onContinueWithoutLock]).
  *
  * Section 11, D2: a failed attempt shakes the icon and text (3 × 6 dp, 300 ms) with the Reject
- * haptic; the badge's brass keyhole turns by [keyholeTurn] degrees ([AppLockGate] drives it).
+ * haptic; the badge's emerald keyhole turns by [keyholeTurn] degrees ([AppLockGate] drives it).
  *
  * @param interactive false while the screen fades out after unlocking: no prompt, Back is the app's.
  */
@@ -260,8 +260,8 @@ private const val SHAKE_DP = 6f
 /**
  * The adaptive icon's foreground on its teal background, cut to a [IconCircleSize] circle the way
  * a round launcher mask shows it (the 108 dp layer at 144 dp shows its 72 dp visible part at 96 dp),
- * with a lock badge at the bottom end: a brass keyhole on the ink, turned by [keyholeTurn] degrees
- * (section 11, D2; the screen's one brass element). Decorative.
+ * with a lock badge at the bottom end: a emerald keyhole on the ink, turned by [keyholeTurn] degrees
+ * (section 11, D2; the screen's one emerald element). Decorative.
  */
 @Composable
 private fun LockedAppIcon(keyholeTurn: () -> Float, modifier: Modifier = Modifier) {
@@ -291,7 +291,7 @@ private fun LockedAppIcon(keyholeTurn: () -> Float, modifier: Modifier = Modifie
             contentAlignment = Alignment.Center,
         ) {
             Keyhole(
-                color = LocalBrandColors.current.brassOnInk,
+                color = LocalBrandColors.current.signatureOnInk,
                 modifier = Modifier
                     .size(KeyholeSize)
                     .graphicsLayer { rotationZ = keyholeTurn() },

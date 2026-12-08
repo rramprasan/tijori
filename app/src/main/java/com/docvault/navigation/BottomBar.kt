@@ -33,12 +33,12 @@ import com.docvault.core.designsystem.ThemePreviews
 /** A newly selected tab icon grows from this scale. */
 private const val SELECT_FROM_SCALE = 0.85f
 
-/** The brass dot under the selected tab's label (section 11, rule 1). */
+/** The emerald dot under the selected tab's label (section 11, rule 1). */
 private val DotRadius = 2.dp
 private val DotGap = 5.dp
 
 /**
- * The four tabs. The selected icon cross-fades outlined → filled and grows in slightly; a brass
+ * The four tabs. The selected icon cross-fades outlined → filled and grows in slightly; a emerald
  * dot appears under its label (section 11 E). All of it in the graphics layer / draw phase.
  */
 @Composable
@@ -96,7 +96,7 @@ private fun TabIconView(destination: TopLevelDestination, selected: Boolean) {
 @Composable
 private fun TabLabel(text: String, selected: Boolean) {
     val reduced = LocalReducedMotion.current
-    val brass = LocalBrandColors.current.brass
+    val signature = LocalBrandColors.current.signature
     val dot by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = Motion.tween(reduced, Motion.DURATION_MEDIUM, Motion.EmphasizedDecelerate),
@@ -111,7 +111,7 @@ private fun TabLabel(text: String, selected: Boolean) {
         modifier = Modifier.drawBehind {
             if (dot > 0f) {
                 drawCircle(
-                    color = brass,
+                    color = signature,
                     radius = DotRadius.toPx() * dot,
                     center = Offset(size.width / 2, size.height + DotGap.toPx()),
                     alpha = dot,

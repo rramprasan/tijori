@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.LocalBrandColors
 import com.docvault.core.designsystem.LocalReducedMotion
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
@@ -62,8 +62,9 @@ fun CardFace(
     revealedNumber: String?,
     modifier: Modifier = Modifier,
 ) {
-    val ink = if (MaterialTheme.colorScheme.isLight()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-    val onInk = if (MaterialTheme.colorScheme.isLight()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+    // Navy brand ink (section 15), the same in both themes and never replaced by wallpaper colors.
+    val ink = LocalBrandColors.current.ink
+    val onInk = LocalBrandColors.current.onInk
     val spoken = cardSpoken(card)
     val revealedLabel = stringResource(R.string.card_number_shown_cd)
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -165,7 +166,6 @@ fun CardFace(
 
 private fun <T> snapSpec() = androidx.compose.animation.core.snap<T>()
 
-private fun androidx.compose.material3.ColorScheme.isLight(): Boolean = surface.luminance() > 0.5f
 
 private fun lerpToward(from: Color, to: Color, fraction: Float): Color =
     androidx.compose.ui.graphics.lerp(from, to, fraction)
