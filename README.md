@@ -154,3 +154,12 @@ Use a recent Android Studio or JDK 17+. The APK is written to `app/build/outputs
 > The project's code name is **DocVault**, which is why the Kotlin package is `com.docvault`. The app ID on phones and in stores is `com.rramprasan.tijori`, and the name you see in the app is Tijori.
 
 More detail: [product overview](docs/00-overview.md) · [architecture](docs/01-architecture.md).
+
+---
+
+## License
+
+Tijori is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License v3.0](LICENSE) (or, at your option, any later version). It comes with no warranty.
+
+Bundled third-party components keep their own licences, listed in the app under **Settings → Open-source licenses**: the Outfit and Work Sans fonts (SIL Open Font License 1.1), SQLCipher (BSD-style), AndroidX and Google ML Kit (Apache 2.0 / Google's terms).
+
