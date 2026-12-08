@@ -36,6 +36,9 @@ enum class ExpiryGroup { EXPIRED, THIS_WEEK, THIS_MONTH, LATER, NO_DATE }
 /** A run of documents under one header; [header] is null when the list isn't sorted by expiry. */
 data class DocumentGroup(val header: ExpiryGroup?, val documents: List<Document>)
 
+/** A category tab above the list (section 16): the category and how many documents it would show. */
+data class CategoryTab(val category: Category, val count: Int)
+
 data class DocumentListUiState(
     val isLoading: Boolean = true,
     val categoryId: Long? = null,
@@ -58,6 +61,16 @@ data class DocumentListUiState(
     /** Family members (section 14); the person chips show only when there is at least one. */
     val people: List<Person> = emptyList(),
     val personFilter: PersonFilter = PersonFilter.Everyone,
+    /** Category tabs show when the list isn't already one category (the Documents tab, favorites…). */
+    val showTabs: Boolean = false,
+    /** Categories with documents after the person filter and filters, plus the selected one. */
+    val tabs: List<CategoryTab> = emptyList(),
+    /** The selected category tab; null = All. */
+    val selectedTabId: Long? = null,
+    /** Documents on the All tab (after the person filter and filters). */
+    val allCount: Int = 0,
+    /** Documents for the person filter, before filters and tabs: the count next to the title. */
+    val totalCount: Int = 0,
 ) {
     val peopleById: Map<Long, Person> = people.associateBy { it.id }
 
@@ -92,6 +105,9 @@ class DocumentListViewModel @Inject constructor(
         if (route.expiredOnly) arrayListOf(DocumentFilter.EXPIRED.name) else arrayListOf(),
     )
 
+    /** The selected category tab's id; [ALL_TAB] = All. Starts on All every time the list opens fresh. */
+    private val tab = savedStateHandle.getStateFlow(KEY_TAB, ALL_TAB)
+
     /** "all", "shared" or "p:<id>" (saved state needs plain types); the route picks where it starts. */
     private val personKey = savedStateHandle.getStateFlow(
         KEY_PERSON,
@@ -125,15 +141,29 @@ class DocumentListViewModel @Inject constructor(
         lookups,
         sort,
         filters,
-    ) { documents, (categories, covers, people, personFilter, cards), sortName, filterNames ->
+        tab,
+    ) { documents, (categories, covers, people, personFilter, cards), sortName, filterNames, tabKey ->
         val today = LocalDate.now()
         val activeSort = DocumentSort.entries.firstOrNull { it.name == sortName } ?: DocumentSort.RECENTLY_ADDED
         val activeFilters = filterNames.mapNotNullTo(mutableSetOf()) { name ->
             DocumentFilter.entries.firstOrNull { it.name == name }
         }
         val categoriesById = categories.associateBy { it.id }
-        val visible = documents
-            .filter { personFilter.matches(it.personId) && it.matches(activeFilters, today) }
+        val forPerson = documents.filter { personFilter.matches(it.personId) }
+        val filtered = forPerson.filter { it.matches(activeFilters, today) }
+        val showTabs = route.categoryId == null
+        // A deleted category falls back to All.
+        val tabId = tabKey.takeIf { showTabs && it != ALL_TAB && it in categoriesById }
+        val counts = filtered.groupingBy { it.categoryId }.eachCount()
+        val tabs = if (showTabs) {
+            categories
+                .filter { (counts[it.id] ?: 0) > 0 || it.id == tabId }
+                .map { CategoryTab(it, counts[it.id] ?: 0) }
+        } else {
+            emptyList()
+        }
+        val visible = filtered
+            .filter { tabId == null || it.categoryId == tabId }
             .sortedWith(activeSort.comparator())
         DocumentListUiState(
             isLoading = false,
@@ -155,6 +185,11 @@ class DocumentListViewModel @Inject constructor(
             today = today,
             people = people,
             personFilter = personFilter,
+            showTabs = showTabs,
+            tabs = tabs,
+            selectedTabId = tabId,
+            allCount = filtered.size,
+            totalCount = forPerson.size,
         )
     }.stateIn(
         viewModelScope,
@@ -163,8 +198,18 @@ class DocumentListViewModel @Inject constructor(
             categoryId = route.categoryId,
             favoritesOnly = route.favoritesOnly,
             personFilter = PersonFilter.of(route.personId, route.sharedOnly),
+            showTabs = route.categoryId == null,
         ),
     )
+
+    /** Picks a category tab; null = All. */
+    fun setTab(categoryId: Long?) {
+        savedStateHandle[KEY_TAB] = categoryId ?: ALL_TAB
+    }
+
+    fun clearFilters() {
+        savedStateHandle[KEY_FILTERS] = arrayListOf<String>()
+    }
 
     fun setPersonFilter(filter: PersonFilter) {
         savedStateHandle[KEY_PERSON] = encode(filter)
@@ -199,6 +244,8 @@ class DocumentListViewModel @Inject constructor(
         private const val KEY_SORT = "list_sort"
         private const val KEY_FILTERS = "list_filters"
         private const val KEY_PERSON = "list_person"
+        private const val KEY_TAB = "list_tab"
+        private const val ALL_TAB = -1L
         private const val PERSON_PREFIX = "p:"
 
         private fun encode(filter: PersonFilter): String = when (filter) {

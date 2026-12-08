@@ -1,6 +1,7 @@
 package com.docvault.core.designsystem.component
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -22,11 +23,15 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.PreviewSurface
+import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.designsystem.ThemePreviews
 
 /**
@@ -39,6 +44,7 @@ import com.docvault.core.designsystem.ThemePreviews
  * `Scaffold(modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection))`.
  *
  * @param onBack shows the back arrow; null on top-level tabs.
+ * @param count a quieter number after the title ("Documents 24", section 16); TalkBack reads "24 documents".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,9 +54,34 @@ fun DocVaultTopBar(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    count: Int? = null,
 ) {
     LargeTopAppBar(
-        title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = {
+            if (count == null) {
+                Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                val spoken = pluralStringResource(R.plurals.document_count, count, count)
+                Row {
+                    Text(
+                        text = title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                    )
+                    Text(
+                        text = count.toString(),
+                        style = MaterialTheme.typography.titleMedium.tabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .padding(start = Dimens.space8)
+                            .alignByBaseline()
+                            .clearAndSetSemantics { contentDescription = spoken },
+                    )
+                }
+            }
+        },
         navigationIcon = { if (onBack != null) BackButton(onBack) },
         actions = actions,
         scrollBehavior = scrollBehavior,

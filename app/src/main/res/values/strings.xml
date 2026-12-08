@@ -165,7 +165,6 @@
     <string name="sort_recently_added">Recently added</string>
     <string name="sort_title">Title</string>
     <string name="sort_expiry_date">Expiry date</string>
-    <string name="documents_sort_chip">Sort: %1$s</string>
     <string name="documents_group_expired">Expired</string>
     <string name="documents_group_no_date">No expiry date</string>
     <!-- "This week · 3": a list section header with its item count. -->
@@ -173,6 +172,16 @@
     <string name="filter_has_expiry">Has expiry</string>
     <string name="filter_expired">Expired</string>
     <string name="filter_favorites">Favorites</string>
+    <!-- Documents (section 16): the first category tab, the filter button and its sheet. -->
+    <string name="documents_tab_all">All</string>
+    <string name="documents_tabs_label">Categories</string>
+    <string name="documents_filter">Filter</string>
+    <string name="documents_filter_clear">Clear filters</string>
+    <plurals name="documents_filter_on">
+        <item quantity="one">Filter, %d on</item>
+        <item quantity="other">Filter, %d on</item>
+    </plurals>
+    <string name="documents_sort_spoken">Sort by %1$s</string>
     <string name="documents_empty_title">No documents yet</string>
     <string name="documents_empty_body">Bills, insurance, warranties, IDs and more will be listed here.</string>
     <string name="documents_filtered_empty_title">Nothing matches</string>

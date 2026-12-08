@@ -233,32 +233,36 @@ fun SkeletonLine(modifier: Modifier = Modifier, widthFraction: Float = 1f, heigh
 
 // ---- Skeletons of the real layouts ----
 
-/** Document cards as in Documents and Home: a thumbnail and three lines per card. */
+/**
+ * The Documents list (section 16, Ledger): the search field, a line of tabs, then rows with a
+ * thumbnail, two lines and a short end column, hairlines between them.
+ */
 @Composable
-fun DocumentCardsSkeleton(modifier: Modifier = Modifier, count: Int = 5, contentPadding: Dp = Dimens.screenPadding) {
-    Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = contentPadding, vertical = Dimens.space8),
-        verticalArrangement = Arrangement.spacedBy(Dimens.itemGap),
-    ) {
-        repeat(count) { DocumentCardSkeleton() }
-    }
-}
-
-@Composable
-private fun DocumentCardSkeleton() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
-            .padding(Dimens.cardPadding),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.space16),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(56.dp).skeleton(MaterialTheme.shapes.small))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
-            SkeletonLine(widthFraction = 0.7f, height = 14.dp)
-            SkeletonLine(widthFraction = 0.45f)
-            SkeletonLine(widthFraction = 0.3f, height = 20.dp)
+fun DocumentRowsSkeleton(modifier: Modifier = Modifier, count: Int = 6) {
+    Column(modifier.fillMaxWidth().padding(horizontal = Dimens.screenPadding)) {
+        SkeletonBlock(height = 48.dp, shape = MaterialTheme.shapes.medium)
+        Row(
+            modifier = Modifier.padding(top = Dimens.space24, bottom = Dimens.space16),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space24),
+        ) {
+            repeat(3) { SkeletonBlock(height = 14.dp, width = 64.dp, shape = CircleShape) }
+        }
+        repeat(count) { index ->
+            if (index > 0) {
+                Box(Modifier.fillMaxWidth().height(Dimens.hairline).background(MaterialTheme.colorScheme.outlineVariant))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space12),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(44.dp).skeleton(MaterialTheme.shapes.small))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+                    SkeletonLine(widthFraction = 0.6f, height = 14.dp)
+                    SkeletonLine(widthFraction = 0.35f)
+                }
+                SkeletonBlock(height = 12.dp, width = 48.dp, shape = CircleShape)
+            }
         }
     }
 }
@@ -373,8 +377,8 @@ private const val PAGE_ASPECT = 1f / 1.414f
 
 @ThemePreviews
 @Composable
-private fun DocumentCardsSkeletonPreview() {
-    PreviewSurface { Shimmer { DocumentCardsSkeleton(count = 3) } }
+private fun DocumentRowsSkeletonPreview() {
+    PreviewSurface { Shimmer { DocumentRowsSkeleton(count = 3) } }
 }
 
 @ThemePreviews

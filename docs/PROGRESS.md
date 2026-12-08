@@ -36,6 +36,19 @@
 
 Newest first. One entry per session.
 
+### 2026-12-08 — Documents screen (Ledger, Onyx & Gold)
+- Built from the Documents mockup in `design-system/tijori/screens.html` ("Category tabs + grouped by expiry"). Same screen for the Documents tab and every list opened from Home.
+- Done (`feature/documents/ui/list/`):
+  - Title with a quieter count ("Documents 4"; TalkBack reads "4 documents"). The tab says "Documents"; lists from Home keep their titles.
+  - A search field (opens Search) instead of the search icon, then the person chips.
+  - A bar that sticks under the title while scrolling: category tabs with counts ("All 4 · Insurance 4"; only categories with documents, not shown inside one category), then "⇅ Expiry date" (sort sheet) and Filter (a sheet with Has expiry / Expired / Favorites checkboxes and Clear filters; a badge counts the ones on). It takes the title bar's color once stuck.
+  - Rows are `DocumentRow` ledger rows; sorted by expiry they sit under letter-spaced labels ("EXPIRED · 1" in the expired color). Labels no longer stick; the tab bar does.
+  - "Add document" is Home's extended button (moved to `core/designsystem/component/AddDocumentFab.kt`); adding from a category tab preselects that category.
+  - New row skeleton (`DocumentRowsSkeleton`; the card skeleton is gone). With text at 1.5× or larger, `DocumentRow` puts the expiry under the title so titles stay readable.
+- Kept as before: the default sort (Recently added) and the "This week" group (the mockup shows Expired → This month → Later → No expiry).
+- Checked: `assembleDebug` on the API 36 emulator, light and dark, font scale 1.5 and 2.0: tabs, sort, Filter sheet, the sticky bar, opening a row. No crash in the crash log.
+- Not done: real phone, TalkBack, a long list with several categories (the emulator has 4 sample policies, all Insurance).
+
 ### 2026-12-08 — Home: Favourites tiles + Recent timeline (Ledger, Onyx & Gold)
 - Mocked up the remaining screens (`design-system/tijori/screens.html`) and three layouts for Home's Favourites and Recent (`home-sections.html`); you picked option 1 and kept both sections where they were (after Categories).
 - Done (`feature/home/ui/HomeQuickSections.kt`, wired in `HomeScreen.kt`):

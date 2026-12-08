@@ -35,12 +35,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,8 +73,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -103,14 +99,15 @@ import com.docvault.core.designsystem.LocalAppCovered
 import com.docvault.core.designsystem.LocalReducedMotion
 import com.docvault.core.designsystem.Motion
 import com.docvault.core.designsystem.PreviewSurface
-import com.docvault.core.designsystem.FabCornerRadius
 import com.docvault.core.designsystem.SharedKeys
 import com.docvault.core.designsystem.ThemePreviews
+import com.docvault.core.designsystem.component.AddDocumentFab
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.designsystem.component.HomeSkeleton
 import com.docvault.core.designsystem.component.LightStatusBarIcons
 import com.docvault.core.designsystem.component.LoadingContent
 import com.docvault.core.designsystem.component.RollingNumber
+import com.docvault.core.designsystem.component.rememberFabScrollExpansion
 import com.docvault.core.designsystem.numeralLarge
 import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.pressScale
@@ -172,9 +169,6 @@ private val EntranceRise = 12.dp
 private const val SECTION_EXPIRING = "expiring"
 private const val SECTION_FAVORITES = "favorites"
 private const val SECTION_RECENT = "recent"
-
-/** Scroll distance per event (px) that counts as a direction change for the FAB. */
-private const val FAB_SCROLL_THRESHOLD = 1f
 
 /** Onyx "ink" of the vault band: ≤ 8 % white light in the top corner. */
 private const val HERO_LIGHT_ALPHA = 0.08f
@@ -310,19 +304,7 @@ private fun HomeContent(
 ) {
     val listState = rememberLazyListState()
     // FAB: collapses to its icon while scrolling down, expands again on scroll up.
-    var fabExpanded by rememberSaveable { mutableStateOf(true) }
-    val fabScroll = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -FAB_SCROLL_THRESHOLD) {
-                    fabExpanded = false
-                } else if (available.y > FAB_SCROLL_THRESHOLD) {
-                    fabExpanded = true
-                }
-                return Offset.Zero
-            }
-        }
-    }
+    val fab = rememberFabScrollExpansion()
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
     val heroCollapsed by remember { derivedStateOf { listState.heroCollapse() > HERO_COLLAPSED_AT } }
     // The onyx band runs under the status bar, so its icons are light until the small bar takes over.
@@ -331,9 +313,9 @@ private fun HomeContent(
     }
 
     Scaffold(
-        modifier = modifier.nestedScroll(fabScroll),
+        modifier = modifier.nestedScroll(fab.connection),
         floatingActionButton = {
-            AddDocumentFab(expanded = fabExpanded || atTop, onClick = actions.onAddDocument)
+            AddDocumentFab(expanded = fab.expanded || atTop, onClick = actions.onAddDocument)
         },
     ) { padding ->
         val topInset = padding.calculateTopPadding()
@@ -833,36 +815,6 @@ private fun CollapsedHomeBar(topInset: Dp, onSearch: () -> Unit) {
             )
             IconButton(onClick = onSearch) {
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search_title))
-            }
-        }
-    }
-}
-
-/**
- * "Add document": extended on top and while scrolling up, just the icon while scrolling down.
- * The label fades and the width follows ([Motion] tokens; snaps with "Remove animations").
- */
-@Composable
-private fun AddDocumentFab(expanded: Boolean, onClick: () -> Unit) {
-    val reduced = LocalReducedMotion.current
-    val label = stringResource(R.string.action_add_document)
-    // Add document grows out of it and shrinks back into it (D4).
-    // Solid primary (onyx in light, gold in dark): the screen's one primary action (section 16).
-    FloatingActionButton(
-        onClick = onClick,
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        modifier = Modifier.sharedContainer(SharedKeys.ADD_DOCUMENT, cornerRadius = FabCornerRadius),
-    ) {
-        Row(
-            modifier = Modifier
-                .animateContentSize(Motion.tween(reduced, Motion.DURATION_MEDIUM))
-                .padding(horizontal = Dimens.space16),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = if (expanded) null else label)
-            AnimatedVisibility(visible = expanded, enter = Motion.enterFade(reduced), exit = Motion.exitFade(reduced)) {
-                Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = Dimens.space12))
             }
         }
     }

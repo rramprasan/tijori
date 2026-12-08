@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,11 +51,14 @@ import java.time.LocalDate
 private val RowThumbnailSize = 44.dp
 private val RowPersonBadgeSize = 20.dp
 
+/** From this font scale the expiry sits under the title instead of in an end column. */
+private const val STACK_FONT_SCALE = 1.5f
+
 /**
  * One document as a ledger row (section 16): no card, just the row on the page with a hairline
  * above it ([divider]). Thumbnail (first attachment, else the category icon) with the person's
  * initial on its corner, title and subtitle (person · provider, or the card's line), and an end
- * column for the expiry: the date over "Expires", or — once it is within 30 days or past — the
+ * column for the expiry (under the title with large text): the date over "Expires", or — once it is within 30 days or past — the
  * urgency icon and words ("6 days left", "Expired") in the urgency color over the date. Urgency is
  * never color only.
  *
@@ -79,6 +83,11 @@ fun DocumentRow(
     card: Card? = null,
 ) {
     val status = document.expiryStatus(today)
+    // With large text the end column would squeeze the title to a few letters: it moves under it.
+    val stacked = LocalDensity.current.fontScale >= STACK_FONT_SCALE
+    val expiry = document.expiryDate
+    // A card's line already says "Expires 08/28": the expiry only adds the warning once near.
+    val shownStatus = status?.takeIf { expiry != null && (card == null || it.urgency != ExpiryUrgency.LATER) }
     Column(
         modifier = modifier
             .sharedContainer(SharedKeys.documentCard(document.id), cornerRadius = 0.dp, enabled = sharedElements)
@@ -157,12 +166,26 @@ fun DocumentRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (stacked && expiry != null && shownStatus != null) {
+                    if (shownStatus.urgency == ExpiryUrgency.LATER) {
+                        Text(
+                            text = stringResource(R.string.expiry_on_date, DateFormatting.format(expiry)),
+                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        UrgencyWords(shownStatus.urgency, shownStatus.daysLeft)
+                        Text(
+                            text = DateFormatting.format(expiry),
+                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
-            val expiry = document.expiryDate
-            // A card's line already says "Expires 08/28": the end column only adds the warning once near.
-            if (expiry != null && status != null && (card == null || status.urgency != ExpiryUrgency.LATER)) {
+            if (!stacked && expiry != null && shownStatus != null) {
                 Column(horizontalAlignment = Alignment.End) {
-                    if (status.urgency == ExpiryUrgency.LATER) {
+                    if (shownStatus.urgency == ExpiryUrgency.LATER) {
                         Text(
                             text = DateFormatting.format(expiry),
                             style = MaterialTheme.typography.labelLarge.tabularNumbers(),
@@ -175,18 +198,7 @@ fun DocumentRow(
                             maxLines = 1,
                         )
                     } else {
-                        val accent = urgencyColors(status.urgency).accent
-                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space4), verticalAlignment = Alignment.CenterVertically) {
-                            urgencyIcon(status.urgency)?.let {
-                                Icon(it, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                            }
-                            Text(
-                                text = expiryWords(status.daysLeft),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = accent,
-                                maxLines = 1,
-                            )
-                        }
+                        UrgencyWords(shownStatus.urgency, shownStatus.daysLeft)
                         Text(
                             text = DateFormatting.format(expiry),
                             style = MaterialTheme.typography.bodySmall.tabularNumbers(),
@@ -197,6 +209,23 @@ fun DocumentRow(
                 }
             }
         }
+    }
+}
+
+/** The urgency icon and words ("6 days left") in the urgency color. */
+@Composable
+private fun UrgencyWords(urgency: ExpiryUrgency, daysLeft: Long) {
+    val accent = urgencyColors(urgency).accent
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space4), verticalAlignment = Alignment.CenterVertically) {
+        urgencyIcon(urgency)?.let {
+            Icon(it, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+        }
+        Text(
+            text = expiryWords(daysLeft),
+            style = MaterialTheme.typography.labelLarge,
+            color = accent,
+            maxLines = 1,
+        )
     }
 }
 
