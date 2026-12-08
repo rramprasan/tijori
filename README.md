@@ -18,16 +18,19 @@ Bills, insurance policies, warranties, ID cards, medical records, vehicle papers
 
 ## Try it
 
-The app isn't on the Play Store yet. Install the APK from the [`apk/`](apk/) folder on an Android phone:
+The app isn't on the Play Store yet. Download it from the **[latest release](https://github.com/rramprasan/tijori/releases/latest)** on an Android phone. Under **Assets**, pick one file:
 
 | File | For |
 |------|-----|
-| [`Tijori-preview-arm64.apk`](apk/Tijori-preview-arm64.apk) (19.5 MB) | Almost every phone made since 2017. **Start with this one.** |
-| [`Tijori-preview-armv7.apk`](apk/Tijori-preview-armv7.apk) (14.2 MB) | Older 32-bit phones. Use it if the arm64 one says "App not installed". |
+| `Tijori-<version>-arm64.apk` (about 20 MB) | Almost every phone made since 2017. **Start with this one.** |
+| `Tijori-<version>-armv7.apk` (about 14 MB) | Older 32-bit phones. Use it if the arm64 one says "App not installed". |
 
-1. Open the link on your phone and tap **View raw** (or the download icon) to download the APK.
+The `.aab` file is for Google Play and can't be installed directly.
+
+1. Open [github.com/rramprasan/tijori/releases/latest](https://github.com/rramprasan/tijori/releases/latest) on your phone, scroll to **Assets** and tap the APK to download it.
 2. Open the downloaded file. When Android asks, allow installing apps from your browser or file manager.
 3. Android may warn that the app is from an unknown developer. That's because it isn't from the Play Store yet.
+4. Later versions install over the top and keep your data: download the new APK from the same page and open it.
 
 **Needs** Android 8.0 or newer. Document scanning needs Google Play services; without them you can still take photos or pick files.
 
@@ -41,6 +44,16 @@ Version 1.0.0 has a new app ID (`com.rramprasan.tijori`; the preview builds were
 4. Check your documents, cards and reminders are there, then uninstall the old preview app (uninstalling deletes its data).
 
 Card numbers are included in a backup only when the backup has a password, so set one if you want to keep them.
+
+### Verify your download
+
+Every release lists the SHA-256 checksum of each file in its release notes and in `SHA256SUMS.txt` under **Assets**. To check that your APK wasn't changed or corrupted on the way, compute its checksum and compare it with the one listed for that file name. They must match exactly.
+
+- **Windows** (PowerShell): `Get-FileHash .\Tijori-1.0.0-arm64.apk -Algorithm SHA256`
+- **macOS**: `shasum -a 256 Tijori-1.0.0-arm64.apk`
+- **Linux**: `sha256sum Tijori-1.0.0-arm64.apk`, or download `SHA256SUMS.txt` next to the APKs and run `sha256sum --check --ignore-missing SHA256SUMS.txt`
+
+Android itself also checks that every update is signed with the same key as the version you have installed, and refuses it otherwise.
 
 ---
 
