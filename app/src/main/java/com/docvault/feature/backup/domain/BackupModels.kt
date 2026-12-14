@@ -66,6 +66,8 @@ data class BackupResult(
     val skippedFiles: Int = 0,
     val duplicates: Int = 0,
     val categoriesAdded: Int = 0,
+    /** Money transactions restored (section 17). */
+    val transactions: Int = 0,
 )
 
 /** A backup or restore running in the background (or just finished). */

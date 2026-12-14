@@ -24,6 +24,16 @@ import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.documents.data.AttachmentDao
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentDao
+import com.docvault.feature.money.data.MoneyAccountDao
+import com.docvault.feature.money.data.MoneyAccountEntity
+import com.docvault.feature.money.data.MoneyCategoryDao
+import com.docvault.feature.money.data.MoneyCategoryEntity
+import com.docvault.feature.money.data.MoneyDefaults
+import com.docvault.feature.money.data.MoneyTransactionDao
+import com.docvault.feature.money.data.MoneyTransactionEntity
+import com.docvault.feature.money.domain.AccountType
+import com.docvault.feature.money.domain.MoneyKind
+import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.data.PersonDao
 import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderDao
@@ -63,8 +73,8 @@ import kotlin.coroutines.coroutineContext
  * 1. Read and check the manifest and `data.json`; check there is room for the files.
  * 2. Encrypt every file into a staging folder next to the vault (with this device's key).
  * 3. One database transaction: (Replace) delete current documents, custom categories and family
- *    members, map categories and family members, insert documents / attachments / reminders /
- *    cards with new ids, and move each staged
+ *    members (and all of Money), map categories and family members, insert documents /
+ *    attachments / reminders / cards / money with new ids, and move each staged
  *    file into `vault/<newDocumentId>/` (a rename). If anything fails the transaction rolls back
  *    and the moved files are deleted again, so the app is left as it was.
  * 4. (Replace) delete the old documents' vault folders and thumbnails.
@@ -81,6 +91,9 @@ class BackupImporter @Inject constructor(
     private val reminderDao: ReminderDao,
     private val personDao: PersonDao,
     private val cardDao: CardDao,
+    private val moneyAccountDao: MoneyAccountDao,
+    private val moneyCategoryDao: MoneyCategoryDao,
+    private val moneyTransactionDao: MoneyTransactionDao,
     private val cardRepository: CardRepository,
     private val cardCipher: CardNumberCipher,
     private val reminderScheduler: ReminderScheduler,
@@ -264,6 +277,10 @@ class BackupImporter @Inject constructor(
             database.withTransaction {
                 if (mode == RestoreMode.REPLACE) {
                     oldDocumentIds = documentDao.getAllIds()
+                    // Money first (section 17): its rows point at documents, people and each other.
+                    moneyTransactionDao.deleteAll()
+                    moneyAccountDao.deleteAll()
+                    moneyCategoryDao.deleteAll()
                     documentDao.deleteAll() // Attachments and reminders go by cascade.
                     categoryDao.deleteCustom()
                     personDao.deleteAll()
@@ -278,17 +295,19 @@ class BackupImporter @Inject constructor(
 
                 // Exact duplicates (merge): same title + reference number + category as a document
                 // that was here before the restore; for cards, the same bank + last 4 + expiry.
-                val existingKeys = HashSet<DuplicateKey>()
-                val existingCards = HashSet<CardKey>()
+                // Each maps to the document already here, so money records can still link to it.
+                val existingKeys = HashMap<DuplicateKey, Long>()
+                val existingCards = HashMap<CardKey, Long>()
                 if (mode == RestoreMode.MERGE) {
                     val existing = documentDao.getAll()
-                    existing.mapTo(existingKeys) { DuplicateKey(it.title, it.referenceNumber, it.categoryId) }
+                    existing.forEach { existingKeys.putIfAbsent(DuplicateKey(it.title, it.referenceNumber, it.categoryId), it.id) }
                     val providers = existing.associate { it.id to it.provider }
-                    cardDao.getAll().mapTo(existingCards) {
-                        CardKey.of(providers[it.documentId], it.last4, it.expiryMonth, it.expiryYear)
+                    cardDao.getAll().forEach {
+                        existingCards.putIfAbsent(CardKey.of(providers[it.documentId], it.last4, it.expiryMonth, it.expiryYear), it.documentId)
                     }
                 }
                 val documentIds = HashMap<Long, Long>() // backup id -> new id
+                val duplicateIds = HashMap<Long, Long>() // backup id -> the same document already here (merge)
                 val expiryDates = HashMap<Long, LocalDate?>() // new id -> expiry date
                 var duplicates = 0
                 for (document in data.documents) {
@@ -297,13 +316,14 @@ class BackupImporter @Inject constructor(
                     val personId = document.personId?.let(people::get)
                     val entity = parseOrDamaged { document.toEntity(categoryId, personId) }
                     val card = backupCards[document.id]
-                    val duplicate = if (card != null) {
-                        CardKey.of(entity.provider, card.last4, card.expiryMonth, card.expiryYear) in existingCards
+                    val duplicateOf = if (card != null) {
+                        existingCards[CardKey.of(entity.provider, card.last4, card.expiryMonth, card.expiryYear)]
                     } else {
-                        DuplicateKey(entity.title, entity.referenceNumber, categoryId) in existingKeys
+                        existingKeys[DuplicateKey(entity.title, entity.referenceNumber, categoryId)]
                     }
-                    if (duplicate) {
+                    if (duplicateOf != null) {
                         duplicates++
+                        duplicateIds[document.id] = duplicateOf
                         continue
                     }
                     val newId = documentDao.insert(entity)
@@ -356,12 +376,15 @@ class BackupImporter @Inject constructor(
                     restoreBillReminder(documentId, entity.dueDay, billReminders[documentId], today)
                 }
 
+                val transactions = restoreMoney(data, mode, people, duplicateIds + documentIds)
+
                 BackupResult(
                     documents = documentIds.size,
                     files = files,
                     skippedFiles = skippedFiles,
                     duplicates = duplicates,
                     categoriesAdded = categories.added,
+                    transactions = transactions,
                 )
             }
         } catch (e: Throwable) {
@@ -593,6 +616,146 @@ class BackupImporter @Inject constructor(
             )
         }
         return ids
+    }
+
+    /**
+     * Money (section 17), after documents and people so links can be mapped ([documents]: backup
+     * id -> id here, including documents that were already here in a merge).
+     * - Replace: the backup's categories and labels as they are; a backup from before format 4 has
+     *   none, so the seeds are put back instead. System categories ("emi", "insurance") always exist after.
+     * - Merge: categories are matched by system key, then kind + name; labels by name (a card's
+     *   label also by its card). Anything not found is added at the end.
+     * Transactions are added with mapped ids. In a merge one is left out when the same date, kind,
+     * amount, category and note is already here (before the restore). Returns how many were added.
+     */
+    private suspend fun restoreMoney(
+        data: BackupData,
+        mode: RestoreMode,
+        people: Map<Long, Long>,
+        documents: Map<Long, Long>,
+    ): Int {
+        val replace = mode == RestoreMode.REPLACE
+        val existingTransactions = HashSet<TransactionKey>()
+        if (!replace) {
+            val names = moneyCategoryDao.getAll().associate { it.id to it.name }
+            moneyTransactionDao.getAll().mapTo(existingTransactions) { TransactionKey.of(it, names[it.categoryId]) }
+        }
+
+        // Categories
+        if (replace && data.moneyCategories.isEmpty()) MoneyDefaults.categoryEntities(context).forEach { moneyCategoryDao.insert(it) }
+        val categoryIds = HashMap<Long, Long>() // backup id -> id here
+        val kinds = HashMap<Long, MoneyKind>() // id here -> kind
+        val nextSort = HashMap<MoneyKind, Int>()
+        for (category in data.moneyCategories.sortedBy { it.sortOrder }) {
+            if (category.id in categoryIds) continue
+            val kind = category.kindOrNull() ?: continue
+            val name = category.name.trim().ifEmpty { context.getString(R.string.money_unnamed) }
+            val local = category.systemKey?.let { moneyCategoryDao.getBySystemKey(it) }?.takeIf { it.kind == kind }
+                ?: moneyCategoryDao.getByName(kind, name)
+            val id = local?.id ?: moneyCategoryDao.insert(
+                MoneyCategoryEntity(
+                    kind = kind,
+                    name = name,
+                    iconKey = category.iconKey,
+                    colorHex = category.colorHex,
+                    sortOrder = if (replace) {
+                        category.sortOrder
+                    } else {
+                        (nextSort[kind] ?: (moneyCategoryDao.maxSortOrder(kind) + 1)).also { nextSort[kind] = it + 1 }
+                    },
+                    // In a merge the system categories are here already.
+                    systemKey = category.systemKey?.takeIf { replace && moneyCategoryDao.getBySystemKey(it) == null },
+                ),
+            )
+            categoryIds[category.id] = id
+            kinds[id] = kind
+        }
+        if (replace) ensureSystemMoneyCategories()
+
+        // Paid with
+        if (replace && data.moneyAccounts.isEmpty()) moneyAccountDao.insert(MoneyDefaults.cashAccount(context))
+        val accountIds = HashMap<Long, Long>()
+        var accountSort = moneyAccountDao.maxSortOrder()
+        for (account in data.moneyAccounts.sortedBy { it.sortOrder }) {
+            if (account.id in accountIds) continue
+            val type = account.typeOrDefault()
+            val cardId = account.cardDocumentId?.let(documents::get)?.takeIf { type == AccountType.CARD }
+            val name = account.name.trim().ifEmpty { context.getString(R.string.money_unnamed) }
+            val local = moneyAccountDao.getByName(name) ?: cardId?.let { moneyAccountDao.getByCard(it) }
+            accountIds[account.id] = local?.id ?: moneyAccountDao.insert(
+                MoneyAccountEntity(
+                    name = name,
+                    type = type,
+                    cardDocumentId = cardId,
+                    sortOrder = if (replace) account.sortOrder else ++accountSort,
+                    isArchived = account.isArchived,
+                    createdAt = parseOrDamaged { Instant.parse(account.createdAt) },
+                ),
+            )
+        }
+
+        // Transactions
+        val categoryNames = moneyCategoryDao.getAll().associate { it.id to it.name }
+        var added = 0
+        for (transaction in data.moneyTransactions) {
+            val kind = TransactionKind.entries.firstOrNull { it.name == transaction.kind } ?: continue
+            val entity = parseOrDamaged {
+                transaction.toEntityOrNull(
+                    categoryId = transaction.categoryId?.let(categoryIds::get)?.takeIf { kinds[it] == kind.categoryKind },
+                    accountId = transaction.accountId?.let(accountIds::get),
+                    toAccountId = transaction.toAccountId?.let(accountIds::get),
+                    personId = transaction.personId?.let(people::get),
+                    documentId = transaction.documentId?.let(documents::get),
+                )
+            } ?: continue
+            if (TransactionKey.of(entity, categoryNames[entity.categoryId]) in existingTransactions) continue
+            moneyTransactionDao.insert(entity)
+            added++
+        }
+        return added
+    }
+
+    /** Puts back a system money category a backup didn't have: adopts one with its name, or adds it. */
+    private suspend fun ensureSystemMoneyCategories() {
+        for (seed in MoneyDefaults.categories) {
+            val key = seed.systemKey ?: continue
+            if (moneyCategoryDao.getBySystemKey(key) != null) continue
+            val name = context.getString(seed.nameRes)
+            val adopted = moneyCategoryDao.getByName(seed.kind, name)
+            if (adopted != null) {
+                moneyCategoryDao.update(adopted.copy(systemKey = key))
+            } else {
+                moneyCategoryDao.insert(
+                    MoneyCategoryEntity(
+                        kind = seed.kind,
+                        name = name,
+                        iconKey = seed.iconKey,
+                        colorHex = seed.colorHex,
+                        sortOrder = moneyCategoryDao.maxSortOrder(seed.kind) + 1,
+                        systemKey = key,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** The same money record (merge): date, kind, amount, category name (any case) and note. */
+    private data class TransactionKey(
+        val date: LocalDate,
+        val kind: TransactionKind,
+        val amountMinor: Long,
+        val category: String,
+        val note: String,
+    ) {
+        companion object {
+            fun of(entity: MoneyTransactionEntity, categoryName: String?) = TransactionKey(
+                date = entity.date,
+                kind = entity.kind,
+                amountMinor = entity.amountMinor,
+                category = categoryName.orEmpty().trim().lowercase(),
+                note = entity.note.orEmpty().trim(),
+            )
+        }
     }
 
     /** [name], or "name (2)", "name (3)" ... if another category already uses it. */

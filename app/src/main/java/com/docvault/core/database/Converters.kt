@@ -3,6 +3,9 @@ package com.docvault.core.database
 import androidx.room.TypeConverter
 import com.docvault.feature.cards.domain.CardNetwork
 import com.docvault.feature.cards.domain.CardType
+import com.docvault.feature.money.domain.AccountType
+import com.docvault.feature.money.domain.MoneyKind
+import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.reminders.domain.ReminderRepeat
 import com.docvault.feature.reminders.domain.ReminderType
 import java.time.Instant
@@ -54,4 +57,27 @@ class Converters {
     @TypeConverter
     fun nameToCardNetwork(value: String?): CardNetwork? =
         value?.let { name -> CardNetwork.entries.firstOrNull { it.name == name } ?: CardNetwork.OTHER }
+
+    // Money (section 17). Unknown names (a newer version's) read as a safe value instead of crashing.
+
+    @TypeConverter
+    fun accountTypeToName(value: AccountType?): String? = value?.name
+
+    @TypeConverter
+    fun nameToAccountType(value: String?): AccountType? =
+        value?.let { name -> AccountType.entries.firstOrNull { it.name == name } ?: AccountType.BANK }
+
+    @TypeConverter
+    fun moneyKindToName(value: MoneyKind?): String? = value?.name
+
+    @TypeConverter
+    fun nameToMoneyKind(value: String?): MoneyKind? =
+        value?.let { name -> MoneyKind.entries.firstOrNull { it.name == name } ?: MoneyKind.EXPENSE }
+
+    @TypeConverter
+    fun transactionKindToName(value: TransactionKind?): String? = value?.name
+
+    @TypeConverter
+    fun nameToTransactionKind(value: String?): TransactionKind? =
+        value?.let { name -> TransactionKind.entries.firstOrNull { it.name == name } ?: TransactionKind.EXPENSE }
 }

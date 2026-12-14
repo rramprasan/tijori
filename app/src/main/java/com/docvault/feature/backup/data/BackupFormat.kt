@@ -1,6 +1,7 @@
 package com.docvault.feature.backup.data
 
 import com.docvault.core.util.CardNumberFormat
+import com.docvault.core.util.Money
 import com.docvault.feature.cards.data.CardDetailsEntity
 import com.docvault.feature.cards.domain.Card
 import com.docvault.feature.cards.domain.CardNetwork
@@ -8,6 +9,12 @@ import com.docvault.feature.cards.domain.CardType
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentEntity
+import com.docvault.feature.money.data.MoneyAccountEntity
+import com.docvault.feature.money.data.MoneyCategoryEntity
+import com.docvault.feature.money.data.MoneyTransactionEntity
+import com.docvault.feature.money.domain.AccountType
+import com.docvault.feature.money.domain.MoneyKind
+import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderEntity
 import com.docvault.feature.reminders.domain.ReminderRepeat
@@ -21,7 +28,7 @@ import java.time.LocalDate
  * The backup zip (D42):
  * ```
  * manifest.json            BackupManifest (always the first entry)
- * data.json                BackupData: categories, people, documents, attachments, reminders, cards
+ * data.json                BackupData: categories, people, documents, attachments, reminders, cards, money
  * files/<attachmentId>.<ext>   the decrypted original of each attachment
  * skipped.json             optional, last: attachment ids whose file couldn't be read while writing
  * ```
@@ -32,9 +39,11 @@ internal object BackupFormat {
     const val FORMAT = "tijori-backup"
     /**
      * 2: family members (`people`, `BackupDocument.personId`; section 14).
-     * 3: cards (`cards`, `BackupCategory.systemKey`; section 13). Versions 1 and 2 still restore.
+     * 3: cards (`cards`, `BackupCategory.systemKey`; section 13).
+     * 4: money (`moneyAccounts`, `moneyCategories`, `moneyTransactions`; section 17 part A).
+     * Versions 1 to 3 still restore.
      */
-    const val FORMAT_VERSION = 3
+    const val FORMAT_VERSION = 4
 
     const val MANIFEST_ENTRY = "manifest.json"
     const val DATA_ENTRY = "data.json"
@@ -70,6 +79,8 @@ internal data class BackupManifest(
     val personCount: Int = 0,
     /** Cards (format 3; 0 in older backups). */
     val cardCount: Int = 0,
+    /** Money transactions (format 4; 0 in older backups). */
+    val moneyTransactionCount: Int = 0,
     /** Plaintext bytes of all files in the backup (restore checks free space with it). */
     val fileBytes: Long,
 )
@@ -84,6 +95,10 @@ internal data class BackupData(
     val reminders: List<BackupReminder> = emptyList(),
     /** Format 3 (section 13). */
     val cards: List<BackupCard> = emptyList(),
+    /** Format 4 (section 17). Empty in older backups. */
+    val moneyAccounts: List<BackupMoneyAccount> = emptyList(),
+    val moneyCategories: List<BackupMoneyCategory> = emptyList(),
+    val moneyTransactions: List<BackupMoneyTransaction> = emptyList(),
 )
 
 @Serializable
@@ -173,6 +188,49 @@ internal data class BackupCard(
     /** Minor units, currency = the document's (D6). */
     val creditLimit: Long? = null,
     val helplinePhone: String? = null,
+)
+
+/** A "Paid with" label (format 4). [cardDocumentId] is the card's backup document id. */
+@Serializable
+internal data class BackupMoneyAccount(
+    val id: Long,
+    val name: String,
+    val type: String,
+    val cardDocumentId: Long? = null,
+    val sortOrder: Int = 0,
+    val isArchived: Boolean = false,
+    val createdAt: String,
+)
+
+@Serializable
+internal data class BackupMoneyCategory(
+    val id: Long,
+    val kind: String,
+    val name: String,
+    val iconKey: String,
+    val colorHex: String,
+    val sortOrder: Int = 0,
+    /** "emi", "insurance": categories the app relies on (section 17). */
+    val systemKey: String? = null,
+)
+
+/** Ids are backup ids of the rows they point at; null = none. */
+@Serializable
+internal data class BackupMoneyTransaction(
+    val id: Long,
+    val kind: String,
+    /** Minor units (D6), > 0. */
+    val amount: Long,
+    val currency: String,
+    val date: String,
+    val categoryId: Long? = null,
+    val accountId: Long? = null,
+    val toAccountId: Long? = null,
+    val personId: Long? = null,
+    val documentId: Long? = null,
+    val note: String? = null,
+    val createdAt: String,
+    val updatedAt: String,
 )
 
 @Serializable
@@ -296,5 +354,68 @@ internal fun BackupCard.toEntity(documentId: Long, numberSealed: ByteArray?): Ca
         dueDay = dueDay?.takeIf { it in Card.DAY_CHOICES },
         creditLimit = creditLimit,
         helplinePhone = helplinePhone,
+    )
+}
+
+// --- Money (format 4, section 17) ---
+
+internal fun MoneyAccountEntity.toBackup() =
+    BackupMoneyAccount(id, name, type.name, cardDocumentId, sortOrder, isArchived, createdAt.toString())
+
+internal fun MoneyCategoryEntity.toBackup() =
+    BackupMoneyCategory(id, kind.name, name, iconKey, colorHex, sortOrder, systemKey)
+
+internal fun MoneyTransactionEntity.toBackup() = BackupMoneyTransaction(
+    id = id,
+    kind = kind.name,
+    amount = amountMinor,
+    currency = currencyCode,
+    date = date.toString(),
+    categoryId = categoryId,
+    accountId = accountId,
+    toAccountId = toAccountId,
+    personId = personId,
+    documentId = documentId,
+    note = note,
+    createdAt = createdAt.toString(),
+    updatedAt = updatedAt.toString(),
+)
+
+/** Null for a kind this version doesn't know (skipped rather than failing the restore). */
+internal fun BackupMoneyCategory.kindOrNull(): MoneyKind? = MoneyKind.entries.firstOrNull { it.name == kind }
+
+/** Unknown types read like the database converter does. */
+internal fun BackupMoneyAccount.typeOrDefault(): AccountType = AccountType.entries.firstOrNull { it.name == type } ?: AccountType.BANK
+
+/**
+ * The transaction with the ids already mapped to this phone's, or null when it can't be kept:
+ * an unknown kind or currency, an amount of 0 or less, or a transfer that lost one of its two labels.
+ * A category of the wrong kind is dropped (the caller passes only matching ones).
+ */
+internal fun BackupMoneyTransaction.toEntityOrNull(
+    categoryId: Long?,
+    accountId: Long?,
+    toAccountId: Long?,
+    personId: Long?,
+    documentId: Long?,
+): MoneyTransactionEntity? {
+    val kind = TransactionKind.entries.firstOrNull { it.name == kind } ?: return null
+    if (amount <= 0) return null
+    val currency = Money.currencyOrNull(currency)?.currencyCode ?: return null
+    val transfer = kind == TransactionKind.TRANSFER
+    if (transfer && (accountId == null || toAccountId == null || accountId == toAccountId)) return null
+    return MoneyTransactionEntity(
+        kind = kind,
+        amountMinor = amount,
+        currencyCode = currency,
+        date = LocalDate.parse(date),
+        categoryId = if (transfer) null else categoryId,
+        accountId = accountId,
+        toAccountId = if (transfer) toAccountId else null,
+        personId = personId,
+        documentId = documentId,
+        note = note?.trim()?.takeIf { it.isNotEmpty() },
+        createdAt = Instant.parse(createdAt),
+        updatedAt = Instant.parse(updatedAt),
     )
 }

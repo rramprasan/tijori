@@ -5,6 +5,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.docvault.feature.categories.data.DefaultCategories
 import com.docvault.feature.categories.domain.Category
+import com.docvault.feature.money.data.MoneyDefaults
 
 /**
  * Schema migrations. SQL is copied from the exported schema JSON (`app/schemas/`), so the
@@ -113,5 +114,29 @@ object DatabaseMigrations {
         }
     }
 
-    fun all(context: Context): Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(context))
+    /**
+     * 4 → 5 (section 17 part A, D138–D144): the Money tables (`money_accounts`, `money_categories`,
+     * `money_transactions`) and their seeds: the default categories and the "Cash" label, as a
+     * fresh install gets them. Nothing else changes; Money stays hidden until it is turned on.
+     */
+    fun migration4To5(context: Context) = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `money_accounts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL COLLATE NOCASE, `type` TEXT NOT NULL, `cardDocumentId` INTEGER, `sortOrder` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`cardDocumentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_money_accounts_name` ON `money_accounts` (`name`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_money_accounts_cardDocumentId` ON `money_accounts` (`cardDocumentId`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `money_categories` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `name` TEXT NOT NULL COLLATE NOCASE, `iconKey` TEXT NOT NULL, `colorHex` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `systemKey` TEXT)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_money_categories_kind_name` ON `money_categories` (`kind`, `name`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_money_categories_systemKey` ON `money_categories` (`systemKey`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `money_transactions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, `currencyCode` TEXT NOT NULL, `date` INTEGER NOT NULL, `categoryId` INTEGER, `accountId` INTEGER, `toAccountId` INTEGER, `personId` INTEGER, `documentId` INTEGER, `note` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, FOREIGN KEY(`categoryId`) REFERENCES `money_categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`accountId`) REFERENCES `money_accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`toAccountId`) REFERENCES `money_accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`personId`) REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_money_transactions_date` ON `money_transactions` (`date`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_money_transactions_categoryId` ON `money_transactions` (`categoryId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_money_transactions_accountId` ON `money_transactions` (`accountId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_money_transactions_toAccountId` ON `money_transactions` (`toAccountId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_money_transactions_personId` ON `money_transactions` (`personId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_money_transactions_documentId` ON `money_transactions` (`documentId`)")
+            MoneyDefaults.seed(db, context)
+        }
+    }
+
+    fun all(context: Context): Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(context), migration4To5(context))
 }

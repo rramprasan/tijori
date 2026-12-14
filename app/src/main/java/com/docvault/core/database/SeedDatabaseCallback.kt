@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.docvault.feature.categories.data.DefaultCategories
+import com.docvault.feature.money.data.MoneyDefaults
 
 /**
  * Seeds the default categories when the database file is first created.
@@ -16,6 +17,8 @@ import com.docvault.feature.categories.data.DefaultCategories
  * category is deleted (`ON DELETE SET DEFAULT`, see decision D12). "Cards" (section 13) comes
  * after them with the next AUTOINCREMENT id and is found by its `systemKey`; it is listed just
  * before Other, as `MIGRATION_3_4` places it on upgraded installs.
+ *
+ * Money's categories and the "Cash" label (section 17) are seeded too, as `MIGRATION_4_5` does.
  */
 class SeedDatabaseCallback(private val context: Context) : RoomDatabase.Callback() {
 
@@ -36,5 +39,6 @@ class SeedDatabaseCallback(private val context: Context) : RoomDatabase.Callback
             "INSERT INTO categories (name, iconKey, colorHex, isDefault, sortOrder, systemKey) VALUES (?, ?, ?, 1, ?, ?)",
             arrayOf<Any>(context.getString(cards.nameRes), cards.iconKey, cards.colorHex, fixed.lastIndex, cards.systemKey),
         )
+        MoneyDefaults.seed(db, context)
     }
 }

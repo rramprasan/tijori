@@ -21,6 +21,12 @@ import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentDao
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.documents.data.toDomain
+import com.docvault.feature.money.data.MoneyAccountDao
+import com.docvault.feature.money.data.MoneyAccountEntity
+import com.docvault.feature.money.data.MoneyCategoryDao
+import com.docvault.feature.money.data.MoneyCategoryEntity
+import com.docvault.feature.money.data.MoneyTransactionDao
+import com.docvault.feature.money.data.MoneyTransactionEntity
 import com.docvault.feature.people.data.PersonDao
 import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderDao
@@ -59,6 +65,9 @@ class BackupExporter @Inject constructor(
     private val reminderDao: ReminderDao,
     private val personDao: PersonDao,
     private val cardDao: CardDao,
+    private val moneyAccountDao: MoneyAccountDao,
+    private val moneyCategoryDao: MoneyCategoryDao,
+    private val moneyTransactionDao: MoneyTransactionDao,
     private val fileStore: FileStore,
     private val cipher: BackupCipher,
 ) {
@@ -112,6 +121,9 @@ class BackupExporter @Inject constructor(
                 attachments = attachmentDao.getAll(),
                 reminders = reminderDao.getAll(),
                 cards = cardDao.getAll(),
+                moneyAccounts = moneyAccountDao.getAll(),
+                moneyCategories = moneyCategoryDao.getAll(),
+                moneyTransactions = moneyTransactionDao.getAll(),
             )
         }
         val databaseVersion = database.openHelper.readableDatabase.version
@@ -135,6 +147,7 @@ class BackupExporter @Inject constructor(
             reminderCount = snapshot.reminders.size,
             personCount = snapshot.people.size,
             cardCount = snapshot.cards.size,
+            moneyTransactionCount = snapshot.moneyTransactions.size,
             fileBytes = totalBytes,
         )
         val data = BackupData(
@@ -145,6 +158,9 @@ class BackupExporter @Inject constructor(
             reminders = snapshot.reminders.map { it.toBackup() },
             // The JSON holds plain digits only inside the encrypted zip (password backups).
             cards = snapshot.cards.map { it.toBackup(cardNumbers[it.documentId]) },
+            moneyAccounts = snapshot.moneyAccounts.map { it.toBackup() },
+            moneyCategories = snapshot.moneyCategories.map { it.toBackup() },
+            moneyTransactions = snapshot.moneyTransactions.map { it.toBackup() },
         )
 
         val skipped = mutableListOf<Long>()
@@ -242,6 +258,9 @@ class BackupExporter @Inject constructor(
         val attachments: List<AttachmentEntity>,
         val reminders: List<ReminderEntity>,
         val cards: List<CardDetailsEntity>,
+        val moneyAccounts: List<MoneyAccountEntity>,
+        val moneyCategories: List<MoneyCategoryEntity>,
+        val moneyTransactions: List<MoneyTransactionEntity>,
     )
 
     private companion object {

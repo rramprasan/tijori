@@ -48,6 +48,30 @@
     <string name="category_other">Other</string>
     <string name="category_cards">Cards</string>
 
+    <!-- Money (section 17): seeded categories and "Paid with" labels, user data once seeded -->
+    <string name="money_category_groceries">Groceries</string>
+    <string name="money_category_dining">Food &amp; dining</string>
+    <string name="money_category_rent">Rent</string>
+    <string name="money_category_utilities">Utilities</string>
+    <string name="money_category_transport">Fuel &amp; transport</string>
+    <string name="money_category_shopping">Shopping</string>
+    <string name="money_category_medical">Medical</string>
+    <string name="money_category_education">Education</string>
+    <string name="money_category_insurance">Insurance</string>
+    <string name="money_category_emi">EMI</string>
+    <string name="money_category_subscriptions">Subscriptions</string>
+    <string name="money_category_travel">Travel</string>
+    <string name="money_category_gifts">Gifts</string>
+    <string name="money_category_other">Other</string>
+    <string name="money_category_salary">Salary</string>
+    <string name="money_category_business">Business</string>
+    <string name="money_category_interest">Interest</string>
+    <string name="money_category_rent_received">Rent received</string>
+    <string name="money_category_refund">Refund</string>
+    <string name="money_category_gift_received">Gift</string>
+    <string name="money_account_cash">Cash</string>
+    <string name="money_unnamed">Restored item</string>
+
     <!-- Common actions -->
     <string name="action_back">Back</string>
     <string name="action_more">More options</string>

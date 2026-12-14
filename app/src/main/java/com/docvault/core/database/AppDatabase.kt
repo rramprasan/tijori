@@ -13,6 +13,12 @@ import com.docvault.feature.documents.data.AttachmentFtsEntity
 import com.docvault.feature.documents.data.DocumentDao
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.documents.data.DocumentFtsEntity
+import com.docvault.feature.money.data.MoneyAccountDao
+import com.docvault.feature.money.data.MoneyAccountEntity
+import com.docvault.feature.money.data.MoneyCategoryDao
+import com.docvault.feature.money.data.MoneyCategoryEntity
+import com.docvault.feature.money.data.MoneyTransactionDao
+import com.docvault.feature.money.data.MoneyTransactionEntity
 import com.docvault.feature.people.data.PersonDao
 import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderDao
@@ -36,11 +42,15 @@ import com.docvault.feature.reminders.data.ReminderEntity
         ReminderEntity::class,
         PersonEntity::class,
         CardDetailsEntity::class,
+        MoneyAccountEntity::class,
+        MoneyCategoryEntity::class,
+        MoneyTransactionEntity::class,
     ],
     // 2: text read from files + its search index (section 12, D97), see DatabaseMigrations.
     // 3: family members (`people`, `documents.personId`; section 14).
     // 4: cards (`categories.systemKey`, `card_details`; section 13).
-    version = 4,
+    // 5: money (`money_accounts`, `money_categories`, `money_transactions`; section 17 part A).
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -51,6 +61,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
     abstract fun personDao(): PersonDao
     abstract fun cardDao(): CardDao
+    abstract fun moneyAccountDao(): MoneyAccountDao
+    abstract fun moneyCategoryDao(): MoneyCategoryDao
+    abstract fun moneyTransactionDao(): MoneyTransactionDao
 
     companion object {
         const val NAME = "docvault.db"

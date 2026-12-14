@@ -1,0 +1,236 @@
+package com.docvault.feature.money.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import com.docvault.feature.money.domain.MoneyKind
+import com.docvault.feature.money.domain.TransactionKind
+import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
+
+/*
+ * Person filters are passed as (personMode, personId), see PersonFilterArgs:
+ * 0 = everyone, 1 = shared (no one set), 2 = the person with personId.
+ * Enum columns hold the enum's name (Converters), so 'INCOME' / 'EXPENSE' can be written in SQL.
+ */
+
+@Dao
+interface MoneyAccountDao {
+
+    @Query(
+        """
+        SELECT a.*, (SELECT COUNT(*) FROM money_transactions t WHERE t.accountId = a.id OR t.toAccountId = a.id) AS transactionCount
+        FROM money_accounts a
+        ORDER BY a.isArchived, a.sortOrder, a.name
+        """,
+    )
+    fun observeAllWithCounts(): Flow<List<MoneyAccountWithCount>>
+
+    @Query("SELECT * FROM money_accounts WHERE id = :id")
+    suspend fun getById(id: Long): MoneyAccountEntity?
+
+    @Query("SELECT * FROM money_accounts ORDER BY sortOrder, id")
+    suspend fun getAll(): List<MoneyAccountEntity>
+
+    /** Case-insensitive (NOCASE). */
+    @Query("SELECT * FROM money_accounts WHERE name = :name LIMIT 1")
+    suspend fun getByName(name: String): MoneyAccountEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM money_accounts WHERE name = :name AND id != :excludeId)")
+    suspend fun isNameTaken(name: String, excludeId: Long = 0): Boolean
+
+    @Query("SELECT * FROM money_accounts WHERE cardDocumentId = :cardDocumentId LIMIT 1")
+    suspend fun getByCard(cardDocumentId: Long): MoneyAccountEntity?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM money_accounts")
+    suspend fun maxSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(account: MoneyAccountEntity): Long
+
+    @Update
+    suspend fun update(account: MoneyAccountEntity)
+
+    /** Transactions keep their amounts, with no "Paid with" set (`ON DELETE SET NULL`). */
+    @Query("DELETE FROM money_accounts WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM money_accounts")
+    suspend fun deleteAll()
+
+    @Query("UPDATE money_accounts SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int)
+
+    @Transaction
+    suspend fun reorder(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id -> updateSortOrder(id, index) }
+    }
+}
+
+@Dao
+interface MoneyCategoryDao {
+
+    @Query(
+        """
+        SELECT c.*, (SELECT COUNT(*) FROM money_transactions t WHERE t.categoryId = c.id) AS transactionCount
+        FROM money_categories c
+        ORDER BY c.kind, c.sortOrder, c.name
+        """,
+    )
+    fun observeAllWithCounts(): Flow<List<MoneyCategoryWithCount>>
+
+    @Query("SELECT * FROM money_categories WHERE id = :id")
+    suspend fun getById(id: Long): MoneyCategoryEntity?
+
+    @Query("SELECT * FROM money_categories ORDER BY kind, sortOrder, id")
+    suspend fun getAll(): List<MoneyCategoryEntity>
+
+    /** Case-insensitive (NOCASE). */
+    @Query("SELECT * FROM money_categories WHERE kind = :kind AND name = :name LIMIT 1")
+    suspend fun getByName(kind: MoneyKind, name: String): MoneyCategoryEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM money_categories WHERE kind = :kind AND name = :name AND id != :excludeId)")
+    suspend fun isNameTaken(kind: MoneyKind, name: String, excludeId: Long = 0): Boolean
+
+    @Query("SELECT * FROM money_categories WHERE systemKey = :systemKey LIMIT 1")
+    suspend fun getBySystemKey(systemKey: String): MoneyCategoryEntity?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM money_categories WHERE kind = :kind")
+    suspend fun maxSortOrder(kind: MoneyKind): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(category: MoneyCategoryEntity): Long
+
+    @Update
+    suspend fun update(category: MoneyCategoryEntity)
+
+    /** Transactions keep their amounts, with no category (`ON DELETE SET NULL`). */
+    @Query("DELETE FROM money_categories WHERE id = :id AND systemKey IS NULL")
+    suspend fun deleteCustomById(id: Long): Int
+
+    @Query("DELETE FROM money_categories")
+    suspend fun deleteAll()
+
+    @Query("UPDATE money_categories SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int)
+
+    @Transaction
+    suspend fun reorder(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id -> updateSortOrder(id, index) }
+    }
+}
+
+@Dao
+interface MoneyTransactionDao {
+
+    @Query(
+        """
+        SELECT t.*, c.name AS categoryName, c.iconKey AS categoryIconKey, c.colorHex AS categoryColorHex,
+            a.name AS accountName, ta.name AS toAccountName, p.name AS personName, d.title AS documentTitle
+        FROM money_transactions t
+        LEFT JOIN money_categories c ON c.id = t.categoryId
+        LEFT JOIN money_accounts a ON a.id = t.accountId
+        LEFT JOIN money_accounts ta ON ta.id = t.toAccountId
+        LEFT JOIN people p ON p.id = t.personId
+        LEFT JOIN documents d ON d.id = t.documentId
+        WHERE t.date BETWEEN :from AND :to
+            AND (:kind IS NULL OR t.kind = :kind)
+            AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+            AND (:accountId IS NULL OR t.accountId = :accountId OR t.toAccountId = :accountId)
+            AND (:personMode = 0 OR (:personMode = 1 AND t.personId IS NULL) OR (:personMode = 2 AND t.personId = :personId))
+            AND (:pattern IS NULL OR t.note LIKE :pattern ESCAPE '\' OR c.name LIKE :pattern ESCAPE '\')
+        ORDER BY t.date DESC, t.id DESC
+        """,
+    )
+    fun observeFiltered(
+        from: LocalDate,
+        to: LocalDate,
+        kind: TransactionKind?,
+        categoryId: Long?,
+        accountId: Long?,
+        personMode: Int,
+        personId: Long,
+        pattern: String?,
+    ): Flow<List<MoneyTransactionRow>>
+
+    @Query(
+        """
+        SELECT t.*, c.name AS categoryName, c.iconKey AS categoryIconKey, c.colorHex AS categoryColorHex,
+            a.name AS accountName, ta.name AS toAccountName, p.name AS personName, d.title AS documentTitle
+        FROM money_transactions t
+        LEFT JOIN money_categories c ON c.id = t.categoryId
+        LEFT JOIN money_accounts a ON a.id = t.accountId
+        LEFT JOIN money_accounts ta ON ta.id = t.toAccountId
+        LEFT JOIN people p ON p.id = t.personId
+        LEFT JOIN documents d ON d.id = t.documentId
+        WHERE t.id = :id
+        """,
+    )
+    fun observeById(id: Long): Flow<MoneyTransactionRow?>
+
+    @Query("SELECT * FROM money_transactions WHERE id = :id")
+    suspend fun getById(id: Long): MoneyTransactionEntity?
+
+    @Query("SELECT * FROM money_transactions ORDER BY id")
+    suspend fun getAll(): List<MoneyTransactionEntity>
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(CASE WHEN kind = 'INCOME' THEN amountMinor ELSE 0 END), 0) AS incomeMinor,
+            COALESCE(SUM(CASE WHEN kind = 'EXPENSE' THEN amountMinor ELSE 0 END), 0) AS expenseMinor,
+            COUNT(*) AS transactionCount
+        FROM money_transactions
+        WHERE date BETWEEN :from AND :to
+            AND (:personMode = 0 OR (:personMode = 1 AND personId IS NULL) OR (:personMode = 2 AND personId = :personId))
+        """,
+    )
+    fun observeTotals(from: LocalDate, to: LocalDate, personMode: Int, personId: Long): Flow<MoneyTotalsRow>
+
+    @Query(
+        """
+        SELECT t.categoryId AS categoryId, c.name AS name, c.iconKey AS iconKey, c.colorHex AS colorHex,
+            SUM(t.amountMinor) AS totalMinor, COUNT(*) AS transactionCount
+        FROM money_transactions t
+        LEFT JOIN money_categories c ON c.id = t.categoryId
+        WHERE t.kind = :kind AND t.date BETWEEN :from AND :to
+            AND (:personMode = 0 OR (:personMode = 1 AND t.personId IS NULL) OR (:personMode = 2 AND t.personId = :personId))
+        GROUP BY t.categoryId
+        ORDER BY totalMinor DESC
+        """,
+    )
+    fun observeCategoryTotals(
+        kind: TransactionKind,
+        from: LocalDate,
+        to: LocalDate,
+        personMode: Int,
+        personId: Long,
+    ): Flow<List<CategoryTotalRow>>
+
+    /** Categories used most since [since], for the quick add chips. */
+    @Query(
+        """
+        SELECT categoryId FROM money_transactions
+        WHERE kind = :kind AND categoryId IS NOT NULL AND date >= :since
+        GROUP BY categoryId ORDER BY COUNT(*) DESC, MAX(createdAt) DESC LIMIT :limit
+        """,
+    )
+    suspend fun mostUsedCategoryIds(kind: TransactionKind, since: LocalDate, limit: Int): List<Long>
+
+    @Query("SELECT accountId FROM money_transactions WHERE kind = :kind AND accountId IS NOT NULL ORDER BY createdAt DESC LIMIT 1")
+    suspend fun lastUsedAccountId(kind: TransactionKind): Long?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(transaction: MoneyTransactionEntity): Long
+
+    @Update
+    suspend fun update(transaction: MoneyTransactionEntity)
+
+    @Query("DELETE FROM money_transactions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM money_transactions")
+    suspend fun deleteAll()
+}
