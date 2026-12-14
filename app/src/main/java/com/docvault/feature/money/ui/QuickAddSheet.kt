@@ -1,0 +1,651 @@
+package com.docvault.feature.money.ui
+
+import android.content.ActivityNotFoundException
+import android.widget.Toast
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.docvault.R
+import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.LocalReducedMotion
+import com.docvault.core.designsystem.component.DocVaultBottomSheet
+import com.docvault.core.designsystem.component.DocVaultFilterChip
+import com.docvault.core.designsystem.component.DocVaultSheetScope
+import com.docvault.core.designsystem.component.SavedSeal
+import com.docvault.core.designsystem.component.SheetPadding
+import com.docvault.core.designsystem.numeralMedium
+import com.docvault.core.designsystem.tabularNumbers
+import com.docvault.core.util.DateFormatting
+import com.docvault.core.util.Money
+import com.docvault.feature.documents.ui.components.summaryFor
+import com.docvault.feature.money.domain.TransactionKind
+import com.docvault.feature.people.ui.PersonAvatar
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/**
+ * The quick add sheet's host (section 17): keeps the camera, file and scanner launchers in
+ * composition (their results come back while the sheet is open) and shows the sheet while
+ * [viewModel] has it open. [onOpenDocument] opens a linked bill or receipt.
+ */
+@Composable
+fun QuickAddHost(viewModel: QuickAddViewModel, onOpenDocument: (Long) -> Unit = {}) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
+    var scanStarting by remember { mutableStateOf(false) }
+
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { viewModel.onFilesPicked(it) }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { viewModel.onCaptureResult(it) }
+    val scanDocument = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { viewModel.onScanResult(it) }
+    val launchTakePhoto = {
+        val uri = viewModel.prepareCapture()
+        try {
+            takePicture.launch(uri)
+        } catch (_: ActivityNotFoundException) {
+            viewModel.onCameraUnavailable()
+        }
+    }
+    val launchScanner: () -> Unit = launch@{
+        if (scanStarting || activity == null) return@launch
+        scanStarting = true
+        scope.launch {
+            try {
+                val sender = viewModel.scannerIntent(activity)
+                if (sender == null) {
+                    viewModel.onScannerFailed()
+                } else {
+                    try {
+                        scanDocument.launch(IntentSenderRequest.Builder(sender).build())
+                    } catch (_: ActivityNotFoundException) {
+                        viewModel.onScannerFailed()
+                    }
+                }
+            } finally {
+                scanStarting = false
+            }
+        }
+    }
+
+    if (!state.open) return
+    QuickAddSheet(
+        state = state,
+        viewModel = viewModel,
+        onScan = launchScanner,
+        onTakePhoto = launchTakePhoto,
+        onPickFiles = { pickFiles.launch(arrayOf("image/*", "application/pdf")) },
+        onOpenDocument = onOpenDocument,
+        showMessage = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickAddSheet(
+    state: QuickAddUiState,
+    viewModel: QuickAddViewModel,
+    onScan: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickFiles: () -> Unit,
+    onOpenDocument: (Long) -> Unit,
+    showMessage: (String) -> Unit,
+) {
+    val resources = LocalResources.current
+    val haptics = LocalHapticFeedback.current
+    val reduced = LocalReducedMotion.current
+    val focusManager = LocalFocusManager.current
+    // The seal plays after a save; then the sheet closes, or (Save & add another) the form is fresh.
+    var seal by remember { mutableStateOf<Boolean?>(null) }
+    var sheetScope by remember { mutableStateOf<DocVaultSheetScope?>(null) }
+    val currentSheet by rememberUpdatedState(sheetScope)
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is QuickAddEvent.Saved -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    resources.summaryFor(event.failures)?.let(showMessage)
+                    if (reduced) {
+                        if (!event.addAnother) currentSheet?.closeThen() ?: viewModel.close()
+                    } else {
+                        focusManager.clearFocus(force = true)
+                        seal = event.addAnother
+                    }
+                }
+                is QuickAddEvent.FileErrors -> resources.summaryFor(event.failures)?.let(showMessage)
+                QuickAddEvent.CameraUnavailable -> showMessage(resources.getString(R.string.camera_unavailable))
+                QuickAddEvent.ScannerFailed -> showMessage(resources.getString(R.string.scanner_failed))
+            }
+        }
+    }
+
+    DocVaultBottomSheet(
+        onDismiss = viewModel::close,
+        title = stringResource(if (state.isEdit) R.string.money_edit_title else R.string.money_add_title),
+    ) {
+        val sheet = this
+        sheetScope = sheet
+        Box {
+            QuickAddForm(
+                state = state,
+                viewModel = viewModel,
+                onScan = onScan,
+                onTakePhoto = onTakePhoto,
+                onPickFiles = onPickFiles,
+                onOpenDocument = { id -> sheet.closeThen { onOpenDocument(id) } },
+                onCancel = { sheet.closeThen() },
+            )
+            seal?.let { addAnother ->
+                SavedSeal(
+                    onFinished = {
+                        seal = null
+                        if (!addAnother) sheet.closeThen()
+                    },
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+        }
+    }
+
+    state.accountDraft?.let { draft ->
+        AccountEditorDialog(
+            draft = draft,
+            onChange = viewModel::updateAccountDraft,
+            onSave = viewModel::saveAccountDraft,
+            onDismiss = viewModel::dismissAccountDraft,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickAddForm(
+    state: QuickAddUiState,
+    viewModel: QuickAddViewModel,
+    onScan: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickFiles: () -> Unit,
+    onOpenDocument: (Long) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val form = state.form
+    val amountFocus = remember { FocusRequester() }
+    val isNew = !state.isEdit
+    LaunchedEffect(Unit) {
+        // Quick add starts with the number keyboard up; editing waits for a tap.
+        if (isNew && form.amount.isEmpty()) amountFocus.requestFocus()
+    }
+    val edge = Modifier.padding(horizontal = SheetPadding)
+    val chipsPadding = PaddingValues(horizontal = SheetPadding)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space12),
+    ) {
+        // Expense · Income · Transfer
+        SingleChoiceSegmentedButtonRow(edge.fillMaxWidth()) {
+            val kinds = listOf(TransactionKind.EXPENSE, TransactionKind.INCOME, TransactionKind.TRANSFER)
+            kinds.forEachIndexed { index, kind ->
+                SegmentedButton(
+                    selected = form.kind == kind,
+                    onClick = { viewModel.setKind(kind) },
+                    shape = SegmentedButtonDefaults.itemShape(index, kinds.size),
+                ) { Text(stringResource(kind.labelRes()), maxLines = 1) }
+            }
+        }
+
+        val symbol = remember(form.currencyCode) { Money.currencyOrNull(form.currencyCode)?.symbol ?: form.currencyCode }
+        OutlinedTextField(
+            value = form.amount,
+            onValueChange = { value -> viewModel.updateForm { it.copy(amount = value.filter { c -> c.isDigit() || c == '.' || c == ',' }) } },
+            label = { Text(stringResource(R.string.money_amount)) },
+            prefix = { Text(symbol, style = MaterialTheme.typography.numeralMedium) },
+            textStyle = MaterialTheme.typography.numeralMedium.tabularNumbers(),
+            singleLine = true,
+            isError = QuickAddError.AMOUNT in state.errors,
+            supportingText = if (QuickAddError.AMOUNT in state.errors) {
+                { Text(stringResource(R.string.money_amount_error)) }
+            } else {
+                null
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            modifier = edge
+                .fillMaxWidth()
+                .focusRequester(amountFocus),
+        )
+
+        if (form.kind == TransactionKind.TRANSFER) {
+            AccountChips(
+                title = stringResource(R.string.money_transfer_from),
+                state = state,
+                selectedId = form.accountId,
+                onPick = { viewModel.pickAccount(it) },
+                onAdd = { viewModel.startAddAccount() },
+                contentPadding = chipsPadding,
+            )
+            AccountChips(
+                title = stringResource(R.string.money_transfer_to),
+                state = state,
+                selectedId = form.toAccountId,
+                onPick = { viewModel.pickAccount(it, to = true) },
+                onAdd = { viewModel.startAddAccount(forTransferTo = true) },
+                contentPadding = chipsPadding,
+            )
+            val accountsError = when {
+                QuickAddError.ACCOUNTS_MISSING in state.errors -> R.string.money_transfer_error_missing
+                QuickAddError.ACCOUNTS_SAME in state.errors -> R.string.money_transfer_error_same
+                else -> null
+            }
+            accountsError?.let {
+                Text(
+                    stringResource(it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = edge.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        } else {
+            FieldTitle(stringResource(R.string.money_category), edge)
+            LazyRow(contentPadding = chipsPadding, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+                items(state.categories, key = { it.id }) { category ->
+                    DocVaultFilterChip(
+                        selected = form.categoryId == category.id,
+                        onClick = {
+                            viewModel.updateForm { it.copy(categoryId = if (it.categoryId == category.id) null else category.id) }
+                        },
+                        label = category.name,
+                        leadingIcon = { MoneyCategoryIcon(category.iconKey, category.colorHex, size = FilterChipDefaults.IconSize + 6.dp) },
+                    )
+                }
+            }
+            AccountChips(
+                title = stringResource(if (form.kind == TransactionKind.INCOME) R.string.money_received_in else R.string.money_paid_with),
+                state = state,
+                selectedId = form.accountId,
+                onPick = { viewModel.pickAccount(it) },
+                onAdd = { viewModel.startAddAccount() },
+                contentPadding = chipsPadding,
+            )
+        }
+
+        DateChips(date = form.date, onDate = { date -> viewModel.updateForm { it.copy(date = date) } }, contentPadding = chipsPadding)
+
+        // Section 14: only when there are family members.
+        if (state.people.isNotEmpty()) {
+            FieldTitle(stringResource(R.string.money_person), edge)
+            LazyRow(contentPadding = chipsPadding, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+                item(key = "none") {
+                    DocVaultFilterChip(
+                        selected = form.personId == null,
+                        onClick = { viewModel.updateForm { it.copy(personId = null) } },
+                        label = stringResource(R.string.money_person_none),
+                    )
+                }
+                items(state.people, key = { it.id }) { person ->
+                    DocVaultFilterChip(
+                        selected = form.personId == person.id,
+                        onClick = { viewModel.updateForm { it.copy(personId = person.id) } },
+                        label = person.name,
+                        leadingIcon = { PersonAvatar(person, size = FilterChipDefaults.IconSize + 4.dp) },
+                    )
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = form.note,
+            onValueChange = { value -> viewModel.updateForm { it.copy(note = value) } },
+            label = { Text(stringResource(R.string.money_note)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            modifier = edge.fillMaxWidth(),
+        )
+
+        ReceiptSection(
+            state = state,
+            viewModel = viewModel,
+            onScan = onScan,
+            onTakePhoto = onTakePhoto,
+            onPickFiles = onPickFiles,
+            onOpenDocument = onOpenDocument,
+            modifier = edge,
+        )
+
+        Row(
+            modifier = edge.fillMaxWidth().padding(top = Dimens.space4),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space8, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isNew) {
+                TextButton(onClick = { viewModel.save(addAnother = true) }, enabled = !state.saving) {
+                    Text(stringResource(R.string.money_save_add_another))
+                }
+            } else {
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+            }
+            Button(onClick = { viewModel.save() }, enabled = !state.saving) { Text(stringResource(R.string.action_save)) }
+        }
+    }
+}
+
+@Composable
+private fun FieldTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
+
+/** "Paid with" / "Received in" / transfer sides: a row of labels and saved cards, then "New". */
+@Composable
+private fun AccountChips(
+    title: String,
+    state: QuickAddUiState,
+    selectedId: Long?,
+    onPick: (PaidWithOption) -> Unit,
+    onAdd: () -> Unit,
+    contentPadding: PaddingValues,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+        FieldTitle(title, Modifier.padding(contentPadding))
+        LazyRow(contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+            items(state.paidWith, key = { option -> option.accountId?.let { "a$it" } ?: "c${option.cardDocumentId}" }) { option ->
+                DocVaultFilterChip(
+                    selected = option.accountId != null && option.accountId == selectedId,
+                    onClick = { onPick(option) },
+                    label = option.name,
+                    leadingIcon = {
+                        Icon(
+                            painterResource(AccountTypes.iconRes(option.type)),
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    },
+                )
+            }
+            item(key = "new") {
+                AssistChip(
+                    onClick = onAdd,
+                    label = { Text(stringResource(R.string.money_account_new)) },
+                    leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                )
+            }
+        }
+    }
+}
+
+/** Today · Yesterday · a picked date (opens the date picker). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateChips(date: LocalDate, onDate: (LocalDate) -> Unit, contentPadding: PaddingValues) {
+    val today = remember { LocalDate.now() }
+    val yesterday = today.minusDays(1)
+    var picking by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+        FieldTitle(stringResource(R.string.money_date), Modifier.padding(contentPadding))
+        LazyRow(contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+            item {
+                DocVaultFilterChip(selected = date == today, onClick = { onDate(today) }, label = stringResource(R.string.money_today))
+            }
+            item {
+                DocVaultFilterChip(selected = date == yesterday, onClick = { onDate(yesterday) }, label = stringResource(R.string.money_yesterday))
+            }
+            item {
+                val other = date != today && date != yesterday
+                DocVaultFilterChip(
+                    selected = other,
+                    onClick = { picking = true },
+                    label = if (other) DateFormatting.format(date) else stringResource(R.string.money_date_pick),
+                    leadingIcon = { Icon(Icons.Outlined.DateRange, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                )
+            }
+        }
+    }
+    if (picking) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = DateFormatting.toPickerMillis(date))
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { onDate(DateFormatting.fromPickerMillis(it)) }
+                        picking = false
+                    },
+                    enabled = pickerState.selectedDateMillis != null,
+                ) { Text(stringResource(R.string.action_ok)) }
+            },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.action_cancel)) } },
+        ) { DatePicker(state = pickerState) }
+    }
+}
+
+/**
+ * The bill this payment is for (Record payment, or an edited transaction's link), or the
+ * receipt: Add receipt (scan, photo, file), then what its text suggests, tap to use (D98, D144).
+ */
+@Composable
+private fun ReceiptSection(
+    state: QuickAddUiState,
+    viewModel: QuickAddViewModel,
+    onScan: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onPickFiles: () -> Unit,
+    onOpenDocument: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val form = state.form
+    val linkedId = form.documentId
+    when {
+        linkedId != null -> LinkedTile(
+            title = form.documentTitle ?: stringResource(R.string.money_receipt_title_plain),
+            supporting = stringResource(R.string.money_linked_document),
+            onOpen = { onOpenDocument(linkedId) },
+            onRemove = viewModel::unlinkDocument,
+            removeLabel = stringResource(R.string.money_unlink_document),
+            modifier = modifier,
+        )
+        state.receiptFiles.isEmpty() -> {
+            var menu by remember { mutableStateOf(false) }
+            Box(modifier) {
+                OutlinedButton(onClick = { menu = true }) {
+                    Icon(painterResource(R.drawable.ic_category_receipt), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Dimens.space8))
+                    Text(stringResource(R.string.money_add_receipt))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (state.scannerAvailable) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.edit_scan_document)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_document_scanner), contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                onScan()
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.edit_take_photo)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_photo_camera), contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onTakePhoto()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.edit_choose_files)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_folder_outlined), contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onPickFiles()
+                        },
+                    )
+                }
+            }
+        }
+        else -> Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+            val count = state.receiptFiles.size
+            LinkedTile(
+                title = stringResource(R.string.money_receipt),
+                supporting = pluralStringResource(R.plurals.money_receipt_files, count, count),
+                onOpen = null,
+                onRemove = viewModel::removeReceipt,
+                removeLabel = stringResource(R.string.money_remove_receipt),
+            )
+            val suggestions = state.suggestions
+            when {
+                state.readingReceipt -> Text(
+                    stringResource(R.string.money_receipt_reading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                !suggestions.isEmpty -> {
+                    Text(
+                        stringResource(R.string.money_receipt_suggestions),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+                        suggestions.amountMinor?.let { minor ->
+                            item {
+                                AssistChip(
+                                    onClick = viewModel::useSuggestedAmount,
+                                    label = { Text(stringResource(R.string.money_use_amount, MoneyText.amount(minor, form.currencyCode))) },
+                                )
+                            }
+                        }
+                        suggestions.date?.let { date ->
+                            item {
+                                AssistChip(
+                                    onClick = viewModel::useSuggestedDate,
+                                    label = { Text(stringResource(R.string.money_use_date, DateFormatting.format(date))) },
+                                )
+                            }
+                        }
+                        suggestions.shop?.let { shop ->
+                            item {
+                                AssistChip(
+                                    onClick = viewModel::useSuggestedShop,
+                                    label = { Text(stringResource(R.string.money_use_note, shop), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A linked document or the staged receipt, with a remove button. */
+@Composable
+private fun LinkedTile(
+    title: String,
+    supporting: String,
+    onOpen: (() -> Unit)?,
+    onRemove: () -> Unit,
+    removeLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onOpen ?: {},
+        enabled = onOpen != null,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.heightIn(min = 56.dp).padding(start = Dimens.space12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_category_receipt),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(Dimens.space12))
+            Column(Modifier.weight(1f).padding(vertical = Dimens.space8)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = removeLabel) }
+        }
+    }
+}

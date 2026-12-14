@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -74,6 +75,12 @@ import com.docvault.feature.documents.ui.edit.DocumentEditScreen
 import com.docvault.feature.documents.ui.list.DocumentListScreen
 import com.docvault.feature.documents.ui.viewer.ViewerScreen
 import com.docvault.feature.home.ui.HomeScreen
+import com.docvault.feature.money.ui.MoneyAccountsScreen
+import com.docvault.feature.money.ui.MoneyAvailabilityViewModel
+import com.docvault.feature.money.ui.MoneyCategoriesScreen
+import com.docvault.feature.money.ui.MoneyScreen
+import com.docvault.feature.money.ui.TransactionDetailScreen
+import com.docvault.feature.money.ui.TransactionListScreen
 import com.docvault.feature.reminders.ui.RemindersScreen
 import com.docvault.feature.search.ui.SearchScreen
 import com.docvault.feature.settings.ui.LicensesScreen
@@ -123,6 +130,9 @@ fun DocVaultNavHost(
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val deletedDocuments: DeletedDocumentViewModel = hiltViewModel()
+    // Section 17: the Money tab shows only while "Track money" is on.
+    val moneyAvailability: MoneyAvailabilityViewModel = hiltViewModel()
+    val moneyEnabled by moneyAvailability.enabled.collectAsStateWithLifecycle()
     val reducedMotion = LocalReducedMotion.current
     val density = LocalDensity.current
     // The graph builder below keeps its first lambdas, so changing values reach it through States.
@@ -227,6 +237,7 @@ fun DocVaultNavHost(
         bottomBar = {
             if (onTopLevel) {
                 DocVaultBottomBar(
+                    destinations = visibleTabs(moneyEnabled),
                     currentDestination = currentDestination,
                     onNavigate = { destination ->
                         if (!currentDestination.isOnTab(destination)) {
@@ -313,6 +324,8 @@ fun DocVaultNavHost(
                                 onAddDocument = { personId -> addDocument(null, personId) },
                                 onSearch = openSearch,
                                 onManageCategories = { navController.navigate(CategoriesRoute) { launchSingleTop = true } },
+                                onOpenMoney = { navController.navigateToTopLevel(TopLevelDestination.MONEY) },
+                                onOpenSettings = { navController.navigateToTopLevel(TopLevelDestination.SETTINGS) },
                                 highlightedDocumentId = highlightedDocument.value,
                                 onHighlightShown = onHighlightShown,
                                 playEntrance = homeEntrance.value,
@@ -332,6 +345,36 @@ fun DocVaultNavHost(
                             )
                         }
                     }
+                    composable<MoneyRoute> {
+                        Destination(tabBottom, statusBar) {
+                            MoneyScreen(
+                                onOpenTransaction = { id -> navController.navigate(TransactionDetailRoute(id)) },
+                                onOpenList = { month, kind, categoryId ->
+                                    navController.navigate(TransactionListRoute(month.year, month.monthValue, kind?.name, categoryId))
+                                },
+                                onOpenDocument = openDocument,
+                            )
+                        }
+                    }
+                    composable<TransactionListRoute> {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) {
+                            TransactionListScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenTransaction = { id -> navController.navigate(TransactionDetailRoute(id)) },
+                            )
+                        }
+                    }
+                    composable<TransactionDetailRoute> {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) {
+                            TransactionDetailScreen(onBack = { navController.popBackStack() }, onOpenDocument = openDocument)
+                        }
+                    }
+                    composable<MoneyAccountsRoute> {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) { MoneyAccountsScreen(onBack = { navController.popBackStack() }) }
+                    }
+                    composable<MoneyCategoriesRoute> {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) { MoneyCategoriesScreen(onBack = { navController.popBackStack() }) }
+                    }
                     composable<RemindersRoute> {
                         // Its navy band runs up under the status bar too.
                         Destination(tabBottom, underStatusBar) { RemindersScreen(onOpenDocument = openDocument) }
@@ -342,6 +385,8 @@ fun DocVaultNavHost(
                                 onOpenBackup = { navController.navigate(BackupRoute) { launchSingleTop = true } },
                                 onOpenLicenses = { navController.navigate(LicensesRoute) { launchSingleTop = true } },
                                 onOpenPeople = { navController.navigate(PeopleRoute) { launchSingleTop = true } },
+                                onOpenMoneyAccounts = { navController.navigate(MoneyAccountsRoute) { launchSingleTop = true } },
+                                onOpenMoneyCategories = { navController.navigate(MoneyCategoriesRoute) { launchSingleTop = true } },
                             )
                         }
                     }

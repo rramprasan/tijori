@@ -28,6 +28,14 @@ interface SettingsRepository {
 
     suspend fun setOnboardingCompleted()
 
+    /** Section 17: shows or hides Money (the data stays). */
+    suspend fun setMoneyEnabled(enabled: Boolean)
+
+    /** True once Home's "Track bills and EMIs too?" card was dismissed or used (D138: shown once). */
+    val moneyPromptDismissed: Flow<Boolean>
+
+    suspend fun setMoneyPromptDismissed()
+
     /**
      * The app version (versionCode) that last played the opening moment (section 11, D1 / D70);
      * 0 if it never played. It plays again after the next update.

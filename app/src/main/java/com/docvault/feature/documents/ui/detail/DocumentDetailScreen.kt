@@ -39,6 +39,8 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -79,6 +81,8 @@ import com.docvault.core.designsystem.LocalAppCovered
 import com.docvault.core.designsystem.component.ForceSecureWindow
 import com.docvault.feature.cards.ui.CardAuthFailure
 import com.docvault.feature.cards.ui.CardDetailSection
+import com.docvault.feature.money.ui.QuickAddHost
+import com.docvault.feature.money.ui.QuickAddViewModel
 import com.docvault.feature.cards.ui.rememberCardAuthenticator
 import com.docvault.feature.people.ui.PersonChip
 import com.docvault.core.designsystem.component.DocVaultBottomSheet
@@ -141,8 +145,10 @@ fun DocumentDetailScreen(
     modifier: Modifier = Modifier,
     onOpenPerson: (personId: Long) -> Unit = {},
     viewModel: DocumentDetailViewModel = hiltViewModel(),
+    quickAdd: QuickAddViewModel = hiltViewModel(key = "record_payment"),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val moneyEnabled by viewModel.moneyEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -322,6 +328,12 @@ fun DocumentDetailScreen(
                 onEditReminder = { reminderDialog = it.id },
                 onToggleReminder = viewModel::setReminderEnabled,
                 onDeleteReminder = viewModel::deleteReminder,
+                // Section 17: a document with an amount (a bill, an invoice) can be recorded as paid.
+                onRecordPayment = if (moneyEnabled && current.details.document.amount != null) {
+                    { scope.launch { viewModel.paymentRequest()?.let(quickAdd::open) } }
+                } else {
+                    null
+                },
                 contentPadding = padding,
                 shareFirstAttachment = atTop,
             )
@@ -345,6 +357,8 @@ fun DocumentDetailScreen(
             LaunchedEffect(Unit) { reminderDialog = null }
         }
     }
+
+    QuickAddHost(quickAdd)
 
     if (chooseShare && details != null) {
         DocVaultBottomSheet(
@@ -458,6 +472,7 @@ private fun DetailContent(
     onDeleteReminder: (Reminder) -> Unit,
     contentPadding: PaddingValues,
     shareFirstAttachment: Boolean,
+    onRecordPayment: (() -> Unit)? = null,
 ) {
     val document = details.document
     val today = LocalDate.now()
@@ -527,6 +542,12 @@ private fun DetailContent(
             Column(sideMargin, verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
                 DetailSectionTitle(stringResource(R.string.detail_facts))
                 KeyFactsCard(document = document, onCopy = onCopy, category = details.category, card = details.card)
+                if (onRecordPayment != null) {
+                    FilledTonalButton(onClick = onRecordPayment) {
+                        Icon(painterResource(R.drawable.ic_payments), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(stringResource(R.string.money_record_payment), modifier = Modifier.padding(start = Dimens.space8))
+                    }
+                }
             }
         }
 

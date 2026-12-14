@@ -11,6 +11,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.docvault.R
+import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.notifications.NotificationHelper
 import com.docvault.feature.documents.work.TextIndexScheduler
 import com.docvault.feature.backup.data.BackupExporter
@@ -49,6 +50,7 @@ class BackupWorker @AssistedInject constructor(
     private val notifications: NotificationHelper,
     private val reminderWorkScheduler: ReminderWorkScheduler,
     private val textIndexScheduler: TextIndexScheduler,
+    private val settingsRepository: SettingsRepository,
 ) : CoroutineWorker(appContext, params) {
 
     private data class Progress(val done: Long, val total: Long, val saving: Boolean)
@@ -91,6 +93,8 @@ class BackupWorker @AssistedInject constructor(
                         reminderWorkScheduler.ensureScheduled()
                         // Restored files come without their read text (not in backups): read them again.
                         textIndexScheduler.enqueue()
+                        // Section 17: restoring money data turns the Money tab on (the switch isn't in backups).
+                        if (it.transactions > 0) settingsRepository.setMoneyEnabled(true)
                     }
                 }
                 reporter.cancel()

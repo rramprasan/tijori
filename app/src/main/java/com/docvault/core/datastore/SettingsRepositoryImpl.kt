@@ -41,6 +41,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 cardBillDaysBefore = prefs[KEY_CARD_BILL_DAYS]
                     ?.takeIf { it in ReminderDefaults.CARD_BILL_DAYS_CHOICES }
                     ?: defaults.cardBillDaysBefore,
+                moneyEnabled = prefs[KEY_MONEY_ENABLED] ?: defaults.moneyEnabled,
             )
         }
         .distinctUntilChanged()
@@ -84,6 +85,17 @@ class SettingsRepositoryImpl @Inject constructor(
         dataStore.edit { it[KEY_ONBOARDING_DONE] = true }
     }
 
+    override suspend fun setMoneyEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_MONEY_ENABLED] = enabled }
+    }
+
+    override val moneyPromptDismissed: Flow<Boolean> =
+        dataStore.data.map { it[KEY_MONEY_PROMPT_DISMISSED] == true }.distinctUntilChanged()
+
+    override suspend fun setMoneyPromptDismissed() {
+        dataStore.edit { it[KEY_MONEY_PROMPT_DISMISSED] = true }
+    }
+
     override val openingPlayedVersion: Flow<Int> =
         dataStore.data.map { it[KEY_OPENING_PLAYED_VERSION] ?: 0 }.distinctUntilChanged()
 
@@ -110,5 +122,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val KEY_CARD_BILL_DAYS = intPreferencesKey("card_bill_days_before")
         val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
         val KEY_OPENING_PLAYED_VERSION = intPreferencesKey("opening_played_version")
+        val KEY_MONEY_ENABLED = booleanPreferencesKey("money_enabled")
+        val KEY_MONEY_PROMPT_DISMISSED = booleanPreferencesKey("money_prompt_dismissed")
     }
 }

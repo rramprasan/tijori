@@ -7,6 +7,7 @@ import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.datastore.ThemeMode
 import com.docvault.core.util.Money
 import com.docvault.feature.backup.domain.BackupRepository
+import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.people.domain.PersonRepository
 import com.docvault.feature.reminders.work.ReminderWorkScheduler
 import com.docvault.feature.security.data.AppLockManager
@@ -36,6 +37,9 @@ import javax.inject.Inject
 /** Backup group of the Settings tab (section 7). */
 data class BackupSettingsState(val lastBackupAt: Instant?, val monthlyReminder: Boolean)
 
+/** Settings → Money counts (section 17). */
+data class MoneyCounts(val accounts: Int, val categories: Int)
+
 sealed interface SettingsEvent {
     data object ThumbnailsCleared : SettingsEvent
 }
@@ -54,7 +58,13 @@ class SettingsViewModel @Inject constructor(
     private val reminderWorkScheduler: ReminderWorkScheduler,
     personRepository: PersonRepository,
     private val cardRepository: CardRepository,
+    moneyRepository: MoneyRepository,
 ) : ViewModel() {
+
+    /** Section 17: how many "Paid with" labels (in use) and money categories there are; null until loaded. */
+    val moneyCounts: StateFlow<MoneyCounts?> = combine(moneyRepository.observeAccounts(), moneyRepository.observeCategories()) { accounts, categories ->
+        MoneyCounts(accounts = accounts.count { it.isPickable }, categories = categories.size)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** How many family members there are (section 14); null until loaded. */
     val peopleCount: StateFlow<Int?> = personRepository.observeAll().map { it.size }
@@ -118,6 +128,17 @@ class SettingsViewModel @Inject constructor(
     /** [code] null = follow the phone's currency. */
     fun setDefaultCurrency(code: String?) {
         viewModelScope.launch { settingsRepository.setDefaultCurrency(code) }
+    }
+
+    // Money (section 17)
+
+    /** Shows or hides the Money tab; its data stays (D138). */
+    fun setMoneyEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setMoneyEnabled(enabled)
+            // Turned on here: Home's "Track bills and EMIs too?" card has done its job.
+            if (enabled) settingsRepository.setMoneyPromptDismissed()
+        }
     }
 
     // Backup

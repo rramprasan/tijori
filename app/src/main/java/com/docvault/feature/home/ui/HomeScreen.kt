@@ -195,6 +195,8 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onManageCategories: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenMoney: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     highlightedDocumentId: Long? = null,
     onHighlightShown: () -> Unit = {},
     playEntrance: Boolean = false,
@@ -233,6 +235,12 @@ fun HomeScreen(
             onSearch = onSearch,
             onManageCategories = onManageCategories,
             onPersonFilter = viewModel::setPersonFilter,
+            onOpenMoney = onOpenMoney,
+            onMoneyPromptAction = {
+                viewModel.dismissMoneyPrompt()
+                onOpenSettings()
+            },
+            onDismissMoneyPrompt = viewModel::dismissMoneyPrompt,
         ),
         modifier = modifier,
     )
@@ -282,6 +290,9 @@ private class HomeActions(
     val onSearch: () -> Unit = {},
     val onManageCategories: () -> Unit = {},
     val onPersonFilter: (PersonFilter) -> Unit = {},
+    val onOpenMoney: () -> Unit = {},
+    val onMoneyPromptAction: () -> Unit = {},
+    val onDismissMoneyPrompt: () -> Unit = {},
 )
 
 @Composable
@@ -481,6 +492,26 @@ private fun HomeList(
                         )
                     }
                 }
+            }
+        }
+
+        // Section 17: this month's spending while Money is on, or (once) the prompt to turn it on.
+        state.money?.let { money ->
+            item(key = "money") {
+                HomeMoneyCard(
+                    money = money,
+                    onClick = actions.onOpenMoney,
+                    modifier = Modifier.entranceRise(entrance, step = 4).then(edge).padding(top = Dimens.space16),
+                )
+            }
+        }
+        if (state.showMoneyPrompt) {
+            item(key = "money_prompt") {
+                HomeMoneyPrompt(
+                    onOpenSettings = actions.onMoneyPromptAction,
+                    onDismiss = actions.onDismissMoneyPrompt,
+                    modifier = Modifier.entranceRise(entrance, step = 4).then(edge).padding(top = Dimens.space16).animateItem(),
+                )
             }
         }
 

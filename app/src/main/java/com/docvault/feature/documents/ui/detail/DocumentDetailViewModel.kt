@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.util.CardNumberFormat
 import com.docvault.core.util.SensitiveClipboard
 import com.docvault.feature.cards.domain.CardRepository
@@ -12,6 +13,11 @@ import com.docvault.feature.cards.domain.RevealResult
 import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.DocumentDetails
 import com.docvault.feature.documents.domain.DocumentRepository
+import com.docvault.feature.money.domain.MoneyCategory
+import com.docvault.feature.money.domain.MoneyKind
+import com.docvault.feature.money.domain.MoneyRepository
+import com.docvault.feature.money.domain.TransactionKind
+import com.docvault.feature.money.ui.QuickAddRequest
 import com.docvault.feature.reminders.domain.Reminder
 import com.docvault.feature.reminders.domain.ReminderPreferencesRepository
 import com.docvault.feature.reminders.domain.ReminderRepeat
@@ -71,7 +77,13 @@ class DocumentDetailViewModel @Inject constructor(
     private val reminderPreferences: ReminderPreferencesRepository,
     private val cardRepository: CardRepository,
     private val clipboard: SensitiveClipboard,
+    private val settingsRepository: SettingsRepository,
+    private val moneyRepository: MoneyRepository,
 ) : ViewModel() {
+
+    /** Section 17: "Record payment" is offered while Money is on. */
+    val moneyEnabled: StateFlow<Boolean> = settingsRepository.settings.map { it.moneyEnabled }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val documentId: Long = savedStateHandle.toRoute<DocumentDetailRoute>().documentId
 
@@ -161,6 +173,29 @@ class DocumentDetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * "Record payment" (section 17): quick add for this document with its amount (when it is in
+     * Money's currency), today, its person and a matching expense category, linked to it.
+     */
+    suspend fun paymentRequest(): QuickAddRequest? {
+        val details = (uiState.value as? DocumentDetailUiState.Content)?.details ?: return null
+        val document = details.document
+        val currency = settingsRepository.defaultCurrencyCode()
+        val expenses = moneyRepository.observeCategories().first().filter { it.kind == MoneyKind.EXPENSE }
+        val match = when (val key = details.category?.iconKey) {
+            "shield" -> expenses.firstOrNull { it.systemKey == MoneyCategory.INSURANCE_KEY }
+            else -> PAYMENT_CATEGORY_ICONS[key]?.let { icon -> expenses.firstOrNull { it.iconKey == icon } }
+        }
+        return QuickAddRequest(
+            kind = TransactionKind.EXPENSE,
+            amountMinor = document.amount?.takeIf { document.currency == null || document.currency.equals(currency, ignoreCase = true) },
+            date = LocalDate.now(),
+            personId = document.personId,
+            categoryId = match?.id,
+            documentId = document.id,
+        )
+    }
+
     /** A URI to hand to another app (a temporary decrypted copy), or null if the file can't be read. */
     suspend fun shareableUri(attachment: Attachment): Uri? =
         try {
@@ -209,3 +244,17 @@ class DocumentDetailViewModel @Inject constructor(
         const val REVEAL_MS = 30_000L
     }
 }
+
+/**
+ * Document category icon → money expense category icon, for "Record payment" (section 17): a
+ * bill is usually a utility, a vehicle paper fuel & transport, and so on. Insurance matches the
+ * system Insurance category instead.
+ */
+private val PAYMENT_CATEGORY_ICONS = mapOf(
+    "receipt" to "bolt",
+    "medical" to "medical",
+    "car" to "car",
+    "school" to "school",
+    "home" to "home",
+    "cart" to "cart",
+)

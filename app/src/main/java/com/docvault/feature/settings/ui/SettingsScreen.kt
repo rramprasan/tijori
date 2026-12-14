@@ -122,9 +122,12 @@ fun SettingsScreen(
     onOpenLicenses: () -> Unit,
     onOpenPeople: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenMoneyAccounts: () -> Unit = {},
+    onOpenMoneyCategories: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val peopleCount by viewModel.peopleCount.collectAsStateWithLifecycle()
+    val moneyCounts by viewModel.moneyCounts.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
     val security by viewModel.security.collectAsStateWithLifecycle()
     val backup by viewModel.backup.collectAsStateWithLifecycle()
@@ -230,6 +233,13 @@ fun SettingsScreen(
                 onCurrencyClick = { dialog = SettingsDialog.CURRENCY },
                 usage = storage,
                 onClearThumbnails = viewModel::clearThumbnailCache,
+            )
+            MoneySection(
+                enabled = prefs.moneyEnabled,
+                counts = moneyCounts,
+                onEnabledChange = viewModel::setMoneyEnabled,
+                onOpenAccounts = onOpenMoneyAccounts,
+                onOpenCategories = onOpenMoneyCategories,
             )
             backup?.let { state ->
                 BackupSection(
@@ -657,6 +667,46 @@ private fun DocumentsSection(
         enabled = (usage?.thumbnailBytes ?: 0L) > 0L,
         divider = true,
     )
+}
+
+/**
+ * Section 17: "Track money" shows the Money tab (off by default, D138); while it is on, the
+ * "Paid with" labels and money categories can be managed. Turning it off keeps the data.
+ */
+@Composable
+private fun MoneySection(
+    enabled: Boolean,
+    counts: MoneyCounts?,
+    onEnabledChange: (Boolean) -> Unit,
+    onOpenAccounts: () -> Unit,
+    onOpenCategories: () -> Unit,
+) {
+    SectionLabel(stringResource(R.string.settings_section_money))
+    LedgerSwitchRow(
+        title = stringResource(R.string.settings_money_track),
+        icon = painterResource(R.drawable.ic_payments),
+        summary = stringResource(if (enabled) R.string.settings_money_track_on else R.string.settings_money_track_off),
+        checked = enabled,
+        onCheckedChange = onEnabledChange,
+    )
+    AnimatedVisibility(visible = enabled) {
+        Column {
+            LedgerRow(
+                title = stringResource(R.string.money_paid_with),
+                icon = painterResource(R.drawable.ic_money_wallet),
+                value = counts?.let { pluralStringResource(R.plurals.settings_money_accounts, it.accounts, it.accounts) },
+                onClick = onOpenAccounts,
+                divider = true,
+            )
+            LedgerRow(
+                title = stringResource(R.string.money_categories_title),
+                icon = painterResource(R.drawable.ic_money_category),
+                value = counts?.let { pluralStringResource(R.plurals.settings_money_categories, it.categories, it.categories) },
+                onClick = onOpenCategories,
+                divider = true,
+            )
+        }
+    }
 }
 
 /** The last backup's date and age, in the urgent color once it is overdue (or there is none). */

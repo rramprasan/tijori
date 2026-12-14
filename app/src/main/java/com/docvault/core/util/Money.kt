@@ -66,10 +66,15 @@ object Money {
     fun toInput(minor: Long, currencyCode: String?): String =
         BigDecimal.valueOf(minor, fractionDigits(currencyCode)).toPlainString()
 
-    /** Display text in the device locale: 123450 INR -> "₹1,234.50". Without a valid currency, just the number. */
-    fun format(minor: Long, currencyCode: String?): String {
+    /**
+     * Display text in the device locale: 123450 INR -> "₹1,234.50". Without a valid currency, just the number.
+     * @param dropZeroFraction whole amounts without their ".00" (Money summaries: "₹42,300").
+     */
+    fun format(minor: Long, currencyCode: String?, dropZeroFraction: Boolean = false): String {
         val currency = currencyOrNull(currencyCode)
-        val digits = fractionDigits(currencyCode)
+        val minorDigits = fractionDigits(currencyCode)
+        val whole = minorDigits == 0 || minor % BigDecimal.TEN.pow(minorDigits).toLong() == 0L
+        val digits = if (dropZeroFraction && whole) 0 else minorDigits
         val format = if (currency != null) {
             NumberFormat.getCurrencyInstance().apply { this.currency = currency }
         } else {
@@ -77,7 +82,7 @@ object Money {
         }
         format.minimumFractionDigits = digits
         format.maximumFractionDigits = digits
-        return format.format(BigDecimal.valueOf(minor, digits))
+        return format.format(BigDecimal.valueOf(minor, minorDigits))
     }
 
     private fun fractionDigits(currencyCode: String?): Int =

@@ -33,4 +33,9 @@ data class AppSettings(
     val defaultCurrency: String? = null,
     /** Days before a credit card bill is due for its reminder (section 13): one of [ReminderDefaults.CARD_BILL_DAYS_CHOICES]. */
     val cardBillDaysBefore: Int = ReminderDefaults.CARD_BILL_DAYS_BEFORE,
+    /**
+     * Settings → Money → "Track money" (section 17, D138): shows the Money tab and Home's money
+     * card. Off by default; turning it off hides Money and keeps its data.
+     */
+    val moneyEnabled: Boolean = false,
 )

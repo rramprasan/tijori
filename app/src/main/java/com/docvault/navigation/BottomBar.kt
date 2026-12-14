@@ -38,7 +38,7 @@ private val DotRadius = 2.dp
 private val DotGap = 5.dp
 
 /**
- * The four tabs. The selected icon cross-fades outlined → filled and grows in slightly; a blue
+ * The tabs ([destinations]: four, or five with Money). The selected icon cross-fades outlined → filled and grows in slightly; a blue
  * dot appears under its label (section 11 E). All of it in the graphics layer / draw phase.
  */
 @Composable
@@ -46,9 +46,10 @@ fun DocVaultBottomBar(
     currentDestination: NavDestination?,
     onNavigate: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier,
+    destinations: List<TopLevelDestination> = visibleTabs(moneyEnabled = false),
 ) {
     NavigationBar(modifier = modifier) {
-        TopLevelDestination.entries.forEach { destination ->
+        destinations.forEach { destination ->
             val selected = currentDestination.isOnTab(destination)
             NavigationBarItem(
                 selected = selected,

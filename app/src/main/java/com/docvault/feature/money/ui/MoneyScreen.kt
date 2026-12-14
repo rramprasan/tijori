@@ -1,0 +1,389 @@
+package com.docvault.feature.money.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.docvault.R
+import com.docvault.core.designsystem.Dimens
+import com.docvault.core.designsystem.LocalBrandColors
+import com.docvault.core.designsystem.PreviewSurface
+import com.docvault.core.designsystem.ThemePreviews
+import com.docvault.core.designsystem.component.DocVaultTopBar
+import com.docvault.core.designsystem.component.EmptyState
+import com.docvault.core.designsystem.component.INK_LINE_ALPHA
+import com.docvault.core.designsystem.component.LoadingContent
+import com.docvault.core.designsystem.component.RollingText
+import com.docvault.core.designsystem.component.RowsSkeleton
+import com.docvault.core.designsystem.component.inkBand
+import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
+import com.docvault.core.designsystem.component.rememberRollDirection
+import com.docvault.core.designsystem.numeralMedium
+import com.docvault.core.designsystem.tabularNumbers
+import com.docvault.feature.categories.ui.CategoryColors
+import com.docvault.feature.money.domain.MoneyTotals
+import com.docvault.feature.money.domain.TransactionKind
+import java.time.YearMonth
+import kotlin.math.abs
+
+/** How many of the month's transactions the tab lists before "See all". */
+private const val RECENT_ROWS = 10
+
+/** Room under the list for the FAB. */
+private val FabClearance = 88.dp
+
+/**
+ * The Money tab (section 17 part A): `‹ month ›`, the In · Out · Left summary on the navy band
+ * with the change from last month in words, "Where it went" (top five categories, then Other) and
+ * the month's latest transactions by day. Add opens quick add.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MoneyScreen(
+    onOpenTransaction: (Long) -> Unit,
+    onOpenList: (month: YearMonth, kind: TransactionKind?, categoryId: Long?) -> Unit,
+    onOpenDocument: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: MoneyViewModel = hiltViewModel(),
+    quickAdd: QuickAddViewModel = hiltViewModel(key = "money_quick_add"),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val scrollBehavior = rememberDocVaultTopBarScrollBehavior()
+    Scaffold(
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            DocVaultTopBar(
+                title = stringResource(R.string.money_title),
+                scrollBehavior = scrollBehavior,
+                actions = {
+                    IconButton(onClick = { onOpenList(state.month, null, null) }) {
+                        Icon(Icons.AutoMirrored.Outlined.List, contentDescription = stringResource(R.string.money_all_transactions))
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (state.enabled) {
+                ExtendedFloatingActionButton(
+                    onClick = { quickAdd.open() },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.money_add)) },
+                )
+            }
+        },
+    ) { padding ->
+        LoadingContent(
+            loading = state.isLoading,
+            skeleton = { RowsSkeleton(count = 6) },
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            if (!state.enabled) {
+                EmptyState(
+                    icon = ImageVector.vectorResource(R.drawable.ic_payments),
+                    title = stringResource(R.string.money_off_title),
+                    body = stringResource(R.string.money_off_body),
+                    actionLabel = stringResource(R.string.money_turn_on),
+                    onAction = viewModel::turnOn,
+                    modifier = Modifier.padding(top = 48.dp),
+                )
+            } else {
+                MoneyContent(
+                    state = state,
+                    onPrevious = viewModel::previousMonth,
+                    onNext = viewModel::nextMonth,
+                    onOpenTransaction = onOpenTransaction,
+                    onOpenList = onOpenList,
+                    onAdd = { quickAdd.open() },
+                )
+            }
+        }
+    }
+    QuickAddHost(quickAdd, onOpenDocument = onOpenDocument)
+}
+
+@Composable
+private fun MoneyContent(
+    state: MoneyUiState,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onOpenTransaction: (Long) -> Unit,
+    onOpenList: (YearMonth, TransactionKind?, Long?) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val edge = Modifier.padding(horizontal = Dimens.screenPadding)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = FabClearance),
+    ) {
+        item(key = "month") {
+            MonthSwitcher(
+                month = state.month,
+                canGoForward = state.canGoForward,
+                onPrevious = onPrevious,
+                onNext = onNext,
+                modifier = Modifier.padding(horizontal = Dimens.space4),
+            )
+        }
+        item(key = "summary") {
+            SummaryBand(
+                totals = state.totals,
+                previous = state.previousTotals,
+                month = state.month,
+                currencyCode = state.currencyCode,
+                modifier = edge.padding(top = Dimens.space8),
+            )
+        }
+        if (state.transactions.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(
+                    icon = ImageVector.vectorResource(R.drawable.ic_payments),
+                    title = stringResource(R.string.money_empty_title, MoneyText.monthName(state.month)),
+                    body = stringResource(R.string.money_empty_body),
+                    actionLabel = stringResource(R.string.money_add),
+                    onAction = onAdd,
+                    modifier = Modifier.padding(top = Dimens.space24),
+                )
+            }
+            return@LazyColumn
+        }
+        if (state.whereItWent.isNotEmpty()) {
+            item(key = "where_header") {
+                MoneySectionHeader(stringResource(R.string.money_where_it_went), edge.padding(top = Dimens.space16))
+            }
+            item(key = "where_bars") {
+                WhereItWent(
+                    bars = state.whereItWent,
+                    currencyCode = state.currencyCode,
+                    onOpen = { bar ->
+                        onOpenList(state.month, TransactionKind.EXPENSE, bar.categoryId.takeIf { !bar.isOther })
+                    },
+                    modifier = edge,
+                )
+            }
+        }
+        item(key = "recent_header") {
+            MoneySectionHeader(stringResource(R.string.money_recent), edge.padding(top = Dimens.space16)) {
+                TextButton(onClick = { onOpenList(state.month, null, null) }) { Text(stringResource(R.string.action_see_all)) }
+            }
+        }
+        val shown = state.transactions.take(RECENT_ROWS)
+        shown.groupBy { it.date }.forEach { (date, transactions) ->
+            item(key = "day_$date") { DayHeader(date, state.today, edge) }
+            transactions.forEachIndexed { index, transaction ->
+                item(key = "tx_${transaction.id}") {
+                    TransactionRow(
+                        transaction = transaction,
+                        onClick = { onOpenTransaction(transaction.id) },
+                        divider = index > 0,
+                        modifier = edge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * In · Out · Left on the navy band (section 16 ink), the numbers rolling when they change, and
+ * under them how this month's spending compares with last month's, in words.
+ */
+@Composable
+private fun SummaryBand(
+    totals: MoneyTotals,
+    previous: MoneyTotals,
+    month: YearMonth,
+    currencyCode: String,
+    modifier: Modifier = Modifier,
+) {
+    val brand = LocalBrandColors.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .inkBand()
+            .padding(horizontal = Dimens.cardPadding, vertical = Dimens.space16),
+        verticalArrangement = Arrangement.spacedBy(Dimens.space12),
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            SummaryStat(stringResource(R.string.money_in), totals.incomeMinor, currencyCode, Modifier.weight(1f))
+            StatDivider()
+            SummaryStat(stringResource(R.string.money_out), totals.expenseMinor, currencyCode, Modifier.weight(1f))
+            StatDivider()
+            SummaryStat(
+                label = stringResource(R.string.money_left),
+                minor = totals.leftMinor,
+                currencyCode = currencyCode,
+                modifier = Modifier.weight(1f),
+                negative = totals.leftMinor < 0,
+            )
+        }
+        comparison(totals, previous, month, currencyCode)?.let { text ->
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = brand.onInk.copy(alpha = 0.85f))
+        }
+    }
+}
+
+@Composable
+private fun SummaryStat(label: String, minor: Long, currencyCode: String, modifier: Modifier = Modifier, negative: Boolean = false) {
+    val brand = LocalBrandColors.current
+    val text = (if (negative) "−" else "") + MoneyText.amount(abs(minor), currencyCode)
+    Column(
+        modifier = modifier
+            .padding(horizontal = Dimens.space4)
+            .clearAndSetSemantics { contentDescription = "$label $text" },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = brand.onInk.copy(alpha = 0.75f))
+        RollingText(
+            text = text,
+            rollUp = rememberRollDirection(minor),
+            style = MaterialTheme.typography.titleMedium.tabularNumbers(),
+            color = brand.onInk,
+        )
+    }
+}
+
+@Composable
+private fun StatDivider() {
+    Box(
+        Modifier
+            .padding(horizontal = Dimens.space4)
+            .width(Dimens.hairline)
+            .height(32.dp)
+            .background(Color.White.copy(alpha = INK_LINE_ALPHA)),
+    )
+}
+
+/** "₹4,200 more spent than November" / "less" / "the same", or null without last month's spending. */
+@Composable
+private fun comparison(totals: MoneyTotals, previous: MoneyTotals, month: YearMonth, currencyCode: String): String? {
+    if (previous.expenseMinor == 0L) return null
+    val last = MoneyText.monthName(month.minusMonths(1))
+    val difference = totals.expenseMinor - previous.expenseMinor
+    val amount = MoneyText.amount(abs(difference), currencyCode)
+    return when {
+        difference > 0 -> stringResource(R.string.money_compare_more, amount, last)
+        difference < 0 -> stringResource(R.string.money_compare_less, amount, last)
+        else -> stringResource(R.string.money_compare_same, last)
+    }
+}
+
+/** Horizontal bars, longest = the biggest category; tap one for its transactions. */
+@Composable
+private fun WhereItWent(bars: List<CategoryBar>, currencyCode: String, onOpen: (CategoryBar) -> Unit, modifier: Modifier = Modifier) {
+    val max = bars.maxOf { it.totalMinor }.coerceAtLeast(1)
+    val otherName = stringResource(R.string.money_category_other_bar)
+    val noCategory = stringResource(R.string.money_no_category)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+        bars.forEach { bar ->
+            val name = when {
+                bar.isOther -> otherName
+                else -> bar.name ?: noCategory
+            }
+            val amount = MoneyText.amount(bar.totalMinor, currencyCode)
+            val color = bar.colorHex?.let(CategoryColors::parse) ?: MaterialTheme.colorScheme.outline
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(role = Role.Button, onClick = { onOpen(bar) })
+                    .heightIn(min = 48.dp)
+                    .padding(vertical = Dimens.space4)
+                    .semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MoneyCategoryIcon(if (bar.isOther) "more" else bar.iconKey, bar.colorHex, size = 32.dp)
+                Spacer(Modifier.width(Dimens.space12))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(amount, style = MaterialTheme.typography.bodyMedium.tabularNumbers())
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(bar.totalMinor.toFloat() / max)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(color),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@ThemePreviews
+@Composable
+private fun SummaryBandPreview() {
+    PreviewSurface {
+        Column(Modifier.padding(Dimens.screenPadding)) {
+            SummaryBand(
+                totals = MoneyTotals(incomeMinor = 8_500_000, expenseMinor = 4_230_000, transactionCount = 20),
+                previous = MoneyTotals(expenseMinor = 3_810_000),
+                month = YearMonth.of(2026, 12),
+                currencyCode = "INR",
+            )
+            WhereItWent(
+                bars = listOf(
+                    CategoryBar(1, "Rent", "home", "#00897B", 2_000_000),
+                    CategoryBar(2, "Groceries", "cart", "#43A047", 1_200_000),
+                    CategoryBar(3, "Food & dining", "restaurant", "#F57C00", 620_000),
+                    CategoryBar(null, null, null, null, 410_000, isOther = true),
+                ),
+                currencyCode = "INR",
+                onOpen = {},
+                modifier = Modifier.padding(top = Dimens.space16),
+            )
+        }
+    }
+}

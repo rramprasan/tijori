@@ -30,7 +30,10 @@ fun TabIcon.toImageVector(): ImageVector = when (this) {
     is TabIcon.Drawable -> ImageVector.vectorResource(id)
 }
 
-/** The four tabs shown in the bottom bar, in display order. */
+/**
+ * The tabs of the bottom bar, in display order. [MONEY] shows only while Money is turned on
+ * (section 17, D138); [visibleTabs] gives the ones to show.
+ */
 enum class TopLevelDestination(
     val route: Any,
     val routeClass: KClass<*>,
@@ -52,6 +55,13 @@ enum class TopLevelDestination(
         unselectedIcon = TabIcon.Drawable(R.drawable.ic_folder_outlined),
         labelRes = R.string.nav_documents,
     ),
+    MONEY(
+        route = MoneyRoute,
+        routeClass = MoneyRoute::class,
+        selectedIcon = TabIcon.Drawable(R.drawable.ic_payments_filled),
+        unselectedIcon = TabIcon.Drawable(R.drawable.ic_payments),
+        labelRes = R.string.nav_money,
+    ),
     REMINDERS(
         route = RemindersRoute,
         routeClass = RemindersRoute::class,
@@ -67,3 +77,7 @@ enum class TopLevelDestination(
         labelRes = R.string.nav_settings,
     ),
 }
+
+/** The tabs to show: all of them, or all but Money while it is off. */
+fun visibleTabs(moneyEnabled: Boolean): List<TopLevelDestination> =
+    TopLevelDestination.entries.filter { moneyEnabled || it != TopLevelDestination.MONEY }

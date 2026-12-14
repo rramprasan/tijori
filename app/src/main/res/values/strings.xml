@@ -777,4 +777,173 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="backup_cards_without_password">Without a password, card numbers are left out (only the last 4 digits are kept).</string>
     <string name="backup_cards_auth_title">Back up card numbers</string>
     <string name="backup_cards_auth_failed">Card numbers need your fingerprint or PIN to go into the backup. Try again, or back up without a password.</string>
+    <!-- Section 17: Money -->
+    <string name="nav_money">Money</string>
+    <string name="money_title">Money</string>
+    <string name="money_icon_restaurant">Food</string>
+    <string name="money_icon_bolt">Bills</string>
+    <string name="money_icon_bag">Shopping</string>
+    <string name="money_icon_bank">Bank</string>
+    <string name="money_icon_repeat">Subscription</string>
+    <string name="money_icon_flight">Travel</string>
+    <string name="money_icon_gift">Gift</string>
+    <string name="money_icon_more">Other</string>
+    <string name="money_icon_wallet">Wallet</string>
+    <string name="money_icon_store">Business</string>
+    <string name="money_icon_percent">Interest</string>
+    <string name="money_icon_refund">Refund</string>
+    <string name="money_icon_phone">Phone</string>
+    <string name="money_icon_payments">Salary</string>
+    <string name="money_account_type_cash">Cash</string>
+    <string name="money_account_type_bank">Bank</string>
+    <string name="money_account_type_upi">UPI</string>
+    <string name="money_account_type_card">Card</string>
+    <string name="money_today">Today</string>
+    <string name="money_yesterday">Yesterday</string>
+    <string name="money_kind_expense">Spent</string>
+    <string name="money_kind_income">Received</string>
+    <string name="money_kind_transfer">Moved</string>
+
+    <string name="money_account_add">Add a way to pay</string>
+    <string name="money_account_edit">Rename</string>
+    <string name="money_account_name">Name</string>
+    <string name="money_account_name_hint">e.g. Cash, HDFC savings, GPay</string>
+    <string name="money_account_error_blank">Enter a name</string>
+    <string name="money_account_error_taken">You already have one with this name</string>
+    <string name="money_account_type">Type</string>
+    <string name="money_account_new">New</string>
+    <string name="money_account_unknown">Removed</string>
+    <string name="money_account_card_removed">Card removed · kept for old entries</string>
+    <string name="money_account_archived">Hidden from quick add</string>
+    <string name="money_account_more">More for %1$s</string>
+    <string name="money_account_delete_title">Delete %1$s?</string>
+    <string name="money_account_delete_body_empty">It isn’t used by any entry.</string>
+    <plurals name="money_account_delete_body">
+        <item quantity="one">%d entry uses it. The entry stays, without a “Paid with”.</item>
+        <item quantity="other">%d entries use it. The entries stay, without a “Paid with”.</item>
+    </plurals>
+    <string name="money_accounts_note">These are only labels for how you paid. Tijori doesn’t track balances.</string>
+    <string name="money_move_up">Move %1$s up</string>
+    <string name="money_move_down">Move %1$s down</string>
+    <string name="money_rename">Rename</string>
+    <string name="money_archive">Hide from quick add</string>
+    <string name="money_unarchive">Show in quick add</string>
+
+    <string name="money_add_title">Add money</string>
+    <string name="money_edit_title">Edit entry</string>
+    <string name="money_amount">Amount</string>
+    <string name="money_amount_error">Enter an amount</string>
+    <string name="money_transfer_from">From</string>
+    <string name="money_transfer_to">To</string>
+    <string name="money_transfer_error_missing">Pick where it moved from and to</string>
+    <string name="money_transfer_error_same">From and To must be different</string>
+    <string name="money_transfer_between">%1$s → %2$s</string>
+    <string name="money_category">Category</string>
+    <string name="money_received_in">Received in</string>
+    <string name="money_paid_with">Paid with</string>
+    <string name="money_person">For</string>
+    <string name="money_person_none">No one</string>
+    <string name="money_note">Note</string>
+    <string name="money_date">Date</string>
+    <string name="money_date_pick">Pick a date</string>
+    <string name="money_receipt_title">Receipt · %1$s</string>
+    <string name="money_receipt_title_plain">Receipt</string>
+    <string name="money_linked_document">Linked document</string>
+    <string name="money_unlink_document">Unlink document</string>
+    <string name="money_add_receipt">Add receipt</string>
+    <string name="money_receipt">Receipt</string>
+    <plurals name="money_receipt_files">
+        <item quantity="one">%d file · saved as a Bills document</item>
+        <item quantity="other">%d files · saved as a Bills document</item>
+    </plurals>
+    <string name="money_remove_receipt">Remove receipt</string>
+    <string name="money_receipt_reading">Reading the receipt…</string>
+    <string name="money_receipt_suggestions">Found on the receipt</string>
+    <string name="money_use_amount">Use %1$s</string>
+    <string name="money_use_date">Use %1$s</string>
+    <string name="money_use_note">Note: %1$s</string>
+    <string name="money_save_add_another">Save &amp; add another</string>
+    <string name="money_no_category">No category</string>
+
+    <string name="money_month_previous">Previous month</string>
+    <string name="money_month_next">Next month</string>
+    <string name="money_all_transactions">All entries</string>
+    <string name="money_add">Add</string>
+    <string name="money_off_title">Money is off</string>
+    <string name="money_off_body">Turn it on to note what you spend and receive, next to your documents.</string>
+    <string name="money_turn_on">Turn on</string>
+    <string name="money_empty_title">Nothing in %1$s yet</string>
+    <string name="money_empty_body">Tap Add to note a payment. A receipt can come along as a document.</string>
+    <string name="money_where_it_went">Where it went</string>
+    <string name="money_recent">Recent</string>
+    <string name="money_in">In</string>
+    <string name="money_out">Out</string>
+    <string name="money_left">Left</string>
+    <string name="money_compare_more">%1$s more than %2$s</string>
+    <string name="money_compare_less">%1$s less than %2$s</string>
+    <string name="money_compare_same">Same as %1$s</string>
+    <string name="money_category_other_bar">Everything else</string>
+
+    <string name="money_transaction_deleted">Entry deleted</string>
+    <string name="money_search_hint">Search notes, shops, categories</string>
+    <string name="money_search_clear">Clear search</string>
+    <string name="money_list_empty_title">No entries this month</string>
+    <string name="money_list_empty_body">Entries you add show up here, newest first.</string>
+    <string name="money_list_empty_filtered_title">Nothing matches</string>
+    <string name="money_list_empty_filtered_body">Try another word or clear the filters.</string>
+    <string name="money_clear_filters">Clear filters</string>
+    <string name="money_filter_any_category">Any category</string>
+    <string name="money_filter_any_account">Any way to pay</string>
+    <string name="money_filter_all">All</string>
+    <plurals name="money_transaction_count">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
+    <string name="money_summary_out">Out %1$s</string>
+    <string name="money_summary_in">In %1$s</string>
+    <string name="money_delete_transaction">Delete entry</string>
+
+    <string name="money_transaction_not_found">Entry not found</string>
+    <string name="money_transaction_not_found_body">It may have been deleted.</string>
+    <string name="money_delete_title">Delete this entry?</string>
+    <string name="money_delete_body">The entry goes away. A linked document stays.</string>
+    <string name="money_not_set">Not set</string>
+    <string name="money_linked_document_open">Open linked document</string>
+
+    <string name="money_categories_title">Money categories</string>
+    <string name="money_category_add">Add category</string>
+    <string name="money_category_edit">Edit category</string>
+    <string name="money_categories_note">The order here is the order in quick add.</string>
+    <string name="money_category_delete_title">Delete %1$s?</string>
+    <string name="money_category_delete_body_empty">It isn’t used by any entry.</string>
+    <plurals name="money_category_delete_body">
+        <item quantity="one">%d entry uses it. The entry stays, with no category.</item>
+        <item quantity="other">%d entries use it. The entries stay, with no category.</item>
+    </plurals>
+    <string name="money_category_delete">Delete %1$s</string>
+    <string name="money_category_name">Name</string>
+    <string name="money_category_error_blank">Enter a name</string>
+    <string name="money_category_error_taken">You already have a category with this name</string>
+    <string name="money_category_icon">Icon</string>
+    <string name="money_category_color">Color</string>
+
+    <string name="settings_section_money">Money</string>
+    <string name="settings_money_track">Track money</string>
+    <string name="settings_money_track_on">Money tab, quick add and the Home card are on</string>
+    <string name="settings_money_track_off">Note what you spend and receive</string>
+    <plurals name="settings_money_accounts">
+        <item quantity="one">%d way to pay</item>
+        <item quantity="other">%d ways to pay</item>
+    </plurals>
+    <plurals name="settings_money_categories">
+        <item quantity="one">%d category</item>
+        <item quantity="other">%d categories</item>
+    </plurals>
+
+    <string name="home_money_spent">Spent this month</string>
+    <string name="home_money_prompt_title">Track money too?</string>
+    <string name="home_money_prompt_body">Note what you spend next to your bills and receipts. It stays off unless you turn it on.</string>
+    <string name="home_money_prompt_dismiss">Not now</string>
+    <string name="home_money_prompt_action">Turn on in Settings</string>
+    <string name="money_record_payment">Record payment</string>
 </resources>

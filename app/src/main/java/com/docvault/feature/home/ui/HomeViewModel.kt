@@ -2,6 +2,8 @@ package com.docvault.feature.home.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.docvault.core.datastore.SettingsRepository
+import com.docvault.core.util.Money
 import com.docvault.feature.cards.domain.Card
 import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.categories.domain.Category
@@ -10,17 +12,24 @@ import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.ExpiryStatus
+import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.people.domain.Person
 import com.docvault.feature.people.domain.PersonFilter
 import com.docvault.feature.people.domain.PersonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -43,6 +52,10 @@ data class HomeUiState(
     /** Family members (section 14); the person row shows only when there is at least one. */
     val people: List<Person> = emptyList(),
     val personFilter: PersonFilter = PersonFilter.Everyone,
+    /** Section 17: this month's spending ([personFilter]'s), while Money is on; null when it is off. */
+    val money: HomeMoney? = null,
+    /** Section 17, D138: "Track bills and EMIs too?" — once, while Money is off. */
+    val showMoneyPrompt: Boolean = false,
 ) {
     val categoriesById: Map<Long, Category> = categories.associateBy { it.id }
     val peopleById: Map<Long, Person> = people.associateBy { it.id }
@@ -54,12 +67,18 @@ data class HomeUiState(
     val expiringCount: Int = expiringSoon.size - expiredCount
 }
 
+/** Home's money card (section 17): spent this month, in Money's currency (D143). */
+data class HomeMoney(val spentMinor: Long, val currencyCode: String, val transactionCount: Int)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     categoryRepository: CategoryRepository,
     documentRepository: DocumentRepository,
     personRepository: PersonRepository,
     cardRepository: CardRepository,
+    private val settingsRepository: SettingsRepository,
+    moneyRepository: MoneyRepository,
 ) : ViewModel() {
 
     /** Whose documents Home shows (D102: this screen only, not saved; Everyone after a restart). */
@@ -80,6 +99,23 @@ class HomeViewModel @Inject constructor(
         ::Lookups,
     )
 
+    /** Money's card (on) or prompt (off, not dismissed yet), for Home's person filter. */
+    private val money: Flow<Pair<HomeMoney?, Boolean>> = combine(
+        settingsRepository.settings,
+        settingsRepository.moneyPromptDismissed,
+        personFilter,
+        ::Triple,
+    ).flatMapLatest { (settings, dismissed, filter) ->
+        if (settings.moneyEnabled) {
+            val currency = settings.defaultCurrency ?: Money.deviceCurrencyCode()
+            moneyRepository.observeTotals(YearMonth.now(), filter).map { totals ->
+                HomeMoney(totals.expenseMinor, currency, totals.transactionCount) to false
+            }
+        } else {
+            flowOf(null to !dismissed)
+        }
+    }
+
     /**
      * Everything is worked out from all documents (newest change first) in memory, so one person
      * filter applies to the stats, each list and the category counts alike. "Today" is read on
@@ -89,7 +125,8 @@ class HomeViewModel @Inject constructor(
         documentRepository.observeAll(),
         lookups,
         personFilter,
-    ) { all, (categories, covers, people, cards), requested ->
+        money,
+    ) { all, (categories, covers, people, cards), requested, (money, moneyPrompt) ->
         val today = LocalDate.now()
         val filter = requested.validIn(people)
         val documents = all.filter { filter.matches(it.personId) }
@@ -110,11 +147,18 @@ class HomeViewModel @Inject constructor(
             totalDocumentCount = all.size,
             people = people,
             personFilter = filter,
+            money = money,
+            showMoneyPrompt = moneyPrompt && all.isNotEmpty(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun setPersonFilter(filter: PersonFilter) {
         personFilter.value = filter
+    }
+
+    /** "Not now", or the prompt led to Settings: it doesn't come back (D138). */
+    fun dismissMoneyPrompt() {
+        viewModelScope.launch { settingsRepository.setMoneyPromptDismissed() }
     }
 
     private companion object {

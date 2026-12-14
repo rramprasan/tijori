@@ -11,6 +11,10 @@ data object HomeRoute
 @Serializable
 data object DocumentsRoute
 
+/** The Money tab (section 17), shown only while Settings → Money → "Track money" is on. */
+@Serializable
+data object MoneyRoute
+
 @Serializable
 data object RemindersRoute
 
@@ -73,3 +77,27 @@ data object LicensesRoute
 /** In-app viewer for one attachment (image or PDF). */
 @Serializable
 data class ViewerRoute(val attachmentId: Long)
+
+/**
+ * Money → All transactions (section 17), opened at [year] / [month] with an optional first filter:
+ * [kind] (a `TransactionKind` name) and [categoryId] ("Where it went").
+ */
+@Serializable
+data class TransactionListRoute(
+    val year: Int,
+    val month: Int,
+    val kind: String? = null,
+    val categoryId: Long? = null,
+)
+
+/** One money transaction (section 17). */
+@Serializable
+data class TransactionDetailRoute(val transactionId: Long)
+
+/** Settings → Money → Paid with (section 17, D139). */
+@Serializable
+data object MoneyAccountsRoute
+
+/** Settings → Money → Categories (section 17). */
+@Serializable
+data object MoneyCategoriesRoute
