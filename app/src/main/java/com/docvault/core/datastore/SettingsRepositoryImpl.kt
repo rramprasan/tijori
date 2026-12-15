@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.docvault.core.util.Money
+import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.reminders.domain.ReminderDefaults
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -42,6 +43,9 @@ class SettingsRepositoryImpl @Inject constructor(
                     ?.takeIf { it in ReminderDefaults.CARD_BILL_DAYS_CHOICES }
                     ?: defaults.cardBillDaysBefore,
                 moneyEnabled = prefs[KEY_MONEY_ENABLED] ?: defaults.moneyEnabled,
+                moneyDueDaysBefore = prefs[KEY_MONEY_DUE_DAYS]
+                    ?.takeIf { it in Commitment.REMIND_DAYS_CHOICES }
+                    ?: defaults.moneyDueDaysBefore,
             )
         }
         .distinctUntilChanged()
@@ -89,6 +93,11 @@ class SettingsRepositoryImpl @Inject constructor(
         dataStore.edit { it[KEY_MONEY_ENABLED] = enabled }
     }
 
+    override suspend fun setMoneyDueDaysBefore(days: Int) {
+        if (days !in Commitment.REMIND_DAYS_CHOICES) return
+        dataStore.edit { it[KEY_MONEY_DUE_DAYS] = days }
+    }
+
     override val moneyPromptDismissed: Flow<Boolean> =
         dataStore.data.map { it[KEY_MONEY_PROMPT_DISMISSED] == true }.distinctUntilChanged()
 
@@ -123,6 +132,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
         val KEY_OPENING_PLAYED_VERSION = intPreferencesKey("opening_played_version")
         val KEY_MONEY_ENABLED = booleanPreferencesKey("money_enabled")
+        val KEY_MONEY_DUE_DAYS = intPreferencesKey("money_due_days_before")
         val KEY_MONEY_PROMPT_DISMISSED = booleanPreferencesKey("money_prompt_dismissed")
     }
 }

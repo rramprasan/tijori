@@ -969,4 +969,23 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
         <item quantity="one">Already recorded %1$d time, last %2$s, %3$s</item>
         <item quantity="other">Already recorded %1$d times, last %2$s, %3$s</item>
     </plurals>
+    <!-- Section 17 part B: bills and subscriptions -->
+    <string name="money_due_today">Due today</string>
+    <string name="money_due_tomorrow">Due tomorrow</string>
+    <plurals name="money_due_in">
+        <item quantity="one">Due in %d day</item>
+        <item quantity="other">Due in %d days</item>
+    </plurals>
+    <string name="money_was_due">Was due on %1$s</string>
+    <plurals name="money_notification_summary">
+        <item quantity="one">%d bill to pay</item>
+        <item quantity="other">%d bills to pay</item>
+    </plurals>
+    <string name="money_notification_varies">Amount varies</string>
+    <string name="money_notification_debit">%1$s debits tomorrow. Keep the balance ready.</string>
+    <string name="money_notification_debit_varies">Debits tomorrow. The amount varies.</string>
+    <!-- App lock on: no titles and no amounts. -->
+    <string name="money_notification_debit_hidden">A payment debits tomorrow</string>
+    <string name="money_notification_due_hidden">You have bills to pay</string>
+    <string name="money_notification_public_text">You have a payment reminder</string>
 </resources>

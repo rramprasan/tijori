@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.docvault.core.datastore.AppSettings
 import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.datastore.ThemeMode
+import com.docvault.core.notifications.NotificationHelper
 import com.docvault.core.util.Money
 import com.docvault.feature.backup.domain.BackupRepository
 import com.docvault.feature.money.domain.MoneyRepository
@@ -59,6 +60,7 @@ class SettingsViewModel @Inject constructor(
     personRepository: PersonRepository,
     private val cardRepository: CardRepository,
     private val moneyRepository: MoneyRepository,
+    private val notificationHelper: NotificationHelper,
 ) : ViewModel() {
 
     /** Section 17: how many "Paid with" labels (in use) and money categories there are; null until loaded. */
@@ -155,7 +157,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setMoneyEnabled(enabled)
             // Turned on here: Home's "Track bills and EMIs too?" card has done its job.
-            if (enabled) settingsRepository.setMoneyPromptDismissed()
+            if (enabled) settingsRepository.setMoneyPromptDismissed() else notificationHelper.cancelMoney()
         }
     }
 

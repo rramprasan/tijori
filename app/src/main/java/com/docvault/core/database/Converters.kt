@@ -4,6 +4,7 @@ import androidx.room.TypeConverter
 import com.docvault.feature.cards.domain.CardNetwork
 import com.docvault.feature.cards.domain.CardType
 import com.docvault.feature.money.domain.AccountType
+import com.docvault.feature.money.domain.CommitmentFrequency
 import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.reminders.domain.ReminderRepeat
@@ -80,4 +81,11 @@ class Converters {
     @TypeConverter
     fun nameToTransactionKind(value: String?): TransactionKind? =
         value?.let { name -> TransactionKind.entries.firstOrNull { it.name == name } ?: TransactionKind.EXPENSE }
+
+    @TypeConverter
+    fun commitmentFrequencyToName(value: CommitmentFrequency?): String? = value?.name
+
+    @TypeConverter
+    fun nameToCommitmentFrequency(value: String?): CommitmentFrequency? =
+        value?.let { name -> CommitmentFrequency.entries.firstOrNull { it.name == name } ?: CommitmentFrequency.MONTHLY }
 }

@@ -24,6 +24,9 @@ import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.documents.data.AttachmentDao
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentDao
+import com.docvault.feature.money.data.CommitmentDao
+import com.docvault.feature.money.data.CommitmentEntity
+import com.docvault.feature.money.data.CommitmentSkipEntity
 import com.docvault.feature.money.data.MoneyAccountDao
 import com.docvault.feature.money.data.MoneyAccountEntity
 import com.docvault.feature.money.data.MoneyCategoryDao
@@ -32,6 +35,7 @@ import com.docvault.feature.money.data.MoneyDefaults
 import com.docvault.feature.money.data.MoneyTransactionDao
 import com.docvault.feature.money.data.MoneyTransactionEntity
 import com.docvault.feature.money.domain.AccountType
+import com.docvault.feature.money.domain.CommitmentFrequency
 import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.data.PersonDao
@@ -94,6 +98,7 @@ class BackupImporter @Inject constructor(
     private val moneyAccountDao: MoneyAccountDao,
     private val moneyCategoryDao: MoneyCategoryDao,
     private val moneyTransactionDao: MoneyTransactionDao,
+    private val commitmentDao: CommitmentDao,
     private val cardRepository: CardRepository,
     private val cardCipher: CardNumberCipher,
     private val reminderScheduler: ReminderScheduler,
@@ -280,6 +285,7 @@ class BackupImporter @Inject constructor(
                     oldDocumentIds = documentDao.getAllIds()
                     // Money first (section 17): its rows point at documents, people and each other.
                     moneyTransactionDao.deleteAll()
+                    commitmentDao.deleteAll() // Skipped dues go by cascade.
                     moneyAccountDao.deleteAll()
                     moneyCategoryDao.deleteAll()
                     documentDao.deleteAll() // Attachments and reminders go by cascade.
@@ -377,7 +383,7 @@ class BackupImporter @Inject constructor(
                     restoreBillReminder(documentId, entity.dueDay, billReminders[documentId], today)
                 }
 
-                val transactions = restoreMoney(data, mode, people, duplicateIds + documentIds)
+                val money = restoreMoney(data, mode, people, duplicateIds + documentIds)
 
                 BackupResult(
                     documents = documentIds.size,
@@ -385,7 +391,8 @@ class BackupImporter @Inject constructor(
                     skippedFiles = skippedFiles,
                     duplicates = duplicates,
                     categoriesAdded = categories.added,
-                    transactions = transactions,
+                    transactions = money.transactions,
+                    commitments = money.commitments,
                 )
             }
         } catch (e: Throwable) {
@@ -626,24 +633,29 @@ class BackupImporter @Inject constructor(
      *   none, so the seeds are put back instead. System categories ("emi", "insurance") always exist after.
      * - Merge: categories are matched by system key, then kind + name; labels by name (a card's
      *   label also by its card). Anything not found is added at the end.
+     * - Bills and subscriptions: see [restoreCommitments].
      * Transactions are added with mapped ids. In a merge one is left out when the same date, kind,
      * amount, category and note is already here (before the restore), or the same entry edited since:
-     * it keeps its creation time, and the phone's version stays (D160). Returns how many were added.
+     * it keeps its creation time, and the phone's version stays (D160). One that pays a due already
+     * paid here is left out too (D167): both phones recorded the same auto-debit.
      */
     private suspend fun restoreMoney(
         data: BackupData,
         mode: RestoreMode,
         people: Map<Long, Long>,
         documents: Map<Long, Long>,
-    ): Int {
+    ): RestoredMoney {
         val replace = mode == RestoreMode.REPLACE
-        val existingTransactions = HashSet<TransactionKey>()
-        val existingCreatedAt = HashSet<Instant>()
+        // What was here before the restore, by what makes a backup's transaction the same one -> its id.
+        val existingTransactions = HashMap<TransactionKey, Long>()
+        val existingCreatedAt = HashMap<Instant, Long>()
+        val existingPaidDues = HashSet<Pair<Long, YearMonth>>()
         if (!replace) {
             val names = moneyCategoryDao.getAll().associate { it.id to it.name }
             for (entity in moneyTransactionDao.getAll()) {
-                existingTransactions += TransactionKey.of(entity, names[entity.categoryId])
-                existingCreatedAt += entity.createdAt
+                existingTransactions.putIfAbsent(TransactionKey.of(entity, names[entity.categoryId]), entity.id)
+                existingCreatedAt.putIfAbsent(entity.createdAt, entity.id)
+                entity.paidDue()?.let { existingPaidDues += it }
             }
         }
 
@@ -706,6 +718,15 @@ class BackupImporter @Inject constructor(
             }
         }
 
+        val commitments = restoreCommitments(
+            backup = data.commitments,
+            replace = replace,
+            categories = categoryIds.filterValues { kinds[it] == MoneyKind.EXPENSE },
+            accounts = accountIds,
+            people = people,
+            documents = documents,
+        )
+
         // Transactions
         val categoryNames = moneyCategoryDao.getAll().associate { it.id to it.name }
         var added = 0
@@ -718,15 +739,93 @@ class BackupImporter @Inject constructor(
                     toAccountId = transaction.toAccountId?.let(accountIds::get),
                     personId = transaction.personId?.let(people::get),
                     documentId = transaction.documentId?.let(documents::get),
+                    commitmentId = transaction.commitmentId?.let(commitments.ids::get),
                 )
             } ?: continue
-            if (entity.createdAt in existingCreatedAt) continue
-            if (TransactionKey.of(entity, categoryNames[entity.categoryId]) in existingTransactions) continue
+            val here = existingCreatedAt[entity.createdAt]
+                ?: existingTransactions[TransactionKey.of(entity, categoryNames[entity.categoryId])]
+            if (here != null) {
+                // The bill was deleted here and came back with the backup: its payments get it again.
+                if (entity.commitmentId != null && entity.dueDate != null) {
+                    moneyTransactionDao.relinkCommitment(here, entity.commitmentId, entity.dueDate)
+                }
+                continue
+            }
+            if (entity.paidDue() in existingPaidDues) continue
             moneyTransactionDao.insert(entity)
             added++
         }
-        return added
+        return RestoredMoney(transactions = added, commitments = commitments.added)
     }
+
+    private class RestoredMoney(val transactions: Int, val commitments: Int)
+
+    private class CommitmentMapping(val ids: Map<Long, Long>, val added: Int)
+
+    /**
+     * Bills and subscriptions (format 5). Replace: as they are. Merge (D167): the same one is
+     * already here when it has the same creation time, or else the same title (any case), frequency
+     * and person; the phone's version stays, and each one here stands for one of the backup's at
+     * most. Skipped dues are added to it. Anything not found is added. Backup id → id here.
+     */
+    private suspend fun restoreCommitments(
+        backup: List<BackupCommitment>,
+        replace: Boolean,
+        categories: Map<Long, Long>,
+        accounts: Map<Long, Long>,
+        people: Map<Long, Long>,
+        documents: Map<Long, Long>,
+    ): CommitmentMapping {
+        val entities = LinkedHashMap<Long, CommitmentEntity>() // backup id -> row
+        for (commitment in backup) {
+            if (commitment.id in entities) continue
+            entities[commitment.id] = parseOrDamaged {
+                commitment.toEntityOrNull(
+                    title = commitment.title.trim().ifEmpty { context.getString(R.string.money_unnamed) },
+                    categoryId = commitment.categoryId?.let(categories::get),
+                    accountId = commitment.accountId?.let(accounts::get),
+                    personId = commitment.personId?.let(people::get),
+                    documentId = commitment.documentId?.let(documents::get),
+                )
+            } ?: continue
+        }
+
+        val ids = HashMap<Long, Long>()
+        val here = if (replace) mutableListOf() else commitmentDao.getAll().toMutableList()
+        fun match(isSame: (CommitmentEntity, CommitmentEntity) -> Boolean) {
+            for ((backupId, entity) in entities) {
+                if (backupId in ids) continue
+                val same = here.firstOrNull { isSame(it, entity) } ?: continue
+                ids[backupId] = same.id
+                here -= same
+            }
+        }
+        match { a, b -> a.createdAt == b.createdAt }
+        match { a, b -> CommitmentKey.of(a) == CommitmentKey.of(b) }
+
+        var added = 0
+        for ((backupId, entity) in entities) {
+            if (backupId in ids) continue
+            ids[backupId] = commitmentDao.insert(entity)
+            added++
+        }
+        for (commitment in backup) {
+            val id = ids[commitment.id] ?: continue
+            commitmentDao.insertSkips(commitment.skippedDues.map { CommitmentSkipEntity(id, parseOrDamaged { LocalDate.parse(it) }) })
+        }
+        return CommitmentMapping(ids, added)
+    }
+
+    /** The same bill (merge): title (any case), frequency and person ("School fees" of two children are two). */
+    private data class CommitmentKey(val title: String, val frequency: CommitmentFrequency, val personId: Long?) {
+        companion object {
+            fun of(entity: CommitmentEntity) = CommitmentKey(entity.title.trim().lowercase(), entity.frequency, entity.personId)
+        }
+    }
+
+    /** The due it pays: a commitment has at most one in a month (D162). */
+    private fun MoneyTransactionEntity.paidDue(): Pair<Long, YearMonth>? =
+        if (commitmentId != null && dueDate != null) commitmentId to YearMonth.from(dueDate) else null
 
     /** Puts back a system money category a backup didn't have: adopts one with its name, or adds it. */
     private suspend fun ensureSystemMoneyCategories() {

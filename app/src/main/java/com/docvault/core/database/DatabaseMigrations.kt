@@ -138,5 +138,26 @@ object DatabaseMigrations {
         }
     }
 
-    fun all(context: Context): Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(context), migration4To5(context))
+    /**
+     * 5 → 6 (section 17 part B, D161–D171): bills and subscriptions (`commitments`,
+     * `commitment_skips`), and which due a payment settles (`money_transactions.commitmentId`,
+     * a foreign key with `ON DELETE SET NULL`, and `.dueDate`). Both columns are added in place, as
+     * in 2 → 3, so every entry stays as it is. `commitments` comes first: the column refers to it.
+     */
+    val migration5To6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `commitments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `amountMinor` INTEGER, `isVariable` INTEGER NOT NULL, `currencyCode` TEXT NOT NULL, `frequency` TEXT NOT NULL, `anchorDate` INTEGER NOT NULL, `dueDay` INTEGER NOT NULL, `endDate` INTEGER, `categoryId` INTEGER, `accountId` INTEGER, `personId` INTEGER, `documentId` INTEGER, `autoDebit` INTEGER NOT NULL, `remindDaysBefore` INTEGER, `isActive` INTEGER NOT NULL, `autoRecordedThrough` INTEGER, `remindedOn` INTEGER, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`categoryId`) REFERENCES `money_categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`accountId`) REFERENCES `money_accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`personId`) REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_commitments_categoryId` ON `commitments` (`categoryId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_commitments_accountId` ON `commitments` (`accountId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_commitments_personId` ON `commitments` (`personId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_commitments_documentId` ON `commitments` (`documentId`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `commitment_skips` (`commitmentId` INTEGER NOT NULL, `dueDate` INTEGER NOT NULL, PRIMARY KEY(`commitmentId`, `dueDate`), FOREIGN KEY(`commitmentId`) REFERENCES `commitments`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("ALTER TABLE `money_transactions` ADD COLUMN `commitmentId` INTEGER REFERENCES `commitments`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL")
+            db.execSQL("ALTER TABLE `money_transactions` ADD COLUMN `dueDate` INTEGER")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_money_transactions_commitmentId` ON `money_transactions` (`commitmentId`)")
+        }
+    }
+
+    fun all(context: Context): Array<Migration> =
+        arrayOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(context), migration4To5(context), migration5To6)
 }

@@ -1,5 +1,6 @@
 package com.docvault.core.datastore
 
+import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.reminders.domain.ReminderDefaults
 import java.time.LocalTime
 
@@ -38,4 +39,9 @@ data class AppSettings(
      * card. Off by default; turning it off hides Money and keeps its data.
      */
     val moneyEnabled: Boolean = false,
+    /**
+     * "Remind me before a due" (section 17 part B, D165): one of [Commitment.REMIND_DAYS_CHOICES].
+     * A commitment can set its own days instead.
+     */
+    val moneyDueDaysBefore: Int = Commitment.REMIND_DAYS_BEFORE,
 )

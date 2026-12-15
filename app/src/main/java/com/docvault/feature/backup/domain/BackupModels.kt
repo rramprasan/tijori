@@ -70,6 +70,8 @@ data class BackupResult(
     val categoriesAdded: Int = 0,
     /** Money transactions written or restored (section 17). */
     val transactions: Int = 0,
+    /** Bills and subscriptions written or restored (section 17 part B). */
+    val commitments: Int = 0,
 )
 
 /** A backup or restore running in the background (or just finished). */

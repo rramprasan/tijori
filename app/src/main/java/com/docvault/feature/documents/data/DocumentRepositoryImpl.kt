@@ -19,6 +19,7 @@ import com.docvault.feature.documents.domain.AttachmentImportResult
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentDetails
 import com.docvault.feature.documents.domain.DocumentRepository
+import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.MoneyAccountDao
 import com.docvault.feature.money.data.MoneyTransactionDao
 import com.docvault.feature.people.data.PersonDao
@@ -58,6 +59,7 @@ class DocumentRepositoryImpl @Inject constructor(
     private val cardDao: CardDao,
     private val moneyAccountDao: MoneyAccountDao,
     private val moneyTransactionDao: MoneyTransactionDao,
+    private val commitmentDao: CommitmentDao,
 ) : DocumentRepository {
 
     /** Rows of documents deleted with Undo still possible, by document id (process memory only). */
@@ -71,6 +73,7 @@ class DocumentRepositoryImpl @Inject constructor(
         /** Section 17: what the delete unlinks (`ON DELETE SET NULL`). */
         val moneyLabelId: Long?,
         val transactionIds: List<Long>,
+        val commitmentIds: List<Long>,
     )
 
     override fun observeAll(): Flow<List<Document>> = documentDao.observeAll().mapToDomain()
@@ -203,6 +206,7 @@ class DocumentRepositoryImpl @Inject constructor(
                 cardDao.getByDocument(id),
                 moneyAccountDao.getByCard(id)?.id,
                 moneyTransactionDao.idsByDocument(id),
+                commitmentDao.idsByDocument(id),
             )
             documentDao.deleteById(id)
             copy
@@ -239,9 +243,10 @@ class DocumentRepositoryImpl @Inject constructor(
                 snapshot.reminders.forEach { reminderDao.insert(it) }
                 // Section 13: the card details (sealed number included) come back as they were.
                 snapshot.card?.let { cardDao.upsert(it) }
-                // Section 17: so do the links from its "Paid with" label and money entries.
+                // Section 17: so do the links from its "Paid with" label, money entries and bills.
                 snapshot.moneyLabelId?.let { moneyAccountDao.relinkCard(it, id) }
                 snapshot.transactionIds.forEach { moneyTransactionDao.relinkDocument(it, id) }
+                snapshot.commitmentIds.forEach { commitmentDao.relinkDocument(it, id) }
             }
             true
         } catch (e: CancellationException) {

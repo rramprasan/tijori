@@ -4,15 +4,19 @@ import com.docvault.core.util.CardNumberFormat
 import com.docvault.core.util.Money
 import com.docvault.feature.cards.data.CardDetailsEntity
 import com.docvault.feature.cards.domain.Card
+import com.docvault.feature.cards.domain.CardBillDates
 import com.docvault.feature.cards.domain.CardNetwork
 import com.docvault.feature.cards.domain.CardType
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentEntity
+import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.MoneyAccountEntity
 import com.docvault.feature.money.data.MoneyCategoryEntity
 import com.docvault.feature.money.data.MoneyTransactionEntity
 import com.docvault.feature.money.domain.AccountType
+import com.docvault.feature.money.domain.Commitment
+import com.docvault.feature.money.domain.CommitmentFrequency
 import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.data.PersonEntity
@@ -23,6 +27,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * The backup zip (D42):
@@ -41,9 +46,11 @@ internal object BackupFormat {
      * 2: family members (`people`, `BackupDocument.personId`; section 14).
      * 3: cards (`cards`, `BackupCategory.systemKey`; section 13).
      * 4: money (`moneyAccounts`, `moneyCategories`, `moneyTransactions`; section 17 part A).
-     * Versions 1 to 3 still restore.
+     * 5: bills and subscriptions (`commitments`, `BackupMoneyTransaction.commitmentId` and `.dueDate`;
+     *    section 17 part B).
+     * Versions 1 to 4 still restore.
      */
-    const val FORMAT_VERSION = 4
+    const val FORMAT_VERSION = 5
 
     const val MANIFEST_ENTRY = "manifest.json"
     const val DATA_ENTRY = "data.json"
@@ -81,6 +88,8 @@ internal data class BackupManifest(
     val cardCount: Int = 0,
     /** Money transactions (format 4; 0 in older backups). */
     val moneyTransactionCount: Int = 0,
+    /** Bills and subscriptions (format 5; 0 in older backups). */
+    val commitmentCount: Int = 0,
     /** Plaintext bytes of all files in the backup (restore checks free space with it). */
     val fileBytes: Long,
 )
@@ -99,6 +108,8 @@ internal data class BackupData(
     val moneyAccounts: List<BackupMoneyAccount> = emptyList(),
     val moneyCategories: List<BackupMoneyCategory> = emptyList(),
     val moneyTransactions: List<BackupMoneyTransaction> = emptyList(),
+    /** Format 5 (section 17 part B). Empty in older backups. */
+    val commitments: List<BackupCommitment> = emptyList(),
 )
 
 @Serializable
@@ -231,6 +242,36 @@ internal data class BackupMoneyTransaction(
     val note: String? = null,
     val createdAt: String,
     val updatedAt: String,
+    /** The bill it pays and the due it settles (format 5). */
+    val commitmentId: Long? = null,
+    val dueDate: String? = null,
+)
+
+/** A bill or subscription (format 5). Ids are backup ids of the rows they point at; null = none. */
+@Serializable
+internal data class BackupCommitment(
+    val id: Long,
+    val title: String,
+    /** Minor units (D6); null when it varies. */
+    val amount: Long? = null,
+    val isVariable: Boolean = false,
+    val currency: String,
+    val frequency: String,
+    val anchorDate: String,
+    val dueDay: Int,
+    val endDate: String? = null,
+    val categoryId: Long? = null,
+    val accountId: Long? = null,
+    val personId: Long? = null,
+    val documentId: Long? = null,
+    val autoDebit: Boolean = false,
+    val remindDaysBefore: Int? = null,
+    val isActive: Boolean = true,
+    val autoRecordedThrough: String? = null,
+    val remindedOn: String? = null,
+    /** Due dates the user skipped. */
+    val skippedDues: List<String> = emptyList(),
+    val createdAt: String,
 )
 
 @Serializable
@@ -379,6 +420,31 @@ internal fun MoneyTransactionEntity.toBackup() = BackupMoneyTransaction(
     note = note,
     createdAt = createdAt.toString(),
     updatedAt = updatedAt.toString(),
+    commitmentId = commitmentId,
+    dueDate = dueDate?.toString(),
+)
+
+internal fun CommitmentEntity.toBackup(skippedDues: List<LocalDate>) = BackupCommitment(
+    id = id,
+    title = title,
+    amount = amountMinor,
+    isVariable = isVariable,
+    currency = currencyCode,
+    frequency = frequency.name,
+    anchorDate = anchorDate.toString(),
+    dueDay = dueDay,
+    endDate = endDate?.toString(),
+    categoryId = categoryId,
+    accountId = accountId,
+    personId = personId,
+    documentId = documentId,
+    autoDebit = autoDebit,
+    remindDaysBefore = remindDaysBefore,
+    isActive = isActive,
+    autoRecordedThrough = autoRecordedThrough?.toString(),
+    remindedOn = remindedOn?.toString(),
+    skippedDues = skippedDues.map(LocalDate::toString),
+    createdAt = createdAt.toString(),
 )
 
 /** Null for a kind this version doesn't know (skipped rather than failing the restore). */
@@ -398,6 +464,7 @@ internal fun BackupMoneyTransaction.toEntityOrNull(
     toAccountId: Long?,
     personId: Long?,
     documentId: Long?,
+    commitmentId: Long?,
 ): MoneyTransactionEntity? {
     val kind = TransactionKind.entries.firstOrNull { it.name == kind } ?: return null
     if (amount <= 0) return null
@@ -417,5 +484,44 @@ internal fun BackupMoneyTransaction.toEntityOrNull(
         note = note?.trim()?.takeIf { it.isNotEmpty() },
         createdAt = Instant.parse(createdAt),
         updatedAt = Instant.parse(updatedAt),
+        commitmentId = commitmentId.takeIf { dueDate != null },
+        dueDate = dueDate?.let(LocalDate::parse),
+    )
+}
+
+/**
+ * The commitment with the ids already mapped to this phone's, or null for a frequency or currency
+ * this version doesn't know (skipped rather than failing the restore; its payments stay).
+ */
+internal fun BackupCommitment.toEntityOrNull(
+    title: String,
+    categoryId: Long?,
+    accountId: Long?,
+    personId: Long?,
+    documentId: Long?,
+): CommitmentEntity? {
+    val frequency = CommitmentFrequency.entries.firstOrNull { it.name == frequency } ?: return null
+    val currency = Money.currencyOrNull(currency)?.currencyCode ?: return null
+    require(dueDay in 1..31) { "Bad due day" }
+    val amount = amount?.takeIf { it > 0 }
+    return CommitmentEntity(
+        title = title,
+        amountMinor = amount,
+        isVariable = isVariable || amount == null,
+        currencyCode = currency,
+        frequency = frequency,
+        anchorDate = CardBillDates.dueIn(YearMonth.from(LocalDate.parse(anchorDate)), dueDay),
+        dueDay = dueDay,
+        endDate = endDate?.let(LocalDate::parse),
+        categoryId = categoryId,
+        accountId = accountId,
+        personId = personId,
+        documentId = documentId,
+        autoDebit = autoDebit,
+        remindDaysBefore = remindDaysBefore?.coerceIn(0, Commitment.MAX_REMIND_DAYS_BEFORE),
+        isActive = isActive,
+        autoRecordedThrough = autoRecordedThrough?.let(LocalDate::parse),
+        remindedOn = remindedOn?.let(LocalDate::parse),
+        createdAt = Instant.parse(createdAt),
     )
 }

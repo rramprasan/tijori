@@ -129,6 +129,91 @@ interface MoneyCategoryDao {
 }
 
 @Dao
+interface CommitmentDao {
+
+    @Query(
+        """
+        SELECT c.*, k.name AS categoryName, k.iconKey AS categoryIconKey, k.colorHex AS categoryColorHex,
+            a.name AS accountName, p.name AS personName, d.title AS documentTitle
+        FROM commitments c
+        LEFT JOIN money_categories k ON k.id = c.categoryId
+        LEFT JOIN money_accounts a ON a.id = c.accountId
+        LEFT JOIN people p ON p.id = c.personId
+        LEFT JOIN documents d ON d.id = c.documentId
+        ORDER BY c.isActive DESC, c.title COLLATE NOCASE, c.id
+        """,
+    )
+    fun observeAll(): Flow<List<CommitmentRow>>
+
+    @Query(
+        """
+        SELECT c.*, k.name AS categoryName, k.iconKey AS categoryIconKey, k.colorHex AS categoryColorHex,
+            a.name AS accountName, p.name AS personName, d.title AS documentTitle
+        FROM commitments c
+        LEFT JOIN money_categories k ON k.id = c.categoryId
+        LEFT JOIN money_accounts a ON a.id = c.accountId
+        LEFT JOIN people p ON p.id = c.personId
+        LEFT JOIN documents d ON d.id = c.documentId
+        ORDER BY c.id
+        """,
+    )
+    suspend fun getAllRows(): List<CommitmentRow>
+
+    @Query("SELECT * FROM commitments WHERE id = :id")
+    suspend fun getById(id: Long): CommitmentEntity?
+
+    @Query("SELECT * FROM commitments ORDER BY id")
+    suspend fun getAll(): List<CommitmentEntity>
+
+    @Query("SELECT COUNT(*) FROM commitments WHERE currencyCode = :currencyCode")
+    suspend fun countByCurrency(currencyCode: String): Int
+
+    @Query("SELECT * FROM commitments WHERE currencyCode = :currencyCode")
+    suspend fun getByCurrency(currencyCode: String): List<CommitmentEntity>
+
+    @Query("SELECT id FROM commitments WHERE documentId = :documentId")
+    suspend fun idsByDocument(documentId: Long): List<Long>
+
+    /** Undo of a document delete. Leaves out one that got another document meanwhile. */
+    @Query("UPDATE commitments SET documentId = :documentId WHERE id = :id AND documentId IS NULL")
+    suspend fun relinkDocument(id: Long, documentId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(commitment: CommitmentEntity): Long
+
+    @Update
+    suspend fun update(commitment: CommitmentEntity)
+
+    @Query("UPDATE commitments SET isActive = :isActive WHERE id = :id")
+    suspend fun setActive(id: Long, isActive: Boolean)
+
+    @Query("UPDATE commitments SET autoRecordedThrough = :day WHERE id = :id")
+    suspend fun setAutoRecordedThrough(id: Long, day: LocalDate)
+
+    @Query("UPDATE commitments SET remindedOn = :day WHERE id IN (:ids)")
+    suspend fun setRemindedOn(ids: Collection<Long>, day: LocalDate)
+
+    /** Its payments stay, with no commitment (`ON DELETE SET NULL`); its skips go (`CASCADE`). */
+    @Query("DELETE FROM commitments WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM commitments")
+    suspend fun deleteAll()
+
+    @Query("SELECT * FROM commitment_skips ORDER BY commitmentId, dueDate")
+    fun observeSkips(): Flow<List<CommitmentSkipEntity>>
+
+    @Query("SELECT * FROM commitment_skips ORDER BY commitmentId, dueDate")
+    suspend fun getAllSkips(): List<CommitmentSkipEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSkips(skips: List<CommitmentSkipEntity>)
+
+    @Query("DELETE FROM commitment_skips WHERE commitmentId = :commitmentId AND dueDate = :dueDate")
+    suspend fun deleteSkip(commitmentId: Long, dueDate: LocalDate)
+}
+
+@Dao
 interface MoneyTransactionDao {
 
     @Query(
@@ -196,6 +281,17 @@ interface MoneyTransactionDao {
     /** Undo of a document delete. Leaves out one that got another document meanwhile. */
     @Query("UPDATE money_transactions SET documentId = :documentId WHERE id = :id AND documentId IS NULL")
     suspend fun relinkDocument(id: Long, documentId: Long)
+
+    /** The payments that settle a due of a commitment (part B). */
+    @Query("SELECT * FROM money_transactions WHERE commitmentId IS NOT NULL AND dueDate IS NOT NULL")
+    fun observeDuePayments(): Flow<List<MoneyTransactionEntity>>
+
+    @Query("SELECT * FROM money_transactions WHERE commitmentId IS NOT NULL AND dueDate IS NOT NULL")
+    suspend fun getDuePayments(): List<MoneyTransactionEntity>
+
+    /** Restore (merge): a payment whose commitment was deleted here and came back with the backup. */
+    @Query("UPDATE money_transactions SET commitmentId = :commitmentId, dueDate = :dueDate WHERE id = :id AND commitmentId IS NULL")
+    suspend fun relinkCommitment(id: Long, commitmentId: Long, dueDate: LocalDate)
 
     @Query("SELECT * FROM money_transactions ORDER BY id")
     suspend fun getAll(): List<MoneyTransactionEntity>

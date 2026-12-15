@@ -31,6 +31,9 @@ interface SettingsRepository {
     /** Section 17: shows or hides Money (the data stays). */
     suspend fun setMoneyEnabled(enabled: Boolean)
 
+    /** Section 17 part B: days before a bill is due for its reminder; values outside the choices are ignored. */
+    suspend fun setMoneyDueDaysBefore(days: Int)
+
     /** True once Home's "Track bills and EMIs too?" card was dismissed or used (D138: shown once). */
     val moneyPromptDismissed: Flow<Boolean>
 

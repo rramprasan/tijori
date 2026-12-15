@@ -196,7 +196,8 @@ fun DocVaultNavHost(
     }
 
     // A tapped reminder notification: the document (Back returns to where the user was), or the
-    // edit screen on top of it for "Mark as renewed"; the group summary opens the Reminders tab.
+    // edit screen on top of it for "Mark as renewed"; the group summary opens the Reminders tab,
+    // a bill's the Money tab.
     LaunchedEffect(notificationTargets) {
         notificationTargets.collect { target ->
             when (target) {
@@ -205,6 +206,7 @@ fun DocVaultNavHost(
                     if (target.edit) navController.navigate(DocumentEditRoute(documentId = target.documentId))
                 }
                 NotificationTarget.Reminders -> navController.navigateToTopLevel(TopLevelDestination.REMINDERS)
+                NotificationTarget.Money -> navController.navigateToTopLevel(TopLevelDestination.MONEY)
                 NotificationTarget.Backup -> navController.navigate(BackupRoute) { launchSingleTop = true }
             }
         }

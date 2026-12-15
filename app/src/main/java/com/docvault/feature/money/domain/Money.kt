@@ -78,6 +78,8 @@ data class MoneyCategory(
  * @property accountId paid with (expense), received in (income) or moved from (transfer).
  * @property toAccountId transfers only: moved to.
  * @property documentId a linked receipt, bill or loan document.
+ * @property commitmentId the bill or subscription this pays (part B), with [dueDate] the due it
+ *   settles. Set when the payment is added; editing it later keeps both.
  */
 data class MoneyTransaction(
     val id: Long = 0,
@@ -91,6 +93,8 @@ data class MoneyTransaction(
     val personId: Long? = null,
     val documentId: Long? = null,
     val note: String? = null,
+    val commitmentId: Long? = null,
+    val dueDate: LocalDate? = null,
     val createdAt: Instant = Instant.EPOCH,
     val updatedAt: Instant = Instant.EPOCH,
     val categoryName: String? = null,

@@ -14,11 +14,15 @@ sealed interface NotificationTarget {
     /** The Backup & restore screen (backup progress, results, monthly reminder). */
     data object Backup : NotificationTarget
 
+    /** The Money tab (bills that are due, section 17 part B). */
+    data object Money : NotificationTarget
+
     companion object {
         internal const val ACTION_OPEN_DOCUMENT = "com.docvault.action.OPEN_DOCUMENT"
         internal const val ACTION_RENEW_DOCUMENT = "com.docvault.action.RENEW_DOCUMENT"
         internal const val ACTION_OPEN_REMINDERS = "com.docvault.action.OPEN_REMINDERS"
         internal const val ACTION_OPEN_BACKUP = "com.docvault.action.OPEN_BACKUP"
+        internal const val ACTION_OPEN_MONEY = "com.docvault.action.OPEN_MONEY"
         internal const val EXTRA_DOCUMENT_ID = "com.docvault.extra.DOCUMENT_ID"
 
         /** The target of an intent built by [NotificationHelper], or null for any other intent. */
@@ -29,6 +33,7 @@ sealed interface NotificationTarget {
             }
             ACTION_OPEN_REMINDERS -> Reminders
             ACTION_OPEN_BACKUP -> Backup
+            ACTION_OPEN_MONEY -> Money
             else -> null
         }
     }

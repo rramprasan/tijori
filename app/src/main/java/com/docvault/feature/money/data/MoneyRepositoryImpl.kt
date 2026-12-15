@@ -33,6 +33,7 @@ class MoneyRepositoryImpl @Inject constructor(
     private val accountDao: MoneyAccountDao,
     private val categoryDao: MoneyCategoryDao,
     private val transactionDao: MoneyTransactionDao,
+    private val commitmentDao: CommitmentDao,
     private val documentDao: DocumentDao,
     private val cardDao: CardDao,
     private val personDao: PersonDao,
@@ -170,7 +171,11 @@ class MoneyRepositoryImpl @Inject constructor(
         } else {
             val stored = transactionDao.getById(transaction.id)
                 ?: throw IllegalArgumentException("Transaction ${transaction.id} no longer exists")
-            transactionDao.update(clean.toEntity(createdAt = stored.createdAt, updatedAt = now))
+            // The due it settles isn't part of the edit form: an edit never turns that due unpaid.
+            transactionDao.update(
+                clean.toEntity(createdAt = stored.createdAt, updatedAt = now)
+                    .copy(commitmentId = stored.commitmentId, dueDate = stored.dueDate),
+            )
             stored.id
         }
     }
@@ -184,13 +189,14 @@ class MoneyRepositoryImpl @Inject constructor(
     override suspend fun restoreTransaction(transaction: MoneyTransaction) {
         database.withTransaction {
             if (transactionDao.getById(transaction.id) != null) return@withTransaction
-            // Rows deleted since (a category, a label, a person, a document) are dropped, not restored.
+            // Rows deleted since (a category, a label, a person, a document, a bill) are dropped, not restored.
             val entity = transaction.toEntity(createdAt = transaction.createdAt, updatedAt = transaction.updatedAt).copy(
                 categoryId = transaction.categoryId?.takeIf { categoryDao.getById(it) != null },
                 accountId = transaction.accountId?.takeIf { accountDao.getById(it) != null },
                 toAccountId = transaction.toAccountId?.takeIf { accountDao.getById(it) != null },
                 personId = transaction.personId?.takeIf { personDao.getById(it) != null },
                 documentId = transaction.documentId?.takeIf { documentDao.getById(it) != null },
+                commitmentId = transaction.commitmentId?.takeIf { commitmentDao.getById(it) != null },
             )
             transactionDao.insert(entity)
         }
@@ -202,6 +208,7 @@ class MoneyRepositoryImpl @Inject constructor(
     private suspend fun checked(transaction: MoneyTransaction): MoneyTransaction {
         require(transaction.amountMinor > 0) { "Amount must be more than 0" }
         val currency = requireNotNull(Money.currencyOrNull(transaction.currencyCode)) { "Unknown currency ${transaction.currencyCode}" }
+        require(transaction.commitmentId == null || transaction.dueDate != null) { "A bill's payment needs the due it settles" }
         val note = transaction.note?.trim()?.takeIf { it.isNotEmpty() }
         return when (transaction.kind) {
             TransactionKind.TRANSFER -> {
@@ -225,19 +232,27 @@ class MoneyRepositoryImpl @Inject constructor(
 
     // --- Currency ---
 
-    override suspend fun countInCurrency(currencyCode: String): Int = transactionDao.countByCurrency(currencyCode)
+    override suspend fun countInCurrency(currencyCode: String): Int =
+        transactionDao.countByCurrency(currencyCode) + commitmentDao.countByCurrency(currencyCode)
 
     override suspend fun relabelCurrency(from: String, to: String) {
         val target = requireNotNull(Money.currencyOrNull(to)) { "Unknown currency $to" }.currencyCode
         database.withTransaction {
             val now = Instant.now()
             for (entity in transactionDao.getByCurrency(from)) {
-                // Through the typed form, as currencies differ in decimals (¥ has none). At least 1: never 0.
-                val amount = Money.parseToMinor(Money.toInput(entity.amountMinor, from), target) ?: continue
-                transactionDao.update(entity.copy(currencyCode = target, amountMinor = amount.coerceAtLeast(1), updatedAt = now))
+                val amount = relabeled(entity.amountMinor, from, target) ?: continue
+                transactionDao.update(entity.copy(currencyCode = target, amountMinor = amount, updatedAt = now))
+            }
+            for (entity in commitmentDao.getByCurrency(from)) {
+                val amount = entity.amountMinor?.let { relabeled(it, from, target) ?: continue }
+                commitmentDao.update(entity.copy(currencyCode = target, amountMinor = amount))
             }
         }
     }
+
+    /** Through the typed form, as currencies differ in decimals (¥ has none). At least 1: never 0. */
+    private fun relabeled(amountMinor: Long, from: String, to: String): Long? =
+        Money.parseToMinor(Money.toInput(amountMinor, from), to)?.coerceAtLeast(1)
 
     // --- Summaries ---
 

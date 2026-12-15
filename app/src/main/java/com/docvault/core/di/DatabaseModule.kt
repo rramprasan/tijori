@@ -20,10 +20,13 @@ import com.docvault.feature.documents.data.DocumentRepositoryImpl
 import com.docvault.feature.documents.data.PendingFilesRepositoryImpl
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.PendingFilesRepository
+import com.docvault.feature.money.data.CommitmentDao
+import com.docvault.feature.money.data.CommitmentRepositoryImpl
 import com.docvault.feature.money.data.MoneyAccountDao
 import com.docvault.feature.money.data.MoneyCategoryDao
 import com.docvault.feature.money.data.MoneyRepositoryImpl
 import com.docvault.feature.money.data.MoneyTransactionDao
+import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.people.data.PersonDao
 import com.docvault.feature.people.data.PersonRepositoryImpl
@@ -93,6 +96,9 @@ object DatabaseModule {
 
     @Provides
     fun provideMoneyTransactionDao(db: AppDatabase): MoneyTransactionDao = db.moneyTransactionDao()
+
+    @Provides
+    fun provideCommitmentDao(db: AppDatabase): CommitmentDao = db.commitmentDao()
 }
 
 /** Binds repository interfaces (domain) to their implementations (data: Room, DataStore). */
@@ -151,4 +157,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindMoneyRepository(impl: MoneyRepositoryImpl): MoneyRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCommitmentRepository(impl: CommitmentRepositoryImpl): CommitmentRepository
 }

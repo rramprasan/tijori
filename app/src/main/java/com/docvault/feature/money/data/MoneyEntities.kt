@@ -8,6 +8,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.money.domain.AccountType
+import com.docvault.feature.money.domain.CommitmentFrequency
 import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.data.PersonEntity
@@ -67,8 +68,93 @@ data class MoneyCategoryEntity(
 )
 
 /**
+ * A bill or subscription that comes back (section 17 part B, Room v6). Its dues are worked out
+ * (MoneyDues), never stored. Every link is `ON DELETE SET NULL`, as for transactions.
+ */
+@Entity(
+    tableName = "commitments",
+    foreignKeys = [
+        ForeignKey(
+            entity = MoneyCategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+        ForeignKey(
+            entity = MoneyAccountEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["accountId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+        ForeignKey(
+            entity = PersonEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["personId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+        ForeignKey(
+            entity = DocumentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["documentId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [
+        Index(value = ["categoryId"]),
+        Index(value = ["accountId"]),
+        Index(value = ["personId"]),
+        Index(value = ["documentId"]),
+    ],
+)
+data class CommitmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    /** > 0, minor units (D6); an estimate or null when [isVariable]. */
+    val amountMinor: Long?,
+    val isVariable: Boolean,
+    /** ISO 4217 (D166). */
+    val currencyCode: String,
+    val frequency: CommitmentFrequency,
+    /** The first due; always the [dueDay] of its month. */
+    val anchorDate: LocalDate,
+    /** 1–31; shorter months use their last day. */
+    val dueDay: Int,
+    val endDate: LocalDate?,
+    val categoryId: Long?,
+    val accountId: Long?,
+    val personId: Long?,
+    val documentId: Long?,
+    val autoDebit: Boolean,
+    val remindDaysBefore: Int?,
+    val isActive: Boolean,
+    /** Dues up to this day are never recorded by themselves (again). */
+    val autoRecordedThrough: LocalDate?,
+    /** The last day a reminder was shown (D163). */
+    val remindedOn: LocalDate?,
+    val createdAt: Instant,
+)
+
+/** A due the user skipped (D161). Goes with its commitment. */
+@Entity(
+    tableName = "commitment_skips",
+    primaryKeys = ["commitmentId", "dueDate"],
+    foreignKeys = [
+        ForeignKey(
+            entity = CommitmentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["commitmentId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class CommitmentSkipEntity(
+    val commitmentId: Long,
+    val dueDate: LocalDate,
+)
+
+/**
  * One income, expense or transfer. Every link is `ON DELETE SET NULL`: deleting a category, a
- * label, a family member or a document never deletes money records.
+ * label, a family member, a document or a commitment never deletes money records.
  */
 @Entity(
     tableName = "money_transactions",
@@ -103,6 +189,12 @@ data class MoneyCategoryEntity(
             childColumns = ["documentId"],
             onDelete = ForeignKey.SET_NULL,
         ),
+        ForeignKey(
+            entity = CommitmentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["commitmentId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
     ],
     indices = [
         Index(value = ["date"]),
@@ -111,6 +203,7 @@ data class MoneyCategoryEntity(
         Index(value = ["toAccountId"]),
         Index(value = ["personId"]),
         Index(value = ["documentId"]),
+        Index(value = ["commitmentId"]),
     ],
 )
 data class MoneyTransactionEntity(
@@ -129,6 +222,9 @@ data class MoneyTransactionEntity(
     val note: String?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    /** The bill or subscription this pays (part B, Room v6), and which of its dues. */
+    val commitmentId: Long? = null,
+    val dueDate: LocalDate? = null,
 )
 
 /** Query result: a transaction with the names it points at. */
@@ -139,6 +235,17 @@ data class MoneyTransactionRow(
     val categoryColorHex: String?,
     val accountName: String?,
     val toAccountName: String?,
+    val personName: String?,
+    val documentTitle: String?,
+)
+
+/** Query result: a commitment with the names it points at. */
+data class CommitmentRow(
+    @Embedded val commitment: CommitmentEntity,
+    val categoryName: String?,
+    val categoryIconKey: String?,
+    val categoryColorHex: String?,
+    val accountName: String?,
     val personName: String?,
     val documentTitle: String?,
 )

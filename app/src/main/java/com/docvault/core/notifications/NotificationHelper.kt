@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -28,6 +29,25 @@ data class ReminderNotification(
     val lines: List<String>,
     val offerRenewal: Boolean,
 )
+
+/**
+ * A money notification (section 17 part B): what is taken tomorrow from one commitment ([id]), or
+ * the summary of bills to pay ([SUMMARY_ID]).
+ * @property lines one per bill for the opened notification; empty = just [text].
+ * @property hiddenText shown instead of everything else with the app lock on (D41); names nothing.
+ */
+data class MoneyNotification(
+    val id: Long,
+    val title: String,
+    val text: String,
+    val lines: List<String> = emptyList(),
+    val hiddenText: String,
+) {
+    companion object {
+        /** Commitment ids start at 1. */
+        const val SUMMARY_ID = 0L
+    }
+}
 
 /** Notification channels and reminder notifications. Everything is local; nothing is sent anywhere. */
 @Singleton
@@ -124,6 +144,56 @@ class NotificationHelper @Inject constructor(
         manager.cancel(notificationId(documentId))
     }
 
+    /**
+     * Posts money notifications, each replacing the one with the same id. They open the Money tab.
+     * Two or more get a group header of their own: the one Android would make opens Home instead.
+     * Returns false when notifications can't be shown.
+     */
+    @SuppressLint("MissingPermission") // Checked by canPostReminderNotifications() right below.
+    fun postMoney(items: List<MoneyNotification>, hideContent: Boolean): Boolean {
+        if (items.isEmpty() || !context.canPostReminderNotifications()) return false
+        val shown = manager.activeNotifications.filter { it.tag == TAG_MONEY && it.id != MONEY_GROUP_ID }.mapTo(HashSet()) { it.id }
+        items.forEach { item ->
+            val builder = moneyBuilder()
+            if (hideContent) {
+                builder.setContentTitle(context.getString(R.string.app_name)).setContentText(item.hiddenText)
+            } else {
+                builder.setContentTitle(item.title).setContentText(item.text).setStyle(
+                    if (item.lines.isEmpty()) {
+                        NotificationCompat.BigTextStyle().bigText(item.text)
+                    } else {
+                        NotificationCompat.InboxStyle().also { inbox -> item.lines.forEach(inbox::addLine) }
+                    },
+                )
+            }
+            manager.notify(TAG_MONEY, notificationId(item.id), builder.build())
+            shown += notificationId(item.id)
+        }
+        if (shown.size > 1) {
+            val header = moneyBuilder()
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(context.getString(R.string.money_notification_public_text))
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            manager.notify(TAG_MONEY, MONEY_GROUP_ID, header.build())
+        }
+        return true
+    }
+
+    private fun moneyBuilder(): NotificationCompat.Builder =
+        baseBuilder(publicText = R.string.money_notification_public_text)
+            .setGroup(GROUP_MONEY)
+            .setContentIntent(pendingIntent(NotificationTarget.ACTION_OPEN_MONEY, documentId = null))
+
+    /** Takes back the money notifications still shown, but those with the [keep] ids. */
+    fun cancelMoney(keep: Set<Long> = emptySet()) {
+        val keepIds = keep.mapTo(HashSet(), ::notificationId)
+        if (keepIds.isNotEmpty()) keepIds += MONEY_GROUP_ID
+        manager.activeNotifications
+            .filter { it.tag == TAG_MONEY && it.id !in keepIds }
+            .forEach { manager.cancel(it.tag, it.id) }
+    }
+
     private fun build(item: ReminderNotification, grouped: Boolean, hideContent: Boolean): android.app.Notification {
         val builder = baseBuilder()
         if (hideContent) {
@@ -165,19 +235,19 @@ class NotificationHelper @Inject constructor(
             .build()
     }
 
-    private fun baseBuilder(): NotificationCompat.Builder =
+    private fun baseBuilder(@StringRes publicText: Int = R.string.notification_public_text): NotificationCompat.Builder =
         NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-            // Document titles are private: the lock screen shows only a generic line.
+            // Document titles and amounts are private: the lock screen shows only a generic line.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
                 NotificationCompat.Builder(context, CHANNEL_REMINDERS)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(context.getString(R.string.app_name))
-                    .setContentText(context.getString(R.string.notification_public_text))
+                    .setContentText(context.getString(publicText))
                     .build(),
             )
 
@@ -200,8 +270,8 @@ class NotificationHelper @Inject constructor(
         )
     }
 
-    /** Document ids are small positive numbers; 0 is left for the group summary. */
-    private fun notificationId(documentId: Long): Int = (documentId % Int.MAX_VALUE).toInt()
+    /** Row ids are small positive numbers; 0 is left for the summaries. */
+    private fun notificationId(rowId: Long): Int = (rowId % Int.MAX_VALUE).toInt()
 
     companion object {
         const val CHANNEL_REMINDERS = "reminders"
@@ -211,6 +281,11 @@ class NotificationHelper @Inject constructor(
         const val BACKUP_PROGRESS_ID = -1
         const val BACKUP_RESULT_ID = -2
         const val BACKUP_REMINDER_ID = -3
+
+        /** Money notifications use commitment ids under this tag, so they never replace a document's. */
+        private const val TAG_MONEY = "money"
+        private const val GROUP_MONEY = "com.docvault.MONEY"
+        private const val MONEY_GROUP_ID = -1
         private const val PROGRESS_MAX = 100
         private const val GROUP_REMINDERS = "com.docvault.REMINDERS"
         private const val SUMMARY_ID = 0
