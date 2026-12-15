@@ -34,9 +34,12 @@ import com.docvault.core.designsystem.component.RollingText
 import com.docvault.core.designsystem.component.rememberRollDirection
 import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.tabularNumbers
+import com.docvault.core.designsystem.urgencyColors
+import com.docvault.feature.documents.domain.ExpiryUrgency
+import com.docvault.feature.money.domain.BillTotal
 import com.docvault.feature.money.ui.MoneyText
 
-/** Home's money card (section 17): "Spent this month ₹42,300"; tap for the Money tab. */
+/** Home's money card (section 17): "Spent this month ₹42,300" and what is due; tap for the Money tab. */
 @Composable
 internal fun HomeMoneyCard(money: HomeMoney, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
@@ -75,9 +78,39 @@ internal fun HomeMoneyCard(money: HomeMoney, onClick: () -> Unit, modifier: Modi
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                dueThisWeek(money)?.let { text ->
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                        modifier = Modifier.padding(top = Dimens.space4),
+                    )
+                }
+                if (money.overdueCount > 0) {
+                    Text(
+                        pluralStringResource(R.plurals.home_money_overdue, money.overdueCount, money.overdueCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = urgencyColors(ExpiryUrgency.EXPIRED).accent,
+                    )
+                }
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/**
+ * "₹18,450 due this week · 3". Bills that vary or are in another currency have no known amount:
+ * "At least ₹…", or only how many there are (D173). Null when nothing is due.
+ */
+@Composable
+private fun dueThisWeek(money: HomeMoney): String? {
+    val due = money.dueThisWeek
+    val amount = MoneyText.amount(due.knownMinor, money.currencyCode)
+    return when {
+        due.count == 0 -> null
+        due.unknownCount == due.count -> pluralStringResource(R.plurals.home_money_due_week_unknown, due.count, due.count)
+        due.unknownCount > 0 -> stringResource(R.string.home_money_due_week_least, amount, due.count)
+        else -> stringResource(R.string.home_money_due_week, amount, due.count)
     }
 }
 
@@ -126,7 +159,16 @@ internal fun HomeMoneyPrompt(onOpenSettings: () -> Unit, onDismiss: () -> Unit, 
 private fun HomeMoneyCardsPreview() {
     PreviewSurface {
         Column(Modifier.padding(Dimens.screenPadding), verticalArrangement = Arrangement.spacedBy(Dimens.space16)) {
-            HomeMoneyCard(HomeMoney(spentMinor = 4_230_000, currencyCode = "INR", transactionCount = 23), onClick = {})
+            HomeMoneyCard(
+                HomeMoney(
+                    spentMinor = 4_230_000,
+                    currencyCode = "INR",
+                    transactionCount = 23,
+                    dueThisWeek = BillTotal(knownMinor = 1_845_000, count = 3),
+                    overdueCount = 1,
+                ),
+                onClick = {},
+            )
             HomeMoneyPrompt(onOpenSettings = {}, onDismiss = {})
         }
     }

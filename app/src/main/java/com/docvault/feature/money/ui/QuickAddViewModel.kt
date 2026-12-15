@@ -15,33 +15,29 @@ import com.docvault.core.files.PendingFile
 import com.docvault.core.ocr.DocumentTextParser
 import com.docvault.core.scanner.DocumentScanner
 import com.docvault.core.util.Money
-import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.PendingFilesRepository
-import com.docvault.feature.money.domain.AccountNameTakenException
-import com.docvault.feature.money.domain.AccountType
-import com.docvault.feature.money.domain.MoneyAccount
+import com.docvault.feature.money.domain.Commitment
+import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.MoneyCategory
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.domain.TransactionKind
+import com.docvault.feature.money.work.MoneyDueChecker
 import com.docvault.feature.people.domain.Person
 import com.docvault.feature.people.domain.PersonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -49,7 +45,8 @@ import javax.inject.Inject
 
 /**
  * What the quick add sheet opens with (section 17): a new transaction (defaults), an existing one
- * to edit ([transactionId]), or "Record payment" from a document ([documentId] and its facts).
+ * to edit ([transactionId]), "Record payment" from a document ([documentId] and its facts), or
+ * "Mark paid" for a due of a bill ([due], part B), which brings everything else with it.
  */
 data class QuickAddRequest(
     val transactionId: Long? = null,
@@ -60,7 +57,17 @@ data class QuickAddRequest(
     val categoryId: Long? = null,
     val documentId: Long? = null,
     val note: String? = null,
+    val due: DueRef? = null,
 )
+
+/** One due of a bill, by its commitment and date. */
+data class DueRef(val commitmentId: Long, val dueDate: LocalDate)
+
+/**
+ * The due that "Mark paid" settles.
+ * @property lastAmountMinor what was paid last time, the hint for a bill that varies.
+ */
+data class DueToPay(val ref: DueRef, val bill: Commitment, val lastAmountMinor: Long?)
 
 /** The sheet's fields. [amount] is the typed text; [documentId] links a bill / receipt document. */
 data class QuickAddForm(
@@ -77,20 +84,13 @@ data class QuickAddForm(
     val documentId: Long? = null,
     val documentTitle: String? = null,
     val createdAt: Instant = Instant.EPOCH,
+    /** "Mark paid" (part B): the due this payment settles. */
+    val due: DueToPay? = null,
+    /** An entry that pays a bill stays an expense: the kind can't be changed. */
+    val paysBill: Boolean = false,
 )
 
 enum class QuickAddError { AMOUNT, ACCOUNTS_MISSING, ACCOUNTS_SAME }
-
-/**
- * A "Paid with" choice: a label, or a saved card that has none yet (it gets one when picked,
- * `MoneyRepository.accountForCard`).
- */
-data class PaidWithOption(
-    val accountId: Long?,
-    val cardDocumentId: Long?,
-    val name: String,
-    val type: AccountType,
-)
 
 /** What the receipt's text suggests (section 12, D98): each is applied only when tapped. */
 data class ReceiptSuggestions(
@@ -100,21 +100,6 @@ data class ReceiptSuggestions(
 ) {
     val isEmpty: Boolean get() = amountMinor == null && date == null && shop == null
 }
-
-/** A "Paid with" label being added from the sheet ([QuickAddViewModel.startAddAccount]). */
-data class AccountDraft(
-    val id: Long = 0,
-    val name: String = "",
-    val type: AccountType = AccountType.BANK,
-    val error: AccountDraftError? = null,
-    /** Quick add: the new label fills the transfer's "to" side instead of "Paid with". */
-    val forTransferTo: Boolean = false,
-) {
-    val isNew: Boolean get() = id == 0L
-    val isCard: Boolean get() = type == AccountType.CARD
-}
-
-enum class AccountDraftError { NAME_BLANK, NAME_TAKEN }
 
 data class QuickAddUiState(
     val open: Boolean = false,
@@ -149,7 +134,8 @@ sealed interface QuickAddEvent {
 /**
  * The quick add sheet (section 17, "aim for 3 taps"): amount, category, save. Hosted by the
  * Money tab, a transaction's page (edit) and a document's page ("Record payment"); each host
- * gets its own instance and calls [open].
+ * gets its own instance and calls [open]. "Mark paid" is the same sheet with the bill's fields
+ * filled and hidden (part B).
  *
  * A receipt (scan, photo or file) is staged while the sheet is open; on save it becomes a Bills
  * document for the same person, linked to the transaction (D144), and its text suggests the
@@ -165,11 +151,13 @@ class QuickAddViewModel @Inject constructor(
     private val categoryRepository: CategoryRepository,
     private val pendingFilesRepository: PendingFilesRepository,
     private val documentScanner: DocumentScanner,
+    private val commitmentRepository: CommitmentRepository,
+    private val dueChecker: MoneyDueChecker,
+    private val paidWith: PaidWithChoices,
     personRepository: PersonRepository,
-    cardRepository: CardRepository,
 ) : ViewModel() {
 
-    private val sheet = MutableStateFlow(SheetState())
+    private val sheet = FormState(SheetState())
     private val scannerAvailable = documentScanner.isAvailable()
 
     private data class SheetState(
@@ -186,31 +174,22 @@ class QuickAddViewModel @Inject constructor(
         val accountDraft: AccountDraft? = null,
     )
 
-    /** Saved cards by document id with their titles, for "Paid with". */
-    private val savedCards: Flow<List<Pair<Long, String>>> = combine(
-        cardRepository.observeAll(),
-        documentRepository.observeAll(),
-    ) { cards, documents ->
-        documents.filter { it.id in cards }.map { it.id to it.title }
-    }
-
     private val lookups = combine(
         moneyRepository.observeCategories(),
-        moneyRepository.observeAccounts(),
-        savedCards,
+        paidWith.choices,
         personRepository.observeAll(),
         pendingFilesRepository.pending,
-    ) { categories, accounts, cards, people, pending -> Lookups(categories, accounts, cards, people, pending) }
+        ::Lookups,
+    )
 
     private data class Lookups(
         val categories: List<MoneyCategory>,
-        val accounts: List<MoneyAccount>,
-        val cards: List<Pair<Long, String>>,
+        val paidWith: PaidWithChoices.Choices,
         val people: List<Person>,
         val pending: List<PendingFile>,
     )
 
-    val uiState: StateFlow<QuickAddUiState> = combine(sheet, lookups) { state, lookups ->
+    val uiState: StateFlow<QuickAddUiState> = combine(sheet.flow, lookups) { state, lookups ->
         val form = state.form
         val kindCategories = form.kind.categoryKind?.let { kind -> lookups.categories.filter { it.kind == kind } }.orEmpty()
         val order = state.categoryOrder.withIndex().associate { (index, id) -> id to index }
@@ -221,7 +200,7 @@ class QuickAddViewModel @Inject constructor(
             form = form,
             errors = state.errors,
             categories = kindCategories.sortedWith(compareBy<MoneyCategory> { order[it.id] ?: Int.MAX_VALUE }.thenBy { it.sortOrder }),
-            paidWith = paidWithOptions(lookups.accounts, lookups.cards, form),
+            paidWith = lookups.paidWith.options(setOfNotNull(form.accountId, form.toAccountId)),
             people = lookups.people,
             receiptFiles = state.receiptIds.mapNotNull(pendingById::get),
             readingReceipt = state.readingReceipt,
@@ -232,19 +211,11 @@ class QuickAddViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), QuickAddUiState(scannerAvailable = scannerAvailable))
 
+    /** [state] with the fields as typed right now (see [FormState]). Call it in composition. */
+    fun typed(state: QuickAddUiState): QuickAddUiState = sheet.value.let { state.copy(form = it.form, accountDraft = it.accountDraft) }
+
     private val _events = Channel<QuickAddEvent>(Channel.BUFFERED)
     val events: Flow<QuickAddEvent> = _events.receiveAsFlow()
-
-    /** Labels that can be picked, plus the form's own (archived / deleted-card ones stay visible on an old transaction), then cards without a label. */
-    private fun paidWithOptions(accounts: List<MoneyAccount>, cards: List<Pair<Long, String>>, form: QuickAddForm): List<PaidWithOption> {
-        val chosen = setOfNotNull(form.accountId, form.toAccountId)
-        val labels = accounts.filter { it.isPickable || it.id in chosen }
-            .map { PaidWithOption(it.id, it.cardDocumentId, it.name, it.type) }
-        val labelled = accounts.mapNotNullTo(HashSet()) { it.cardDocumentId }
-        val unlabelled = cards.filter { (id, _) -> id !in labelled }
-            .map { (id, title) -> PaidWithOption(accountId = null, cardDocumentId = id, name = title, type = AccountType.CARD) }
-        return labels + unlabelled
-    }
 
     // --- Opening and closing ---
 
@@ -252,7 +223,10 @@ class QuickAddViewModel @Inject constructor(
         viewModelScope.launch {
             val currency = settingsRepository.defaultCurrencyCode()
             val existing = request.transactionId?.let { moneyRepository.getTransaction(it) }
-            val form = if (existing != null) {
+            val form = if (request.due != null) {
+                // The bill was deleted meanwhile: nothing to pay.
+                dueForm(request.due) ?: return@launch
+            } else if (existing != null) {
                 QuickAddForm(
                     id = existing.id,
                     kind = existing.kind,
@@ -267,6 +241,7 @@ class QuickAddViewModel @Inject constructor(
                     documentId = existing.documentId,
                     documentTitle = existing.documentId?.let { documentRepository.getById(it) }?.title,
                     createdAt = existing.createdAt,
+                    paysBill = existing.commitmentId != null,
                 )
             } else {
                 val document = request.documentId?.let { documentRepository.getById(it) }
@@ -275,7 +250,7 @@ class QuickAddViewModel @Inject constructor(
                     amount = request.amountMinor?.let { Money.toInput(it, currency) }.orEmpty(),
                     currencyCode = currency,
                     categoryId = request.categoryId,
-                    accountId = moneyRepository.lastUsedAccountId(request.kind) ?: firstPickableAccount(),
+                    accountId = moneyRepository.lastUsedAccountId(request.kind) ?: paidWith.firstPickable(),
                     date = request.date ?: LocalDate.now(),
                     personId = request.personId,
                     note = request.note.orEmpty(),
@@ -306,9 +281,22 @@ class QuickAddViewModel @Inject constructor(
         if (files.isNotEmpty()) viewModelScope.launch { pendingFilesRepository.remove(files) }
     }
 
-    /** observeAccounts lists archived labels last; the first pickable one is Cash on a fresh install. */
-    private suspend fun firstPickableAccount(): Long? =
-        moneyRepository.observeAccounts().first().firstOrNull { it.isPickable }?.id
+    /** "Mark paid": the payment as the app would record it by itself, with the amount left open when it varies. */
+    private suspend fun dueForm(ref: DueRef): QuickAddForm? {
+        val bill = commitmentRepository.getCommitment(ref.commitmentId) ?: return null
+        return QuickAddForm(
+            kind = TransactionKind.EXPENSE,
+            amount = bill.fixedAmountMinor?.let { Money.toInput(it, bill.currencyCode) }.orEmpty(),
+            currencyCode = bill.currencyCode,
+            categoryId = bill.categoryId,
+            accountId = bill.accountId ?: moneyRepository.lastUsedAccountId(TransactionKind.EXPENSE) ?: paidWith.firstPickable(),
+            date = LocalDate.now(),
+            personId = bill.personId,
+            note = bill.title,
+            documentId = bill.documentId,
+            due = DueToPay(ref, bill, lastAmountMinor = commitmentRepository.lastPayment(bill.id)?.amountMinor),
+        )
+    }
 
     // --- Fields ---
 
@@ -341,7 +329,7 @@ class QuickAddViewModel @Inject constructor(
     /** Picks a "Paid with" choice; a saved card gets its label first. [to] = the transfer's other side. */
     fun pickAccount(option: PaidWithOption, to: Boolean = false) {
         viewModelScope.launch {
-            val id = option.accountId ?: option.cardDocumentId?.let { moneyRepository.accountForCard(it) } ?: return@launch
+            val id = paidWith.accountId(option) ?: return@launch
             updateForm { form -> if (to) form.copy(toAccountId = id) else form.copy(accountId = id) }
         }
     }
@@ -361,21 +349,14 @@ class QuickAddViewModel @Inject constructor(
     /** Adds the label and picks it (the transfer's "to" side when the draft says so). */
     fun saveAccountDraft() {
         val draft = sheet.value.accountDraft ?: return
-        val name = draft.name.trim()
-        if (name.isEmpty()) {
-            sheet.update { it.copy(accountDraft = draft.copy(error = AccountDraftError.NAME_BLANK)) }
-            return
-        }
         viewModelScope.launch {
-            try {
-                val id = moneyRepository.addAccount(name, draft.type)
+            val error = paidWith.add(draft) { id ->
                 sheet.update { state ->
                     val form = if (draft.forTransferTo) state.form.copy(toAccountId = id) else state.form.copy(accountId = id)
                     state.copy(accountDraft = null, form = form, errors = emptySet())
                 }
-            } catch (_: AccountNameTakenException) {
-                sheet.update { it.copy(accountDraft = draft.copy(error = AccountDraftError.NAME_TAKEN)) }
             }
+            if (error != null) sheet.update { it.copy(accountDraft = draft.copy(error = error)) }
         }
     }
 
@@ -525,9 +506,13 @@ class QuickAddViewModel @Inject constructor(
                         personId = form.personId,
                         documentId = documentId,
                         note = form.note.trim().ifEmpty { null },
+                        commitmentId = form.due?.ref?.commitmentId,
+                        dueDate = form.due?.ref?.dueDate,
                         createdAt = form.createdAt,
                     ),
                 )
+                // The reminder of a bill just paid goes away.
+                if (form.due != null) dueChecker.refresh()
                 pendingFilesRepository.remove(files + listOfNotNull(scanPdf))
                 val again = addAnother && !state.isEdit
                 sheet.update {
@@ -575,7 +560,7 @@ class QuickAddViewModel @Inject constructor(
         val categoryName = form.categoryId?.let { id -> uiState.value.categories.firstOrNull { it.id == id }?.name }
         val subject = form.note.trim().ifEmpty { null } ?: shop ?: categoryName
         val title = receiptTitle(subject)
-        val billsId = categoryRepository.getById(BILLS_CATEGORY_ID)?.id ?: Category.OTHER_ID
+        val billsId = categoryRepository.getById(Category.BILLS_ID)?.id ?: Category.OTHER_ID
         val documentId = documentRepository.save(
             Document(
                 title = title,
@@ -604,8 +589,5 @@ class QuickAddViewModel @Inject constructor(
 
     private companion object {
         const val KEY_CAPTURE_PATH = "quick_add_capture_path"
-
-        /** The seeded "Bills" document category (D12); receipts go there (D144). */
-        const val BILLS_CATEGORY_ID = 1L
     }
 }

@@ -99,6 +99,8 @@ import com.docvault.core.designsystem.dynamicColorSupported
 import com.docvault.core.designsystem.urgencyColors
 import com.docvault.core.util.DateFormatting
 import com.docvault.feature.documents.domain.ExpiryUrgency
+import com.docvault.feature.money.domain.Commitment
+import com.docvault.feature.money.ui.remindDaysText
 import com.docvault.feature.reminders.domain.ReminderDefaults
 import com.docvault.feature.security.domain.LockTimeout
 import com.docvault.feature.security.domain.SecuritySettings
@@ -239,7 +241,9 @@ fun SettingsScreen(
             MoneySection(
                 enabled = prefs.moneyEnabled,
                 counts = moneyCounts,
+                dueDaysBefore = prefs.moneyDueDaysBefore,
                 onEnabledChange = viewModel::setMoneyEnabled,
+                onDueDaysClick = { dialog = SettingsDialog.MONEY_DUE_DAYS },
                 onOpenAccounts = onOpenMoneyAccounts,
                 onOpenCategories = onOpenMoneyCategories,
             )
@@ -296,6 +300,15 @@ fun SettingsScreen(
             selected = appSettings?.cardBillDaysBefore ?: ReminderDefaults.CARD_BILL_DAYS_BEFORE,
             label = { pluralStringResource(R.plurals.settings_card_bill_value, it, it) },
             onSelect = viewModel::setCardBillDaysBefore,
+            onDismiss = close,
+        )
+        // Section 17: days before a bill is due, for the bills that don't set their own (D165).
+        SettingsDialog.MONEY_DUE_DAYS -> SingleChoiceSheet(
+            title = stringResource(R.string.settings_money_remind),
+            options = Commitment.REMIND_DAYS_CHOICES,
+            selected = appSettings?.moneyDueDaysBefore ?: Commitment.REMIND_DAYS_BEFORE,
+            label = { remindDaysText(it) },
+            onSelect = viewModel::setMoneyDueDaysBefore,
             onDismiss = close,
         )
         SettingsDialog.CURRENCY -> CurrencyDialog(
@@ -362,7 +375,7 @@ fun SettingsScreen(
     }
 }
 
-private enum class SettingsDialog { THEME, REMINDER_DAYS, REMINDER_TIME, CARD_BILL_DAYS, CURRENCY, LOCK_TIMEOUT, PRIVACY }
+private enum class SettingsDialog { THEME, REMINDER_DAYS, REMINDER_TIME, CARD_BILL_DAYS, MONEY_DUE_DAYS, CURRENCY, LOCK_TIMEOUT, PRIVACY }
 
 /** A backup older than this many days is overdue (the monthly backup reminder's interval). */
 internal const val BACKUP_OVERDUE_DAYS = 30L
@@ -693,13 +706,16 @@ private fun DocumentsSection(
 
 /**
  * Section 17: "Track money" shows the Money tab (off by default, D138); while it is on, the
- * "Paid with" labels and money categories can be managed. Turning it off keeps the data.
+ * reminder before a bill, the "Paid with" labels and the money categories can be set. Turning it
+ * off keeps the data.
  */
 @Composable
 private fun MoneySection(
     enabled: Boolean,
     counts: MoneyCounts?,
+    dueDaysBefore: Int,
     onEnabledChange: (Boolean) -> Unit,
+    onDueDaysClick: () -> Unit,
     onOpenAccounts: () -> Unit,
     onOpenCategories: () -> Unit,
 ) {
@@ -713,6 +729,13 @@ private fun MoneySection(
     )
     AnimatedVisibility(visible = enabled) {
         Column {
+            LedgerRow(
+                title = stringResource(R.string.settings_money_remind),
+                icon = painterResource(R.drawable.ic_money_repeat),
+                value = remindDaysText(dueDaysBefore),
+                onClick = onDueDaysClick,
+                divider = true,
+            )
             LedgerRow(
                 title = stringResource(R.string.money_paid_with),
                 icon = painterResource(R.drawable.ic_money_wallet),

@@ -35,8 +35,17 @@ interface CommitmentRepository {
     /** The dues from [from] to [to] (inclusive) of every active commitment, oldest first. */
     fun observeDues(from: LocalDate, to: LocalDate, today: LocalDate): Flow<List<MoneyDue>>
 
+    /**
+     * Every due of every active commitment from its first one to 13 months from [today]: what is
+     * overdue, and at least one coming due of each, yearly ones too.
+     */
+    fun observeDues(today: LocalDate): Flow<List<MoneyDue>> = observeDues(LocalDate.of(1970, 1, 1), today.plusMonths(13), today)
+
     /** Every due up to [to], from each commitment's first one, oldest first. */
     suspend fun getDuesUntil(to: LocalDate, today: LocalDate): List<MoneyDue>
+
+    /** The latest payment of a commitment (its amount is the hint for one that varies), or null. */
+    suspend fun lastPayment(commitmentId: Long): MoneyTransaction?
 
     /** "Skip this time" (D161); [unskipDue] is its Undo. */
     suspend fun skipDue(commitmentId: Long, dueDate: LocalDate)

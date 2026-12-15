@@ -289,6 +289,14 @@ interface MoneyTransactionDao {
     @Query("SELECT * FROM money_transactions WHERE commitmentId IS NOT NULL AND dueDate IS NOT NULL")
     suspend fun getDuePayments(): List<MoneyTransactionEntity>
 
+    @Query(
+        """
+        SELECT * FROM money_transactions WHERE commitmentId = :commitmentId AND dueDate IS NOT NULL
+        ORDER BY dueDate DESC, date DESC, id DESC LIMIT 1
+        """,
+    )
+    suspend fun lastDuePayment(commitmentId: Long): MoneyTransactionEntity?
+
     /** Restore (merge): a payment whose commitment was deleted here and came back with the backup. */
     @Query("UPDATE money_transactions SET commitmentId = :commitmentId, dueDate = :dueDate WHERE id = :id AND commitmentId IS NULL")
     suspend fun relinkCommitment(id: Long, commitmentId: Long, dueDate: LocalDate)

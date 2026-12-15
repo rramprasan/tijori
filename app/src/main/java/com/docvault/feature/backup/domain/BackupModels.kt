@@ -23,6 +23,8 @@ data class BackupSummary(
     val reminderCount: Int,
     /** Money transactions (section 17). */
     val transactionCount: Int,
+    /** Bills and subscriptions (section 17 part B). */
+    val commitmentCount: Int,
     val encrypted: Boolean,
 )
 

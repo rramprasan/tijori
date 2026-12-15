@@ -9,6 +9,7 @@ import com.docvault.core.notifications.NotificationHelper
 import com.docvault.core.util.Money
 import com.docvault.feature.backup.domain.BackupRepository
 import com.docvault.feature.money.domain.MoneyRepository
+import com.docvault.feature.money.work.MoneyDueChecker
 import com.docvault.feature.people.domain.PersonRepository
 import com.docvault.feature.reminders.work.ReminderWorkScheduler
 import com.docvault.feature.security.data.AppLockManager
@@ -61,6 +62,7 @@ class SettingsViewModel @Inject constructor(
     private val cardRepository: CardRepository,
     private val moneyRepository: MoneyRepository,
     private val notificationHelper: NotificationHelper,
+    private val moneyDueChecker: MoneyDueChecker,
 ) : ViewModel() {
 
     /** Section 17: how many "Paid with" labels (in use) and money categories there are; null until loaded. */
@@ -157,8 +159,18 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setMoneyEnabled(enabled)
             // Turned on here: Home's "Track bills and EMIs too?" card has done its job.
-            if (enabled) settingsRepository.setMoneyPromptDismissed() else notificationHelper.cancelMoney()
+            if (enabled) {
+                settingsRepository.setMoneyPromptDismissed()
+                moneyDueChecker.refresh()
+            } else {
+                notificationHelper.cancelMoney()
+            }
         }
+    }
+
+    /** "Remind me before a bill is due", for the bills that don't set their own (D165). */
+    fun setMoneyDueDaysBefore(days: Int) {
+        viewModelScope.launch { settingsRepository.setMoneyDueDaysBefore(days) }
     }
 
     // Backup

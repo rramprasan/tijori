@@ -6,18 +6,27 @@ import androidx.lifecycle.viewModelScope
 import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.util.Money
 import com.docvault.feature.money.domain.CategoryTotal
+import com.docvault.feature.money.domain.CommitmentRepository
+import com.docvault.feature.money.domain.DueGroup
+import com.docvault.feature.money.domain.MoneyDue
+import com.docvault.feature.money.domain.MoneyDues
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.money.domain.MoneyTotals
 import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.domain.TransactionFilter
+import com.docvault.feature.money.work.MoneyDueChecker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -47,17 +56,29 @@ data class MoneyUiState(
     val whereItWent: List<CategoryBar> = emptyList(),
     /** This month's transactions, newest first (the screen shows the first few). */
     val transactions: List<MoneyTransaction> = emptyList(),
+    /** The Due list; it doesn't follow [month] (D172). */
+    val dues: Map<DueGroup, List<MoneyDue>> = emptyMap(),
+    /** With no [dues]: what comes after them. */
+    val nextDue: MoneyDue? = null,
+    val hasBills: Boolean = false,
 ) {
     val canGoForward: Boolean get() = month < YearMonth.from(today)
 }
 
-/** The Money tab (section 17 part A): a month's summary, where it went and what was recorded. */
+sealed interface MoneyEvent {
+    /** "Skip this time" was tapped: offer Undo. */
+    data class DueSkipped(val due: MoneyDue) : MoneyEvent
+}
+
+/** The Money tab (section 17): what is due, a month's summary, where it went and what was recorded. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class MoneyViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val moneyRepository: MoneyRepository,
     private val settingsRepository: SettingsRepository,
+    private val commitmentRepository: CommitmentRepository,
+    private val dueChecker: MoneyDueChecker,
 ) : ViewModel() {
 
     private val month: StateFlow<YearMonth> = savedStateHandle.getStateFlow(KEY_MONTH, YearMonth.now().toString())
@@ -87,19 +108,34 @@ class MoneyViewModel @Inject constructor(
         }
     }
 
-    private val enabled = settingsRepository.settings.map { it.moneyEnabled }
+    private data class Bills(val today: LocalDate, val dues: List<MoneyDue>, val hasBills: Boolean)
 
-    val uiState: StateFlow<MoneyUiState> = combine(monthData, enabled) { data, enabled ->
+    private val today = MutableStateFlow(LocalDate.now())
+
+    private val bills = today.flatMapLatest { today ->
+        combine(commitmentRepository.observeDues(today), commitmentRepository.observeCommitments()) { dues, all ->
+            Bills(today, dues, all.isNotEmpty())
+        }
+    }
+
+    private val _events = Channel<MoneyEvent>(Channel.BUFFERED)
+    val events: Flow<MoneyEvent> = _events.receiveAsFlow()
+
+    val uiState: StateFlow<MoneyUiState> = combine(monthData, settingsRepository.settings, bills) { data, settings, bills ->
+        val dues = MoneyDues.dueList(bills.dues, bills.today, settings.moneyDueDaysBefore)
         MoneyUiState(
             isLoading = false,
-            enabled = enabled,
+            enabled = settings.moneyEnabled,
             month = data.month,
-            today = LocalDate.now(),
+            today = bills.today,
             currencyCode = data.currencyCode,
             totals = data.totals,
             previousTotals = data.previous,
             whereItWent = bars(data.categories),
             transactions = data.transactions,
+            dues = dues,
+            nextDue = if (dues.isEmpty()) bills.dues.firstOrNull { it.isPending && it.dueDate >= bills.today } else null,
+            hasBills = bills.hasBills,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoneyUiState())
 
@@ -114,7 +150,32 @@ class MoneyViewModel @Inject constructor(
 
     /** Turns Money back on from the tab (if it was turned off while the tab was still open). */
     fun turnOn() {
-        viewModelScope.launch { settingsRepository.setMoneyEnabled(true) }
+        viewModelScope.launch {
+            settingsRepository.setMoneyEnabled(true)
+            dueChecker.refresh()
+        }
+    }
+
+    /** The tab is shown (again): the day may have changed and auto-debits may be due (D174). */
+    fun refresh() {
+        today.value = LocalDate.now()
+        viewModelScope.launch { dueChecker.refresh() }
+    }
+
+    /** "Skip this time". */
+    fun skip(due: MoneyDue) {
+        viewModelScope.launch {
+            commitmentRepository.skipDue(due.commitment.id, due.dueDate)
+            dueChecker.refresh()
+            _events.send(MoneyEvent.DueSkipped(due))
+        }
+    }
+
+    fun undoSkip(due: MoneyDue) {
+        viewModelScope.launch {
+            commitmentRepository.unskipDue(due.commitment.id, due.dueDate)
+            dueChecker.refresh()
+        }
     }
 
     private companion object {

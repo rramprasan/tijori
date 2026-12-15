@@ -1,5 +1,7 @@
 package com.docvault.feature.money.ui
 
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -179,11 +181,13 @@ fun MoneyAccountsScreen(
     state.pendingDelete?.let { account ->
         ConfirmDialog(
             title = stringResource(R.string.money_account_delete_title, account.name),
-            text = if (account.transactionCount == 0) {
-                stringResource(R.string.money_account_delete_body_empty)
-            } else {
-                pluralStringResource(R.plurals.money_account_delete_body, account.transactionCount, account.transactionCount)
-            },
+            text = deleteText(
+                entries = account.transactionCount,
+                bills = state.pendingDeleteBills,
+                emptyText = R.string.money_account_delete_body_empty,
+                entriesText = R.plurals.money_account_delete_body,
+                billsText = R.plurals.money_account_delete_bills,
+            ),
             confirmLabel = stringResource(R.string.action_delete),
             destructive = true,
             onConfirm = viewModel::confirmDelete,
@@ -191,6 +195,19 @@ fun MoneyAccountsScreen(
         )
     }
 }
+
+/** What uses a label or category about to be deleted: entries, bills, both or nothing. */
+@Composable
+private fun deleteText(
+    entries: Int,
+    bills: Int,
+    @StringRes emptyText: Int,
+    @PluralsRes entriesText: Int,
+    @PluralsRes billsText: Int,
+): String = listOfNotNull(
+    entries.takeIf { it > 0 }?.let { pluralStringResource(entriesText, it, it) },
+    bills.takeIf { it > 0 }?.let { pluralStringResource(billsText, it, it) },
+).joinToString(" ").ifEmpty { stringResource(emptyText) }
 
 @Composable
 private fun AccountRow(
@@ -358,11 +375,13 @@ fun MoneyCategoriesScreen(
     state.pendingDelete?.let { category ->
         ConfirmDialog(
             title = stringResource(R.string.money_category_delete_title, category.name),
-            text = if (category.transactionCount == 0) {
-                stringResource(R.string.money_category_delete_body_empty)
-            } else {
-                pluralStringResource(R.plurals.money_category_delete_body, category.transactionCount, category.transactionCount)
-            },
+            text = deleteText(
+                entries = category.transactionCount,
+                bills = state.pendingDeleteBills,
+                emptyText = R.string.money_category_delete_body_empty,
+                entriesText = R.plurals.money_category_delete_body,
+                billsText = R.plurals.money_category_delete_bills,
+            ),
             confirmLabel = stringResource(R.string.action_delete),
             destructive = true,
             onConfirm = viewModel::confirmDelete,

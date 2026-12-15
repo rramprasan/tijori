@@ -54,14 +54,7 @@ class MoneyDueChecker @Inject constructor(
         // Nothing is marked as reminded, so the reminders come once notifications are on.
         if (!notificationHelper.canPostReminders()) return@withLock 0
 
-        val tomorrow = today.plusDays(1)
-        val dues = commitmentRepository.getDuesUntil(today.plusDays(Commitment.MAX_REMIND_DAYS_BEFORE.toLong()), today)
-        val debits = dues.filter { it.status == DueStatus.AUTO_DEBIT && it.dueDate == tomorrow }
-        val open = dues.filter { it.isOpen && it.remindFrom(settings.moneyDueDaysBefore) <= today }
-        // What is still shown from an earlier day and no longer true ("debits tomorrow", a paid bill).
-        notificationHelper.cancelMoney(
-            keep = debits.mapTo(HashSet()) { it.commitment.id } + if (open.isEmpty()) emptySet() else setOf(MoneyNotification.SUMMARY_ID),
-        )
+        val (debits, open) = cancelOutdated(today, settings.moneyDueDaysBefore)
 
         // With the app lock on, notifications show no titles and no amounts (D41).
         val hideContent = securitySettings.settings.first().lockEnabled
@@ -76,10 +69,37 @@ class MoneyDueChecker @Inject constructor(
         notifications.size
     }
 
-    /** The first day the summary names this due. An auto-debit has its own notice the day before. */
-    private fun MoneyDue.remindFrom(defaultDaysBefore: Int): LocalDate {
-        val days = if (commitment.autoDebit) 0 else commitment.remindDaysBefore ?: defaultDaysBefore
-        return dueDate.minusDays(days.toLong())
+    /**
+     * Brings records and notifications in line right after a change in the app (a bill saved, paid,
+     * skipped or deleted) and when the Money tab opens (D174). Records what is due, takes back
+     * notices that are no longer true and updates the others without a sound. It never shows a new
+     * notification: those come with the daily [check].
+     */
+    suspend fun refresh(today: LocalDate = LocalDate.now(), now: Instant = Instant.now()) = mutex.withLock {
+        val settings = settingsRepository.settings.first()
+        if (!settings.moneyEnabled) return@withLock
+        commitmentRepository.recordAutoDebits(today, now)
+        val (debits, open) = cancelOutdated(today, settings.moneyDueDaysBefore)
+        val shown = buildList {
+            if (open.isNotEmpty()) add(summaryNotification(open, today))
+            debits.mapTo(this, ::debitNotification)
+        }.filter { notificationHelper.isMoneyShown(it.id) }
+        notificationHelper.postMoney(shown, hideContent = securitySettings.settings.first().lockEnabled, silent = true)
+    }
+
+    /** What can be reminded about today: auto-debits taken tomorrow and the [open] dues whose reminder has come. */
+    private data class Reminders(val debits: List<MoneyDue>, val open: List<MoneyDue>)
+
+    /** Takes back what is still shown from before and no longer true ("debits tomorrow", a paid bill). */
+    private suspend fun cancelOutdated(today: LocalDate, defaultDaysBefore: Int): Reminders {
+        val tomorrow = today.plusDays(1)
+        val dues = commitmentRepository.getDuesUntil(today.plusDays(Commitment.MAX_REMIND_DAYS_BEFORE.toLong()), today)
+        val debits = dues.filter { it.status == DueStatus.AUTO_DEBIT && it.dueDate == tomorrow }
+        val open = dues.filter { it.isOpen && it.remindFrom(defaultDaysBefore) <= today }
+        notificationHelper.cancelMoney(
+            keep = debits.mapTo(HashSet()) { it.commitment.id } + if (open.isEmpty()) emptySet() else setOf(MoneyNotification.SUMMARY_ID),
+        )
+        return Reminders(debits, open)
     }
 
     /** One of its reminder days has come since the last reminder. */
@@ -150,7 +170,7 @@ class MoneyDueChecker @Inject constructor(
         personName?.let { context.getString(R.string.notification_title_with_person, title, it) } ?: title
 
     private fun Commitment.fixedAmountText(): String? =
-        amountMinor?.takeIf { !isVariable }?.let { Money.format(it, currencyCode, dropZeroFraction = true) }
+        fixedAmountMinor?.let { Money.format(it, currencyCode, dropZeroFraction = true) }
 
     private companion object {
         const val SEPARATOR = " · "

@@ -148,13 +148,14 @@ class NotificationHelper @Inject constructor(
      * Posts money notifications, each replacing the one with the same id. They open the Money tab.
      * Two or more get a group header of their own: the one Android would make opens Home instead.
      * Returns false when notifications can't be shown.
+     * @param silent for updating one that is already shown: no sound and no pop-up.
      */
     @SuppressLint("MissingPermission") // Checked by canPostReminderNotifications() right below.
-    fun postMoney(items: List<MoneyNotification>, hideContent: Boolean): Boolean {
+    fun postMoney(items: List<MoneyNotification>, hideContent: Boolean, silent: Boolean = false): Boolean {
         if (items.isEmpty() || !context.canPostReminderNotifications()) return false
         val shown = manager.activeNotifications.filter { it.tag == TAG_MONEY && it.id != MONEY_GROUP_ID }.mapTo(HashSet()) { it.id }
         items.forEach { item ->
-            val builder = moneyBuilder()
+            val builder = moneyBuilder().setSilent(silent)
             if (hideContent) {
                 builder.setContentTitle(context.getString(R.string.app_name)).setContentText(item.hiddenText)
             } else {
@@ -175,6 +176,7 @@ class NotificationHelper @Inject constructor(
                 .setContentText(context.getString(R.string.money_notification_public_text))
                 .setGroupSummary(true)
                 .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setSilent(silent)
             manager.notify(TAG_MONEY, MONEY_GROUP_ID, header.build())
         }
         return true
@@ -184,6 +186,10 @@ class NotificationHelper @Inject constructor(
         baseBuilder(publicText = R.string.money_notification_public_text)
             .setGroup(GROUP_MONEY)
             .setContentIntent(pendingIntent(NotificationTarget.ACTION_OPEN_MONEY, documentId = null))
+
+    /** True while the money notification with this id ([MoneyNotification.id]) is shown. */
+    fun isMoneyShown(id: Long): Boolean =
+        manager.activeNotifications.any { it.tag == TAG_MONEY && it.id == notificationId(id) }
 
     /** Takes back the money notifications still shown, but those with the [keep] ids. */
     fun cancelMoney(keep: Set<Long> = emptySet()) {

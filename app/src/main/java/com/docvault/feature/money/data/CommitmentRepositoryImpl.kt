@@ -10,6 +10,7 @@ import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.MoneyDue
 import com.docvault.feature.money.domain.MoneyDues
 import com.docvault.feature.money.domain.MoneyKind
+import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.data.PersonDao
 import kotlinx.coroutines.flow.Flow
@@ -89,6 +90,9 @@ class CommitmentRepositoryImpl @Inject constructor(
             today = today,
         )
     }
+
+    override suspend fun lastPayment(commitmentId: Long): MoneyTransaction? =
+        transactionDao.lastDuePayment(commitmentId)?.toDomain()
 
     override suspend fun skipDue(commitmentId: Long, dueDate: LocalDate) =
         commitmentDao.insertSkips(listOf(CommitmentSkipEntity(commitmentId, dueDate)))

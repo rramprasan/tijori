@@ -125,7 +125,11 @@ fun AskNotificationPermissionOnce(access: NotificationAccess, hasReminders: Bool
  * blue strip with a bell, the reason and "Turn on" — right above the reminders, not in Settings.
  */
 @Composable
-fun NotificationsOffBanner(onTurnOn: () -> Unit, modifier: Modifier = Modifier) {
+fun NotificationsOffBanner(
+    onTurnOn: () -> Unit,
+    modifier: Modifier = Modifier,
+    body: String = stringResource(R.string.notifications_off_body),
+) {
     val brand = LocalBrandColors.current
     Row(
         modifier = modifier
@@ -139,7 +143,7 @@ fun NotificationsOffBanner(onTurnOn: () -> Unit, modifier: Modifier = Modifier) 
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.notifications_off_title), style = MaterialTheme.typography.titleSmall)
             Text(
-                stringResource(R.string.notifications_off_body),
+                body,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

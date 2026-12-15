@@ -7,17 +7,28 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.util.CardNumberFormat
+import com.docvault.core.util.Money
 import com.docvault.core.util.SensitiveClipboard
 import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.cards.domain.RevealResult
 import com.docvault.feature.documents.domain.Attachment
+import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentDetails
 import com.docvault.feature.documents.domain.DocumentRepository
+import com.docvault.feature.categories.domain.Category
+import com.docvault.feature.money.domain.Commitment
+import com.docvault.feature.money.domain.CommitmentFrequency
+import com.docvault.feature.money.domain.CommitmentRepository
+import com.docvault.feature.money.domain.DueGroup
 import com.docvault.feature.money.domain.MoneyCategory
+import com.docvault.feature.money.domain.MoneyDue
+import com.docvault.feature.money.domain.MoneyDues
 import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.domain.TransactionKind
+import com.docvault.feature.money.ui.BillForm
+import com.docvault.feature.money.ui.DueRef
 import com.docvault.feature.money.ui.QuickAddRequest
 import com.docvault.feature.reminders.domain.Reminder
 import com.docvault.feature.reminders.domain.ReminderPreferencesRepository
@@ -26,13 +37,17 @@ import com.docvault.feature.reminders.domain.ReminderRepository
 import com.docvault.feature.reminders.domain.ReminderType
 import com.docvault.navigation.DocumentDetailRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -67,9 +82,22 @@ sealed interface DocumentDetailEvent {
     data object CardNumberCopied : DocumentDetailEvent
 }
 
+/**
+ * The bill a document belongs to, or could become (section 17 part B).
+ * @property offer "Track premium" (yearly) or "Track as monthly bill"; null when it isn't offered.
+ * @property bill the bill that has this document already.
+ * @property next that bill's first due that isn't paid or skipped, an overdue one first.
+ */
+data class DocumentBill(
+    val offer: CommitmentFrequency? = null,
+    val bill: Commitment? = null,
+    val next: MoneyDue? = null,
+)
+
 /** What a card prompt was for. */
 enum class CardAction { REVEAL, COPY }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class DocumentDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -80,6 +108,7 @@ class DocumentDetailViewModel @Inject constructor(
     private val clipboard: SensitiveClipboard,
     private val settingsRepository: SettingsRepository,
     private val moneyRepository: MoneyRepository,
+    private val commitmentRepository: CommitmentRepository,
 ) : ViewModel() {
 
     /** Section 17: "Record payment" is offered while Money is on. */
@@ -98,6 +127,63 @@ class DocumentDetailViewModel @Inject constructor(
             if (details != null) DocumentDetailUiState.Content(details) else DocumentDetailUiState.NotFound
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DocumentDetailUiState.Loading)
+
+    /** Section 17 part B: "Track premium" / "Track as monthly bill", or the bill it became. Empty while Money is off. */
+    val documentBill: StateFlow<DocumentBill> = moneyEnabled.flatMapLatest { enabled ->
+        if (!enabled) return@flatMapLatest flowOf(DocumentBill())
+        combine(
+            uiState,
+            commitmentRepository.observeCommitments(),
+            commitmentRepository.observeDues(LocalDate.now()),
+        ) { state, bills, dues ->
+            val details = (state as? DocumentDetailUiState.Content)?.details ?: return@combine DocumentBill()
+            val bill = bills.firstOrNull { it.documentId == documentId }
+            DocumentBill(
+                offer = if (bill == null) offeredFrequency(details) else null,
+                bill = bill,
+                next = bill?.let { dues.firstOrNull { due -> due.commitment.id == it.id && due.isPending } },
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DocumentBill())
+
+    /** An insurance with an amount and a yearly reminder is a premium; a bill with a monthly one a monthly bill. */
+    private fun offeredFrequency(details: DocumentDetails): CommitmentFrequency? {
+        val repeats = details.reminders.map { it.repeat }
+        return when (details.document.categoryId) {
+            Category.INSURANCE_ID -> CommitmentFrequency.YEARLY.takeIf { details.document.amount != null && ReminderRepeat.YEARLY in repeats }
+            Category.BILLS_ID -> CommitmentFrequency.MONTHLY.takeIf { ReminderRepeat.MONTHLY in repeats }
+            else -> null
+        }
+    }
+
+    /** "Track premium" / "Track as monthly bill": the bill sheet, filled from the document. */
+    suspend fun billToTrack(): BillForm? {
+        val details = (uiState.value as? DocumentDetailUiState.Content)?.details ?: return null
+        val frequency = offeredFrequency(details) ?: return null
+        val document = details.document
+        val repeat = if (frequency == CommitmentFrequency.YEARLY) ReminderRepeat.YEARLY else ReminderRepeat.MONTHLY
+        // The date on the paper is the due. Without one, or with one after the next due (the end of
+        // the contract), it is the day of the reminder that comes back.
+        val known = document.expiryDate?.takeIf { it <= LocalDate.now().plusMonths(frequency.months.toLong()) }
+            ?: details.reminders.first { it.repeat == repeat }.triggerDate
+        val currency = settingsRepository.defaultCurrencyCode()
+        val next = MoneyDues.nextOnOrAfter(
+            Commitment(title = document.title, amountMinor = null, currencyCode = currency, frequency = frequency, anchorDate = known),
+            LocalDate.now(),
+        )
+        return BillForm(
+            title = document.title,
+            amount = amountInMoneyCurrency(document, currency)?.let { Money.toInput(it, currency) }.orEmpty(),
+            frequency = frequency,
+            firstDue = next,
+            // The 31st stays the 31st, also when the next due falls in a short month.
+            dueDay = known.dayOfMonth,
+            categoryId = expenseCategoryFor(details)?.id,
+            personId = document.personId,
+            documentId = document.id,
+            documentTitle = document.title,
+        )
+    }
 
     /** Null while loading; see [ReminderPreferencesRepository.notificationPermissionAsked]. */
     val notificationPermissionAsked: StateFlow<Boolean?> = reminderPreferences.notificationPermissionAsked
@@ -180,25 +266,39 @@ class DocumentDetailViewModel @Inject constructor(
 
     /**
      * "Record payment" (section 17): quick add for this document with its amount (when it is in
-     * Money's currency), today, its person and a matching expense category, linked to it.
+     * Money's currency), today, its person and a matching expense category, linked to it. When its
+     * bill has a due in the Due list, it pays that one, so the same payment isn't asked for twice.
      */
     suspend fun paymentRequest(): QuickAddRequest? {
         val details = (uiState.value as? DocumentDetailUiState.Content)?.details ?: return null
+        openDue()?.let { due -> return QuickAddRequest(due = DueRef(due.commitment.id, due.dueDate)) }
         val document = details.document
-        val currency = settingsRepository.defaultCurrencyCode()
+        return QuickAddRequest(
+            kind = TransactionKind.EXPENSE,
+            amountMinor = amountInMoneyCurrency(document, settingsRepository.defaultCurrencyCode()),
+            date = LocalDate.now(),
+            personId = document.personId,
+            categoryId = expenseCategoryFor(details)?.id,
+            documentId = document.id,
+        )
+    }
+
+    private suspend fun openDue(): MoneyDue? {
+        val today = LocalDate.now()
+        val dues = commitmentRepository.observeDues(today).first().filter { it.commitment.documentId == documentId }
+        val listed = MoneyDues.dueList(dues, today, settingsRepository.settings.first().moneyDueDaysBefore)
+        return DueGroup.entries.flatMap { listed[it].orEmpty() }.firstOrNull { it.isOpen }
+    }
+
+    private fun amountInMoneyCurrency(document: Document, currency: String): Long? =
+        document.amount?.takeIf { document.currency == null || document.currency.equals(currency, ignoreCase = true) }
+
+    private suspend fun expenseCategoryFor(details: DocumentDetails): MoneyCategory? {
         val expenses = moneyRepository.observeCategories().first().filter { it.kind == MoneyKind.EXPENSE }
-        val match = when (val key = details.category?.iconKey) {
+        return when (val key = details.category?.iconKey) {
             "shield" -> expenses.firstOrNull { it.systemKey == MoneyCategory.INSURANCE_KEY }
             else -> PAYMENT_CATEGORY_ICONS[key]?.let { icon -> expenses.firstOrNull { it.iconKey == icon } }
         }
-        return QuickAddRequest(
-            kind = TransactionKind.EXPENSE,
-            amountMinor = document.amount?.takeIf { document.currency == null || document.currency.equals(currency, ignoreCase = true) },
-            date = LocalDate.now(),
-            personId = document.personId,
-            categoryId = match?.id,
-            documentId = document.id,
-        )
     }
 
     /** A URI to hand to another app (a temporary decrypted copy), or null if the file can't be read. */

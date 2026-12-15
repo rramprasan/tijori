@@ -12,6 +12,10 @@ import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.ExpiryStatus
+import com.docvault.feature.money.domain.BillTotal
+import com.docvault.feature.money.domain.CommitmentRepository
+import com.docvault.feature.money.domain.DueStatus
+import com.docvault.feature.money.domain.MoneyDues
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.people.domain.Person
 import com.docvault.feature.people.domain.PersonFilter
@@ -67,8 +71,18 @@ data class HomeUiState(
     val expiringCount: Int = expiringSoon.size - expiredCount
 }
 
-/** Home's money card (section 17): spent this month, in Money's currency (D143). */
-data class HomeMoney(val spentMinor: Long, val currencyCode: String, val transactionCount: Int)
+/**
+ * Home's money card (section 17): spent this month, in Money's currency (D143).
+ * @property dueThisWeek what is still to pay today and in the six days after it, auto-debits too.
+ * @property overdueCount bills with an overdue due; they aren't in [dueThisWeek].
+ */
+data class HomeMoney(
+    val spentMinor: Long,
+    val currencyCode: String,
+    val transactionCount: Int,
+    val dueThisWeek: BillTotal = BillTotal(),
+    val overdueCount: Int = 0,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -79,6 +93,7 @@ class HomeViewModel @Inject constructor(
     cardRepository: CardRepository,
     private val settingsRepository: SettingsRepository,
     moneyRepository: MoneyRepository,
+    commitmentRepository: CommitmentRepository,
 ) : ViewModel() {
 
     /** Whose documents Home shows (D102: this screen only, not saved; Everyone after a restart). */
@@ -108,8 +123,22 @@ class HomeViewModel @Inject constructor(
     ).flatMapLatest { (settings, dismissed, filter) ->
         if (settings.moneyEnabled) {
             val currency = settings.defaultCurrency ?: Money.deviceCurrencyCode()
-            moneyRepository.observeTotals(YearMonth.now(), currency, filter).map { totals ->
-                HomeMoney(totals.expenseMinor, currency, totals.transactionCount) to false
+            val today = LocalDate.now()
+            combine(
+                moneyRepository.observeTotals(YearMonth.from(today), currency, filter),
+                commitmentRepository.observeDues(today),
+            ) { totals, all ->
+                val dues = all.filter { it.isPending && filter.matches(it.commitment.personId) }
+                HomeMoney(
+                    spentMinor = totals.expenseMinor,
+                    currencyCode = currency,
+                    transactionCount = totals.transactionCount,
+                    dueThisWeek = MoneyDues.total(
+                        dues.filter { it.dueDate >= today && it.dueDate < today.plusDays(MoneyDues.WEEK_DAYS) },
+                        currency,
+                    ),
+                    overdueCount = dues.filter { it.status == DueStatus.OVERDUE }.distinctBy { it.commitment.id }.size,
+                ) to false
             }
         } else {
             flowOf(null to !dismissed)

@@ -118,6 +118,7 @@ class BackupImporter @Inject constructor(
                 categoryCount = manifest.categoryCount,
                 reminderCount = manifest.reminderCount,
                 transactionCount = manifest.moneyTransactionCount,
+                commitmentCount = manifest.commitmentCount,
                 encrypted = opened.encrypted,
             )
         }

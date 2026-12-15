@@ -77,6 +77,38 @@ object MoneyDues {
             .sortedWith(compareBy<MoneyDue> { it.dueDate }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.commitment.title })
     }
 
+    /** The pending dues as the Money tab lists them (D172): each group oldest first, empty ones left out. */
+    fun dueList(dues: List<MoneyDue>, today: LocalDate, defaultDaysBefore: Int): Map<DueGroup, List<MoneyDue>> =
+        dues.filter { it.isPending }
+            .mapNotNull { due -> groupOf(due, today, defaultDaysBefore)?.let { it to due } }
+            .groupBy({ it.first }, { it.second })
+            .toSortedMap()
+
+    private fun groupOf(due: MoneyDue, today: LocalDate, defaultDaysBefore: Int): DueGroup? = when {
+        due.status == DueStatus.OVERDUE -> DueGroup.OVERDUE
+        due.dueDate < today.plusDays(WEEK_DAYS) -> DueGroup.THIS_WEEK
+        YearMonth.from(due.dueDate) == YearMonth.from(today) -> DueGroup.LATER_THIS_MONTH
+        due.isOpen && due.remindFrom(defaultDaysBefore) <= today -> DueGroup.COMING_UP
+        else -> null
+    }
+
+    fun total(dues: List<MoneyDue>, currencyCode: String): BillTotal {
+        val known = dues.filter { it.commitment.fixedAmountMinor != null && it.commitment.currencyCode == currencyCode }
+        return BillTotal(known.sumOf { it.commitment.fixedAmountMinor ?: 0 }, dues.size, dues.size - known.size)
+    }
+
+    /**
+     * What [commitments] cost in a month: active ones that haven't ended, the non-monthly ones
+     * spread over their months (a yearly one divided by 12).
+     */
+    fun monthlyTotal(commitments: List<Commitment>, currencyCode: String, today: LocalDate): BillTotal {
+        val running = commitments.filter { it.isActive && nextOnOrAfter(it, today) != null }
+        val known = running.filter { it.fixedAmountMinor != null && it.currencyCode == currencyCode }
+        // Added up per year first, so thirds and twelfths aren't rounded one by one.
+        val perYear = known.sumOf { (it.fixedAmountMinor ?: 0) * (MONTHS_PER_YEAR / it.frequency.months) }
+        return BillTotal((perYear + MONTHS_PER_YEAR / 2) / MONTHS_PER_YEAR, running.size, running.size - known.size)
+    }
+
     private fun openStatus(commitment: Commitment, date: LocalDate, today: LocalDate): DueStatus {
         val willBeTaken = if (commitment.recordsItself) {
             // Unless that was done already and the payment was deleted since (it bounced).
@@ -91,4 +123,8 @@ object MoneyDues {
             else -> DueStatus.DUE
         }
     }
+
+    /** "This week" is today and the six days after it. */
+    const val WEEK_DAYS = 7L
+    private const val MONTHS_PER_YEAR = 12
 }

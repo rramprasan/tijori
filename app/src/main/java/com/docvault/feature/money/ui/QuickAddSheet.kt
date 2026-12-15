@@ -98,7 +98,9 @@ import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.util.DateFormatting
 import com.docvault.core.util.Money
 import com.docvault.feature.documents.ui.components.summaryFor
+import com.docvault.feature.money.domain.MoneyCategory
 import com.docvault.feature.money.domain.TransactionKind
+import com.docvault.feature.people.domain.Person
 import com.docvault.feature.people.ui.PersonAvatar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -111,7 +113,8 @@ import java.time.LocalDate
  */
 @Composable
 fun QuickAddHost(viewModel: QuickAddViewModel, onOpenDocument: (Long) -> Unit = {}) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = viewModel.typed(uiState)
     val context = LocalContext.current
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
@@ -216,7 +219,13 @@ private fun QuickAddSheet(
 
     DocVaultBottomSheet(
         onDismiss = viewModel::close,
-        title = stringResource(if (state.isEdit) R.string.money_edit_title else R.string.money_add_title),
+        title = stringResource(
+            when {
+                state.form.due != null -> R.string.money_mark_paid
+                state.isEdit -> R.string.money_edit_title
+                else -> R.string.money_add_title
+            },
+        ),
     ) {
         val sheet = this
         sheetScope = sheet
@@ -269,6 +278,8 @@ private fun QuickAddForm(
 ) {
     val form = state.form
     val isNew = !state.isEdit
+    // "Mark paid" (part B): the bill says the category, the person and the note.
+    val due = form.due
     LaunchedEffect(Unit) {
         // Quick add starts with the number keyboard up; editing waits for a tap.
         if (isNew && form.amount.isEmpty()) amountFocus.requestFocus()
@@ -282,8 +293,9 @@ private fun QuickAddForm(
             .verticalScroll(scrollState),
         verticalArrangement = Arrangement.spacedBy(Dimens.space12),
     ) {
-        // Expense · Income · Transfer
-        BoxWithConstraints(edge.fillMaxWidth()) {
+        if (due != null) DueHeader(due, edge)
+        // Expense · Income · Transfer; a bill's payment is always an expense.
+        if (due == null && !form.paysBill) BoxWithConstraints(edge.fillMaxWidth()) {
             val kinds = listOf(TransactionKind.EXPENSE, TransactionKind.INCOME, TransactionKind.TRANSFER)
             // Three labels share the width: without room for the check the fill marks the choice,
             // and the text stops growing before it loses letters.
@@ -303,6 +315,8 @@ private fun QuickAddForm(
         }
 
         val amountError = stringResource(R.string.money_amount_error).takeIf { QuickAddError.AMOUNT in state.errors }
+        val lastAmount = due?.lastAmountMinor?.takeIf { due.bill.isVariable }
+            ?.let { stringResource(R.string.money_last_time, MoneyText.amount(it, form.currencyCode)) }
         val symbol = remember(form.currencyCode) { Money.currencyOrNull(form.currencyCode)?.symbol ?: form.currencyCode }
         OutlinedTextField(
             value = form.amount,
@@ -312,7 +326,7 @@ private fun QuickAddForm(
             textStyle = MaterialTheme.typography.numeralMedium.tabularNumbers(),
             singleLine = true,
             isError = amountError != null,
-            supportingText = amountError?.let { { Text(it) } },
+            supportingText = (amountError ?: lastAmount)?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             modifier = edge
                 .fillMaxWidth()
@@ -323,7 +337,7 @@ private fun QuickAddForm(
         if (form.kind == TransactionKind.TRANSFER) {
             AccountChips(
                 title = stringResource(R.string.money_transfer_from),
-                state = state,
+                paidWith = state.paidWith,
                 selectedId = form.accountId,
                 onPick = { viewModel.pickAccount(it) },
                 onAdd = { viewModel.startAddAccount() },
@@ -331,7 +345,7 @@ private fun QuickAddForm(
             )
             AccountChips(
                 title = stringResource(R.string.money_transfer_to),
-                state = state,
+                paidWith = state.paidWith,
                 selectedId = form.toAccountId,
                 onPick = { viewModel.pickAccount(it, to = true) },
                 onAdd = { viewModel.startAddAccount(forTransferTo = true) },
@@ -351,26 +365,17 @@ private fun QuickAddForm(
                 )
             }
         } else {
-            FieldTitle(stringResource(R.string.money_category), edge)
-            LazyRow(
-                state = rememberChipRowState(state.categories.indexOfFirst { it.id == form.categoryId }),
-                contentPadding = chipsPadding,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
-            ) {
-                items(state.categories, key = { it.id }) { category ->
-                    DocVaultFilterChip(
-                        selected = form.categoryId == category.id,
-                        onClick = {
-                            viewModel.updateForm { it.copy(categoryId = if (it.categoryId == category.id) null else category.id) }
-                        },
-                        label = category.name,
-                        leadingIcon = { MoneyCategoryIcon(category.iconKey, category.colorHex, size = FilterChipDefaults.IconSize + 6.dp) },
-                    )
-                }
+            if (due == null) {
+                CategoryChips(
+                    categories = state.categories,
+                    selectedId = form.categoryId,
+                    onPick = { id -> viewModel.updateForm { it.copy(categoryId = id) } },
+                    contentPadding = chipsPadding,
+                )
             }
             AccountChips(
                 title = stringResource(if (form.kind == TransactionKind.INCOME) R.string.money_received_in else R.string.money_paid_with),
-                state = state,
+                paidWith = state.paidWith,
                 selectedId = form.accountId,
                 onPick = { viewModel.pickAccount(it) },
                 onAdd = { viewModel.startAddAccount() },
@@ -381,35 +386,25 @@ private fun QuickAddForm(
         DateChips(date = form.date, onDate = { date -> viewModel.updateForm { it.copy(date = date) } }, contentPadding = chipsPadding)
 
         // Section 14: only when there are family members.
-        if (state.people.isNotEmpty()) {
-            FieldTitle(stringResource(R.string.money_person), edge)
-            LazyRow(contentPadding = chipsPadding, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
-                item(key = "none") {
-                    DocVaultFilterChip(
-                        selected = form.personId == null,
-                        onClick = { viewModel.updateForm { it.copy(personId = null) } },
-                        label = stringResource(R.string.money_person_none),
-                    )
-                }
-                items(state.people, key = { it.id }) { person ->
-                    DocVaultFilterChip(
-                        selected = form.personId == person.id,
-                        onClick = { viewModel.updateForm { it.copy(personId = person.id) } },
-                        label = person.name,
-                        leadingIcon = { PersonAvatar(person, size = FilterChipDefaults.IconSize + 4.dp) },
-                    )
-                }
-            }
+        if (state.people.isNotEmpty() && due == null) {
+            PersonChips(
+                people = state.people,
+                selectedId = form.personId,
+                onPick = { id -> viewModel.updateForm { it.copy(personId = id) } },
+                contentPadding = chipsPadding,
+            )
         }
 
-        OutlinedTextField(
-            value = form.note,
-            onValueChange = { value -> viewModel.updateForm { it.copy(note = value) } },
-            label = { Text(stringResource(R.string.money_note)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            modifier = edge.fillMaxWidth(),
-        )
+        if (due == null) {
+            OutlinedTextField(
+                value = form.note,
+                onValueChange = { value -> viewModel.updateForm { it.copy(note = value) } },
+                label = { Text(stringResource(R.string.money_note)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                modifier = edge.fillMaxWidth(),
+            )
+        }
 
         ReceiptSection(
             state = state,
@@ -427,14 +422,41 @@ private fun QuickAddForm(
             horizontalArrangement = Arrangement.spacedBy(Dimens.space8, Alignment.End),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isNew) {
+            if (isNew && due == null) {
                 TextButton(onClick = { viewModel.save(addAnother = true) }, enabled = !state.saving) {
                     Text(stringResource(R.string.money_save_add_another))
                 }
             } else {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
             }
-            Button(onClick = { viewModel.save() }, enabled = !state.saving) { Text(stringResource(R.string.action_save)) }
+            Button(onClick = { viewModel.save() }, enabled = !state.saving) {
+                Text(stringResource(if (due != null) R.string.money_mark_paid else R.string.action_save))
+            }
+        }
+    }
+}
+
+/** Which bill "Mark paid" is for: its name (and person) and the due date. */
+@Composable
+private fun DueHeader(due: DueToPay, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_money_repeat),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(Dimens.space12))
+        Column(Modifier.weight(1f)) {
+            Text(due.bill.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.money_due_of, DateFormatting.format(due.ref.dueDate)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -444,7 +466,7 @@ private val KindWithCheckWidth = 112.dp
 private const val MAX_KIND_FONT_SCALE = 1.3f
 
 @Composable
-private fun FieldTitle(text: String, modifier: Modifier = Modifier) {
+internal fun FieldTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
@@ -455,7 +477,7 @@ private fun FieldTitle(text: String, modifier: Modifier = Modifier) {
 
 /** The state of a chip row that opens with its selected chip in view (an edit, or a guessed category). */
 @Composable
-private fun rememberChipRowState(selectedIndex: Int): LazyListState {
+internal fun rememberChipRowState(selectedIndex: Int): LazyListState {
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) {
         if (selectedIndex < 0) return@LaunchedEffect
@@ -466,11 +488,58 @@ private fun rememberChipRowState(selectedIndex: Int): LazyListState {
     return listState
 }
 
+/** The categories as a row of chips; tapping the picked one again clears it. */
+@Composable
+internal fun CategoryChips(categories: List<MoneyCategory>, selectedId: Long?, onPick: (Long?) -> Unit, contentPadding: PaddingValues) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space12)) {
+        FieldTitle(stringResource(R.string.money_category), Modifier.padding(contentPadding))
+        LazyRow(
+            state = rememberChipRowState(categories.indexOfFirst { it.id == selectedId }),
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
+        ) {
+            items(categories, key = { it.id }) { category ->
+                DocVaultFilterChip(
+                    selected = selectedId == category.id,
+                    onClick = { onPick(if (selectedId == category.id) null else category.id) },
+                    label = category.name,
+                    leadingIcon = { MoneyCategoryIcon(category.iconKey, category.colorHex, size = FilterChipDefaults.IconSize + 6.dp) },
+                )
+            }
+        }
+    }
+}
+
+/** "For": No one, then the family members (section 14). */
+@Composable
+internal fun PersonChips(people: List<Person>, selectedId: Long?, onPick: (Long?) -> Unit, contentPadding: PaddingValues) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.space12)) {
+        FieldTitle(stringResource(R.string.money_person), Modifier.padding(contentPadding))
+        LazyRow(contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+            item(key = "none") {
+                DocVaultFilterChip(
+                    selected = selectedId == null,
+                    onClick = { onPick(null) },
+                    label = stringResource(R.string.money_person_none),
+                )
+            }
+            items(people, key = { it.id }) { person ->
+                DocVaultFilterChip(
+                    selected = selectedId == person.id,
+                    onClick = { onPick(person.id) },
+                    label = person.name,
+                    leadingIcon = { PersonAvatar(person, size = FilterChipDefaults.IconSize + 4.dp) },
+                )
+            }
+        }
+    }
+}
+
 /** "Paid with" / "Received in" / transfer sides: a row of labels and saved cards, then "New". */
 @Composable
-private fun AccountChips(
+internal fun AccountChips(
     title: String,
-    state: QuickAddUiState,
+    paidWith: List<PaidWithOption>,
     selectedId: Long?,
     onPick: (PaidWithOption) -> Unit,
     onAdd: () -> Unit,
@@ -479,11 +548,11 @@ private fun AccountChips(
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
         FieldTitle(title, Modifier.padding(contentPadding))
         LazyRow(
-            state = rememberChipRowState(state.paidWith.indexOfFirst { it.accountId != null && it.accountId == selectedId }),
+            state = rememberChipRowState(paidWith.indexOfFirst { it.accountId != null && it.accountId == selectedId }),
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
         ) {
-            items(state.paidWith, key = { option -> option.accountId?.let { "a$it" } ?: "c${option.cardDocumentId}" }) { option ->
+            items(paidWith, key = { option -> option.accountId?.let { "a$it" } ?: "c${option.cardDocumentId}" }) { option ->
                 DocVaultFilterChip(
                     selected = option.accountId != null && option.accountId == selectedId,
                     onClick = { onPick(option) },
@@ -579,7 +648,8 @@ private fun ReceiptSection(
     modifier: Modifier = Modifier,
 ) {
     val form = state.form
-    val linkedId = form.documentId
+    // "Mark paid" offers a receipt; the bill's own document (a policy, an agreement) is linked without one.
+    val linkedId = form.documentId.takeIf { form.due == null }
     when {
         linkedId != null -> LinkedTile(
             title = form.documentTitle ?: stringResource(R.string.money_receipt_title_plain),
@@ -685,7 +755,7 @@ private fun ReceiptSection(
 
 /** A linked document or the staged receipt, with a remove button. */
 @Composable
-private fun LinkedTile(
+internal fun LinkedTile(
     title: String,
     supporting: String,
     onOpen: (() -> Unit)?,

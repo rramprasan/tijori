@@ -41,6 +41,7 @@ import com.docvault.R
 import com.docvault.core.util.DateFormatting
 import com.docvault.feature.backup.domain.BackupJob
 import com.docvault.feature.backup.domain.BackupOperation
+import com.docvault.feature.backup.domain.BackupResult
 import com.docvault.feature.backup.domain.BackupSummary
 import com.docvault.feature.backup.domain.RestoreMode
 
@@ -233,10 +234,12 @@ internal fun RestoreConfirmDialog(
             ) {
                 Text(stringResource(R.string.restore_confirm_created, DateFormatting.format(summary.createdAt)))
                 Text(
-                    pluralStringResource(R.plurals.restore_confirm_documents, summary.documentCount, summary.documentCount) +
-                        " · " +
-                        pluralStringResource(R.plurals.restore_confirm_files, summary.fileCount, summary.fileCount) +
-                        if (summary.transactionCount > 0) " · " + transactionsText(summary.transactionCount) else "",
+                    listOfNotNull(
+                        documentsText(summary.documentCount),
+                        filesText(summary.fileCount),
+                        if (summary.transactionCount > 0) transactionsText(summary.transactionCount) else null,
+                        if (summary.commitmentCount > 0) billsText(summary.commitmentCount) else null,
+                    ).joinToString(" · "),
                 )
                 Column(Modifier.selectableGroup()) {
                     ModeOption(
@@ -332,18 +335,14 @@ internal fun ResultDialog(job: BackupJob, onDismiss: () -> Unit) {
             val lines = buildList {
                 if (backup) {
                     add(stringResource(R.string.backup_done_body, documentsText(result.documents), filesText(result.files)))
-                    if (result.transactions > 0) {
-                        add(stringResource(R.string.backup_done_money, transactionsText(result.transactions)))
-                    }
+                    moneyText(result)?.let { add(stringResource(R.string.backup_done_money, it)) }
                     if (result.skippedFiles > 0) {
                         add(pluralStringResource(R.plurals.backup_done_skipped, result.skippedFiles, result.skippedFiles))
                     }
                     add(stringResource(R.string.backup_done_keep_safe))
                 } else {
                     add(stringResource(R.string.restore_done_body, documentsText(result.documents), filesText(result.files)))
-                    if (result.transactions > 0) {
-                        add(stringResource(R.string.restore_done_money, transactionsText(result.transactions)))
-                    }
+                    moneyText(result)?.let { add(stringResource(R.string.restore_done_money, it)) }
                     if (result.duplicates > 0) {
                         add(pluralStringResource(R.plurals.restore_done_duplicates, result.duplicates, result.duplicates))
                     }
@@ -375,3 +374,14 @@ private fun filesText(count: Int) = pluralStringResource(R.plurals.restore_confi
 
 @Composable
 private fun transactionsText(count: Int) = pluralStringResource(R.plurals.restore_confirm_transactions, count, count)
+
+@Composable
+private fun billsText(count: Int) = pluralStringResource(R.plurals.restore_confirm_bills, count, count)
+
+/** "12 money entries and 3 bills", one of them, or null without either (section 17). */
+@Composable
+private fun moneyText(result: BackupResult): String? {
+    val entries = if (result.transactions > 0) transactionsText(result.transactions) else null
+    val bills = if (result.commitments > 0) billsText(result.commitments) else null
+    return if (entries != null && bills != null) stringResource(R.string.restore_confirm_and, entries, bills) else entries ?: bills
+}

@@ -27,10 +27,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -49,21 +58,25 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
 import com.docvault.core.designsystem.Dimens
 import com.docvault.core.designsystem.LocalBrandColors
 import com.docvault.core.designsystem.PreviewSurface
 import com.docvault.core.designsystem.ThemePreviews
+import com.docvault.core.designsystem.component.DocVaultSnackbarHost
 import com.docvault.core.designsystem.component.DocVaultTopBar
 import com.docvault.core.designsystem.component.EmptyState
 import com.docvault.core.designsystem.component.INK_LINE_ALPHA
 import com.docvault.core.designsystem.component.LoadingContent
 import com.docvault.core.designsystem.component.RollingText
 import com.docvault.core.designsystem.component.RowsSkeleton
+import com.docvault.core.designsystem.component.SnackbarKind
 import com.docvault.core.designsystem.component.inkBand
 import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
 import com.docvault.core.designsystem.component.rememberRollDirection
+import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.feature.categories.ui.CategoryColors
@@ -83,7 +96,8 @@ private const val RECENT_ROWS = 10
 private val FabClearance = 88.dp
 
 /**
- * The Money tab (section 17 part A): `‹ month ›`, the In · Out · Left summary on the navy band
+ * The Money tab (section 17): what is due (part B; it stays the same in every month, so a bill's
+ * notification always leads to it), `‹ month ›`, the In · Out · Left summary on the navy band
  * with the change from last month in words, "Where it went" (top five categories, then Other) and
  * the month's latest transactions by day. Add opens quick add.
  */
@@ -93,11 +107,34 @@ fun MoneyScreen(
     onOpenTransaction: (Long) -> Unit,
     onOpenList: (month: YearMonth, kind: TransactionKind?, categoryId: Long?) -> Unit,
     onOpenDocument: (Long) -> Unit,
+    onOpenBills: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MoneyViewModel = hiltViewModel(),
     quickAdd: QuickAddViewModel = hiltViewModel(key = "money_quick_add"),
+    billEditor: BillEditorViewModel = hiltViewModel(key = "money_bill_editor"),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is MoneyEvent.DueSkipped -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = resources.getString(R.string.money_due_skipped, event.due.commitment.title),
+                        kind = SnackbarKind.UNDO,
+                        actionLabel = resources.getString(R.string.action_undo),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.undoSkip(event.due)
+                }
+            }
+        }
+    }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refresh()
+        onPauseOrDispose { }
+    }
     val scrollBehavior = rememberDocVaultTopBarScrollBehavior()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -106,12 +143,18 @@ fun MoneyScreen(
                 title = stringResource(R.string.money_title),
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    IconButton(onClick = { onOpenList(state.month, null, null) }) {
-                        Icon(Icons.AutoMirrored.Outlined.List, contentDescription = stringResource(R.string.money_all_transactions))
+                    if (state.enabled) {
+                        IconButton(onClick = onOpenBills) {
+                            Icon(ImageVector.vectorResource(R.drawable.ic_money_repeat), contentDescription = stringResource(R.string.bills_title))
+                        }
+                        IconButton(onClick = { onOpenList(state.month, null, null) }) {
+                            Icon(Icons.AutoMirrored.Outlined.List, contentDescription = stringResource(R.string.money_all_transactions))
+                        }
                     }
                 },
             )
         },
+        snackbarHost = { DocVaultSnackbarHost(snackbarHostState) },
         floatingActionButton = {
             if (state.enabled) {
                 ExtendedFloatingActionButton(
@@ -145,11 +188,18 @@ fun MoneyScreen(
                     onOpenTransaction = onOpenTransaction,
                     onOpenList = onOpenList,
                     onAdd = { quickAdd.open() },
+                    dueActions = DueActions(
+                        onMarkPaid = { quickAdd.open(QuickAddRequest(due = DueRef(it.commitment.id, it.dueDate))) },
+                        onSkip = viewModel::skip,
+                        onEdit = { billEditor.edit(it.commitment.id) },
+                        onOpenBills = onOpenBills,
+                    ),
                 )
             }
         }
     }
     QuickAddHost(quickAdd, onOpenDocument = onOpenDocument)
+    BillEditorHost(billEditor, onOpenDocument = onOpenDocument)
 }
 
 @Composable
@@ -160,12 +210,24 @@ private fun MoneyContent(
     onOpenTransaction: (Long) -> Unit,
     onOpenList: (YearMonth, TransactionKind?, Long?) -> Unit,
     onAdd: () -> Unit,
+    dueActions: DueActions,
 ) {
     val edge = Modifier.padding(horizontal = Dimens.screenPadding)
+    var allDues by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = FabClearance),
     ) {
+        dueList(
+            dues = state.dues,
+            next = state.nextDue,
+            hasBills = state.hasBills,
+            today = state.today,
+            expanded = allDues,
+            onExpandedChange = { allDues = it },
+            actions = dueActions,
+            modifier = edge,
+        )
         item(key = "month") {
             MonthSwitcher(
                 month = state.month,

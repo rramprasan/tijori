@@ -448,7 +448,7 @@
     <string name="settings_backup_reminder">Monthly backup reminder</string>
     <string name="settings_backup_reminder_summary">Remind me if I haven’t made a backup in a month</string>
     <string name="backup_title">Backup &amp; restore</string>
-    <string name="backup_intro">Save all your documents, files, categories, reminders and money entries in one backup file. Keep it on a computer, SD card or USB drive to move to a new phone or as a safe copy. Nothing is uploaded.</string>
+    <string name="backup_intro">Save all your documents, files, categories, reminders, money entries and bills in one backup file. Keep it on a computer, SD card or USB drive to move to a new phone or as a safe copy. Nothing is uploaded.</string>
     <string name="backup_last_label">Last backup</string>
     <string name="backup_last_today">Today</string>
     <plurals name="backup_days_ago">
@@ -490,11 +490,16 @@
         <item quantity="one">%d money entry</item>
         <item quantity="other">%d money entries</item>
     </plurals>
+    <plurals name="restore_confirm_bills">
+        <item quantity="one">%d bill</item>
+        <item quantity="other">%d bills</item>
+    </plurals>
+    <string name="restore_confirm_and">%1$s and %2$s</string>
     <string name="restore_mode_merge">Merge</string>
     <string name="restore_mode_merge_summary">Add the backup’s documents to the ones already here. Documents you already have (same title, number and category) are skipped.</string>
     <string name="restore_mode_replace">Replace all data</string>
     <string name="restore_mode_replace_summary">Delete everything currently in Tijori, then restore the backup.</string>
-    <string name="restore_mode_replace_warning">All documents, files, reminders, custom categories and money entries now in Tijori will be deleted.</string>
+    <string name="restore_mode_replace_warning">All documents, files, reminders, custom categories, money entries and bills now in Tijori will be deleted.</string>
     <string name="restore_confirm_action">Restore</string>
 
     <string name="backup_progress_backing_up">Backing up…</string>
@@ -576,8 +581,8 @@
     <string name="settings_currency_option">%1$s · %2$s</string>
     <string name="settings_currency_entries_title">Change your entries to %1$s too?</string>
     <plurals name="settings_currency_entries_body">
-        <item quantity="one">%1$d money entry is in %2$s. Changing it to %3$s keeps the number as it is; nothing is converted. If it stays in %2$s, it isn’t counted in your totals.</item>
-        <item quantity="other">%1$d money entries are in %2$s. Changing them to %3$s keeps the numbers as they are; nothing is converted. If they stay in %2$s, they aren’t counted in your totals.</item>
+        <item quantity="one">%1$d money entry or bill is in %2$s. Changing it to %3$s keeps the number as it is; nothing is converted. If it stays in %2$s, it isn’t counted in your totals.</item>
+        <item quantity="other">%1$d money entries and bills are in %2$s. Changing them to %3$s keeps the numbers as they are; nothing is converted. If they stay in %2$s, they aren’t counted in your totals.</item>
     </plurals>
     <string name="settings_currency_entries_change">Change to %1$s</string>
     <string name="settings_currency_entries_keep">Keep %1$s</string>
@@ -831,6 +836,10 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="money_account_more">More for %1$s</string>
     <string name="money_account_delete_title">Delete %1$s?</string>
     <string name="money_account_delete_body_empty">It isn’t used by any entry.</string>
+    <plurals name="money_account_delete_bills">
+        <item quantity="one">%d bill is paid with it. The bill stays, without a “Paid with”.</item>
+        <item quantity="other">%d bills are paid with it. The bills stay, without a “Paid with”.</item>
+    </plurals>
     <plurals name="money_account_delete_body">
         <item quantity="one">%d entry uses it. The entry stays, without a “Paid with”.</item>
         <item quantity="other">%d entries use it. The entries stay, without a “Paid with”.</item>
@@ -883,7 +892,7 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="money_all_transactions">All entries</string>
     <string name="money_add">Add</string>
     <string name="money_off_title">Money is off</string>
-    <string name="money_off_body">Turn it on to note what you spend and receive, next to your documents.</string>
+    <string name="money_off_body">Turn it on to note what you spend and receive and to keep track of bills, next to your documents.</string>
     <string name="money_turn_on">Turn on</string>
     <string name="money_empty_title">Nothing in %1$s yet</string>
     <string name="money_empty_body">Tap Add to note a payment. A receipt can come along as a document.</string>
@@ -924,6 +933,7 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="money_transaction_not_found_body">It may have been deleted.</string>
     <string name="money_delete_title">Delete this entry?</string>
     <string name="money_delete_body">The entry goes away. A linked document stays.</string>
+    <string name="money_delete_body_bill">The entry goes away, and the bill it pays (due %1$s) shows as not paid again. A linked document stays.</string>
     <string name="money_not_set">Not set</string>
     <string name="money_linked_document_open">Open linked document</string>
 
@@ -933,6 +943,10 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="money_categories_note">Quick add shows the ones you use most first, then this order.</string>
     <string name="money_category_delete_title">Delete %1$s?</string>
     <string name="money_category_delete_body_empty">It isn’t used by any entry.</string>
+    <plurals name="money_category_delete_bills">
+        <item quantity="one">%d bill uses it. The bill stays, without a category.</item>
+        <item quantity="other">%d bills use it. The bills stay, without a category.</item>
+    </plurals>
     <plurals name="money_category_delete_body">
         <item quantity="one">%d entry uses it. The entry stays, with no category.</item>
         <item quantity="other">%d entries use it. The entries stay, with no category.</item>
@@ -946,8 +960,9 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
 
     <string name="settings_section_money">Money</string>
     <string name="settings_money_track">Track money</string>
-    <string name="settings_money_track_on">Money tab, quick add and the Home card are on</string>
-    <string name="settings_money_track_off">Note what you spend and receive</string>
+    <string name="settings_money_track_on">Money tab, quick add, bills and the Home card are on</string>
+    <string name="settings_money_track_off">Note what you spend and receive, and be reminded of bills</string>
+    <string name="settings_money_remind">Remind me before a bill is due</string>
     <plurals name="settings_money_accounts">
         <item quantity="one">%d way to pay</item>
         <item quantity="other">%d ways to pay</item>
@@ -959,7 +974,7 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
 
     <string name="home_money_spent">Spent this month</string>
     <string name="home_money_prompt_title">Track money too?</string>
-    <string name="home_money_prompt_body">Note what you spend next to your bills and receipts. It stays off unless you turn it on.</string>
+    <string name="home_money_prompt_body">Note what you spend and never miss a bill or an EMI. It stays off unless you turn it on.</string>
     <string name="home_money_prompt_dismiss">Not now</string>
     <string name="home_money_prompt_action">Turn on in Settings</string>
     <string name="money_record_payment">Record payment</string>
@@ -988,4 +1003,112 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="money_notification_debit_hidden">A payment debits tomorrow</string>
     <string name="money_notification_due_hidden">You have bills to pay</string>
     <string name="money_notification_public_text">You have a payment reminder</string>
+    <!-- The Due list and Mark paid -->
+    <string name="money_due_title">Due</string>
+    <string name="money_due_group_overdue">Overdue</string>
+    <string name="money_due_group_week">This week</string>
+    <string name="money_due_group_month">Later this month</string>
+    <string name="money_due_group_coming">Coming up</string>
+    <string name="money_due_on">Due on %1$s</string>
+    <string name="money_debit_today">Auto-debit today</string>
+    <string name="money_debit_tomorrow">Auto-debit tomorrow</string>
+    <string name="money_debit_on">Auto-debit on %1$s</string>
+    <plurals name="money_due_show_more">
+        <item quantity="one">Show %d more</item>
+        <item quantity="other">Show %d more</item>
+    </plurals>
+    <string name="money_due_show_fewer">Show fewer</string>
+    <string name="money_mark_paid">Mark paid</string>
+    <string name="money_mark_paid_spoken">Mark %1$s paid</string>
+    <string name="money_skip_due">Skip this time</string>
+    <string name="money_due_skipped">%1$s skipped this time</string>
+    <string name="money_due_of">Due %1$s</string>
+    <string name="money_last_time">Last time: %1$s</string>
+    <string name="money_pays_bill">Pays a bill</string>
+    <string name="money_pays_bill_value">%1$s, due %2$s</string>
+    <!-- Bills & subscriptions -->
+    <string name="bills_title">Bills &amp; subscriptions</string>
+    <string name="bills_see_all">All bills</string>
+    <string name="bills_none_hint">Rent, electricity, Netflix, EMIs: add them once and be reminded</string>
+    <string name="bills_nothing_due">Nothing due</string>
+    <string name="bills_nothing_due_next">Nothing due. Next: %1$s, %2$s</string>
+    <string name="bills_add">Add bill</string>
+    <string name="bills_edit">Edit bill</string>
+    <string name="bills_empty_title">No bills yet</string>
+    <string name="bills_empty_body">Add rent, electricity, subscriptions, SIPs or EMIs once. Tijori lists them when they fall due and reminds you before.</string>
+    <string name="bills_total">Bills a month</string>
+    <string name="bills_total_spread">Bills that aren’t monthly are spread over their months.</string>
+    <plurals name="bills_total_unknown">
+        <item quantity="one">Not counted: %d bill that varies or is in another currency.</item>
+        <item quantity="other">Not counted: %d bills that vary or are in another currency.</item>
+    </plurals>
+    <string name="bills_group_active">Active</string>
+    <string name="bills_group_paused">Paused</string>
+    <string name="bills_group_ended">Ended</string>
+    <string name="bills_frequency_monthly">Monthly</string>
+    <string name="bills_frequency_quarterly">Every 3 months</string>
+    <string name="bills_frequency_half_yearly">Every 6 months</string>
+    <string name="bills_frequency_yearly">Yearly</string>
+    <string name="bills_varies">Varies</string>
+    <plurals name="bills_overdue">
+        <item quantity="one">%1$d overdue, was due on %2$s</item>
+        <item quantity="other">%1$d overdue, since %2$s</item>
+    </plurals>
+    <string name="bills_ended_on">Ended on %1$s</string>
+    <string name="bills_paused">Paused, no dues</string>
+    <string name="bills_more">More for %1$s</string>
+    <string name="bills_pause">Pause</string>
+    <string name="bills_resume">Resume</string>
+    <string name="bills_undo_skip">Undo skip of %1$s</string>
+    <string name="bills_notifications_off">Tijori can’t remind you before bills are due.</string>
+    <string name="bills_delete_title">Delete %1$s?</string>
+    <string name="bills_delete_body">You won’t be reminded of it anymore. Payments already recorded stay in your entries. To stop it for a while, pause it instead.</string>
+    <!-- Add or edit a bill -->
+    <string name="bills_name">Name</string>
+    <string name="bills_name_hint">e.g. Electricity, Netflix, House rent</string>
+    <string name="bills_error_name">Enter a name</string>
+    <string name="bills_error_date">Pick when it is next due</string>
+    <string name="bills_error_end">The end is before the first due date</string>
+    <string name="bills_amount_varies">Amount varies</string>
+    <string name="bills_amount_varies_hint">You enter it each time, e.g. electricity</string>
+    <string name="bills_how_often">How often</string>
+    <string name="bills_next_due_field">Next due date</string>
+    <string name="bills_first_due_field">First due date</string>
+    <string name="bills_last_day">Always on the last day of the month</string>
+    <string name="bills_then">Then %1$s</string>
+    <string name="bills_next">Next: %1$s</string>
+    <plurals name="bills_past_recorded">
+        <item quantity="one">This date has passed: %d payment will be recorded as already made.</item>
+        <item quantity="other">This date has passed: %d payments will be recorded as already made.</item>
+    </plurals>
+    <plurals name="bills_past_overdue">
+        <item quantity="one">This date has passed: %d due will show as overdue.</item>
+        <item quantity="other">This date has passed: %d dues will show as overdue.</item>
+    </plurals>
+    <string name="bills_end_field">Ends on (optional)</string>
+    <string name="bills_auto_debit">Auto-debit</string>
+    <string name="bills_auto_debit_hint">The bank takes it by itself. Tijori records it on the due date and tells you the day before.</string>
+    <string name="bills_auto_debit_varies_hint">The bank takes it by itself. Tijori tells you the day before and asks for the amount on the due date.</string>
+    <string name="bills_remind">Remind me</string>
+    <string name="bills_remind_default">As in Settings (%1$s)</string>
+    <string name="bills_remind_on_day">On the day</string>
+    <plurals name="bills_remind_days">
+        <item quantity="one">%d day before</item>
+        <item quantity="other">%d days before</item>
+    </plurals>
+    <!-- On a document -->
+    <string name="bills_track_premium">Track premium</string>
+    <string name="bills_track_monthly">Track as monthly bill</string>
+    <string name="bills_tracked">In your bills: %1$s</string>
+    <!-- Home -->
+    <string name="home_money_due_week">%1$s due this week · %2$d</string>
+    <string name="home_money_due_week_least">At least %1$s due this week · %2$d</string>
+    <plurals name="home_money_due_week_unknown">
+        <item quantity="one">%d bill due this week</item>
+        <item quantity="other">%d bills due this week</item>
+    </plurals>
+    <plurals name="home_money_overdue">
+        <item quantity="one">%d bill overdue</item>
+        <item quantity="other">%d bills overdue</item>
+    </plurals>
 </resources>

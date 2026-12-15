@@ -60,14 +60,16 @@ import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBeha
 import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.util.DateFormatting
+import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.domain.TransactionKind
+import com.docvault.feature.money.work.MoneyDueChecker
 import com.docvault.navigation.TransactionDetailRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -75,7 +77,8 @@ import javax.inject.Inject
 sealed interface TransactionDetailUiState {
     data object Loading : TransactionDetailUiState
     data object NotFound : TransactionDetailUiState
-    data class Content(val transaction: MoneyTransaction) : TransactionDetailUiState
+    /** @property billTitle the bill it pays (part B), or null. */
+    data class Content(val transaction: MoneyTransaction, val billTitle: String? = null) : TransactionDetailUiState
 }
 
 /** One money transaction (section 17): every field, its receipt or bill, Edit and Delete. */
@@ -83,17 +86,28 @@ sealed interface TransactionDetailUiState {
 class TransactionDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val moneyRepository: MoneyRepository,
+    private val dueChecker: MoneyDueChecker,
+    commitmentRepository: CommitmentRepository,
 ) : ViewModel() {
 
     val transactionId: Long = savedStateHandle.toRoute<TransactionDetailRoute>().transactionId
 
-    val uiState: StateFlow<TransactionDetailUiState> = moneyRepository.observeTransaction(transactionId)
-        .map { if (it == null) TransactionDetailUiState.NotFound else TransactionDetailUiState.Content(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionDetailUiState.Loading)
+    val uiState: StateFlow<TransactionDetailUiState> = combine(
+        moneyRepository.observeTransaction(transactionId),
+        commitmentRepository.observeCommitments(),
+    ) { transaction, bills ->
+        if (transaction == null) {
+            TransactionDetailUiState.NotFound
+        } else {
+            TransactionDetailUiState.Content(transaction, bills.firstOrNull { it.id == transaction.commitmentId }?.title)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionDetailUiState.Loading)
 
     fun delete(onDone: () -> Unit) {
         viewModelScope.launch {
             moneyRepository.deleteTransaction(transactionId)
+            // The due it paid may be open again.
+            dueChecker.refresh()
             onDone()
         }
     }
@@ -148,6 +162,7 @@ fun TransactionDetailScreen(
             }
             is TransactionDetailUiState.Content -> TransactionDetails(
                 transaction = current.transaction,
+                billTitle = current.billTitle,
                 onOpenDocument = onOpenDocument,
                 modifier = Modifier.fillMaxSize().padding(padding),
             )
@@ -157,7 +172,9 @@ fun TransactionDetailScreen(
     if (confirmDelete && transaction != null) {
         ConfirmDialog(
             title = stringResource(R.string.money_delete_title),
-            text = stringResource(R.string.money_delete_body),
+            text = transaction.dueDate?.takeIf { transaction.commitmentId != null }
+                ?.let { stringResource(R.string.money_delete_body_bill, DateFormatting.format(it)) }
+                ?: stringResource(R.string.money_delete_body),
             confirmLabel = stringResource(R.string.action_delete),
             destructive = true,
             onConfirm = {
@@ -170,7 +187,12 @@ fun TransactionDetailScreen(
 }
 
 @Composable
-private fun TransactionDetails(transaction: MoneyTransaction, onOpenDocument: (Long) -> Unit, modifier: Modifier = Modifier) {
+private fun TransactionDetails(
+    transaction: MoneyTransaction,
+    billTitle: String?,
+    onOpenDocument: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val unknown = stringResource(R.string.money_account_unknown)
     Column(
         modifier = modifier
@@ -235,6 +257,14 @@ private fun TransactionDetails(transaction: MoneyTransaction, onOpenDocument: (L
         }
         transaction.personName?.let { name ->
             LedgerRow(title = stringResource(R.string.money_person), icon = painterOf(Icons.Outlined.Person), value = name, divider = true)
+        }
+        if (billTitle != null && transaction.dueDate != null) {
+            LedgerRow(
+                title = stringResource(R.string.money_pays_bill),
+                icon = painterResource(R.drawable.ic_money_repeat),
+                summary = stringResource(R.string.money_pays_bill_value, billTitle, DateFormatting.format(transaction.dueDate)),
+                divider = true,
+            )
         }
         transaction.note?.takeIf { it.isNotBlank() }?.let { note ->
             LedgerRow(title = stringResource(R.string.money_note), icon = painterOf(Icons.Outlined.Edit), summary = note, divider = true)

@@ -57,6 +57,9 @@ data class Commitment(
     val personName: String? = null,
     val documentTitle: String? = null,
 ) {
+    /** The amount of every due, or null when it varies (an estimate is never shown as the amount). */
+    val fixedAmountMinor: Long? get() = amountMinor.takeIf { !isVariable }
+
     /** Its payments are recorded without asking. Without a fixed amount there is nothing true to record (D164). */
     val recordsItself: Boolean get() = autoDebit && !isVariable && amountMinor != null
 
@@ -102,4 +105,32 @@ data class MoneyDue(
 ) {
     /** Still waits for the user to pay it or skip it. */
     val isOpen: Boolean get() = status == DueStatus.DUE || status == DueStatus.OVERDUE
+
+    /** Neither paid nor skipped: open, or taken by the bank later. */
+    val isPending: Boolean get() = isOpen || status == DueStatus.AUTO_DEBIT
+
+    /** The first day the app reminds about it. An auto-debit has its own notice the day before. */
+    fun remindFrom(defaultDaysBefore: Int): LocalDate {
+        val days = if (commitment.autoDebit) 0 else commitment.remindDaysBefore ?: defaultDaysBefore
+        return dueDate.minusDays(days.toLong())
+    }
 }
+
+/** The parts of the Money tab's Due list, in order (D172). */
+enum class DueGroup {
+    OVERDUE,
+
+    /** Today and the six days after it, also into the next month. */
+    THIS_WEEK,
+    LATER_THIS_MONTH,
+
+    /** Next month or later, but its reminder has come: what a notification names is always listed. */
+    COMING_UP,
+}
+
+/**
+ * What several dues or bills add up to. Only fixed amounts in one currency are summed (D158,
+ * D164): the others are counted, so the total is never presented as more than it is.
+ * @property unknownCount those that vary or are in another currency.
+ */
+data class BillTotal(val knownMinor: Long = 0, val count: Int = 0, val unknownCount: Int = 0)

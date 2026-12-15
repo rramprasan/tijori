@@ -83,11 +83,15 @@ import com.docvault.core.designsystem.LocalAppCovered
 import com.docvault.core.designsystem.component.ForceSecureWindow
 import com.docvault.feature.cards.ui.CardAuthFailure
 import com.docvault.feature.cards.ui.CardDetailSection
+import com.docvault.feature.money.domain.CommitmentFrequency
 import com.docvault.feature.money.domain.MoneyTransaction
+import com.docvault.feature.money.ui.BillEditorHost
+import com.docvault.feature.money.ui.BillEditorViewModel
 import com.docvault.feature.money.ui.MoneyText
 import com.docvault.feature.money.ui.QuickAddHost
 import com.docvault.feature.money.ui.QuickAddViewModel
 import com.docvault.feature.money.ui.dayLabel
+import com.docvault.feature.money.ui.dueWhen
 import com.docvault.feature.cards.ui.rememberCardAuthenticator
 import com.docvault.feature.people.ui.PersonChip
 import com.docvault.core.designsystem.component.DocVaultBottomSheet
@@ -151,10 +155,12 @@ fun DocumentDetailScreen(
     onOpenPerson: (personId: Long) -> Unit = {},
     viewModel: DocumentDetailViewModel = hiltViewModel(),
     quickAdd: QuickAddViewModel = hiltViewModel(key = "record_payment"),
+    billEditor: BillEditorViewModel = hiltViewModel(key = "track_bill"),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val moneyEnabled by viewModel.moneyEnabled.collectAsStateWithLifecycle()
     val payments by viewModel.payments.collectAsStateWithLifecycle()
+    val documentBill by viewModel.documentBill.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -342,6 +348,9 @@ fun DocumentDetailScreen(
                     null
                 },
                 payments = payments,
+                documentBill = documentBill,
+                onTrackBill = { scope.launch { viewModel.billToTrack()?.let(billEditor::add) } },
+                onEditBill = billEditor::edit,
                 contentPadding = padding,
                 shareFirstAttachment = atTop,
             )
@@ -367,6 +376,7 @@ fun DocumentDetailScreen(
     }
 
     QuickAddHost(quickAdd)
+    BillEditorHost(billEditor)
 
     if (chooseShare && details != null) {
         DocVaultBottomSheet(
@@ -482,6 +492,9 @@ private fun DetailContent(
     shareFirstAttachment: Boolean,
     onRecordPayment: (() -> Unit)? = null,
     payments: List<MoneyTransaction> = emptyList(),
+    documentBill: DocumentBill = DocumentBill(),
+    onTrackBill: () -> Unit = {},
+    onEditBill: (Long) -> Unit = {},
 ) {
     val document = details.document
     val today = LocalDate.now()
@@ -571,6 +584,7 @@ private fun DetailContent(
                         Text(stringResource(if (payments.isEmpty()) R.string.money_record_payment else R.string.money_record_payment_again), modifier = Modifier.padding(start = Dimens.space8))
                     }
                 }
+                BillButton(documentBill, today, onTrack = onTrackBill, onEdit = onEditBill)
             }
         }
 
@@ -639,3 +653,28 @@ private fun Context.copySensitiveText(label: String, text: String) {
 }
 
 private const val NEW_REMINDER = 0L
+
+/** "Track premium" / "Track as monthly bill", or the bill it became, which opens to edit (section 17 part B). */
+@Composable
+private fun BillButton(state: DocumentBill, today: LocalDate, onTrack: () -> Unit, onEdit: (Long) -> Unit) {
+    val bill = state.bill
+    if (bill == null && state.offer == null) return
+    TextButton(onClick = { if (bill != null) onEdit(bill.id) else onTrack() }) {
+        Icon(painterResource(R.drawable.ic_money_repeat), contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(
+            text = when {
+                bill != null -> stringResource(
+                    R.string.bills_tracked,
+                    when {
+                        !bill.isActive -> stringResource(R.string.bills_paused)
+                        state.next != null -> dueWhen(state.next, today)
+                        else -> bill.title
+                    },
+                )
+                state.offer == CommitmentFrequency.YEARLY -> stringResource(R.string.bills_track_premium)
+                else -> stringResource(R.string.bills_track_monthly)
+            },
+            modifier = Modifier.padding(start = Dimens.space8),
+        )
+    }
+}

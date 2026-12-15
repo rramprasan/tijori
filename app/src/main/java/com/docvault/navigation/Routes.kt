@@ -90,6 +90,10 @@ data class TransactionListRoute(
     val categoryId: Long? = null,
 )
 
+/** Money → Bills & subscriptions (section 17 part B). */
+@Serializable
+data object BillsRoute
+
 /** One money transaction (section 17). */
 @Serializable
 data class TransactionDetailRoute(val transactionId: Long)

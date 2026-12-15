@@ -75,6 +75,7 @@ import com.docvault.feature.documents.ui.edit.DocumentEditScreen
 import com.docvault.feature.documents.ui.list.DocumentListScreen
 import com.docvault.feature.documents.ui.viewer.ViewerScreen
 import com.docvault.feature.home.ui.HomeScreen
+import com.docvault.feature.money.ui.BillsScreen
 import com.docvault.feature.money.ui.MoneyAccountsScreen
 import com.docvault.feature.money.ui.MoneyAvailabilityViewModel
 import com.docvault.feature.money.ui.MoneyCategoriesScreen
@@ -355,7 +356,13 @@ fun DocVaultNavHost(
                                     navController.navigate(TransactionListRoute(month.year, month.monthValue, kind?.name, categoryId))
                                 },
                                 onOpenDocument = openDocument,
+                                onOpenBills = { navController.navigate(BillsRoute) { launchSingleTop = true } },
                             )
+                        }
+                    }
+                    composable<BillsRoute> {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) {
+                            BillsScreen(onBack = { navController.popBackStack() }, onOpenDocument = openDocument)
                         }
                     }
                     composable<TransactionListRoute> {

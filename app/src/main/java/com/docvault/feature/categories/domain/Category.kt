@@ -26,6 +26,10 @@ data class Category(
         /** [systemKey] of the "Cards" category (section 13, D115). */
         const val CARDS_KEY = "cards"
 
+        /** Ids of the seeded "Bills" and "Insurance" categories (D12): receipts go to Bills (D144). */
+        const val BILLS_ID = 1L
+        const val INSURANCE_ID = 2L
+
         /** Id of the seeded "Other" category; documents fall back to it when their category is deleted. */
         const val OTHER_ID = 10L
     }

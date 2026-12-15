@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.docvault.feature.categories.ui.CategoryColors
 import com.docvault.feature.money.domain.AccountNameTakenException
 import com.docvault.feature.money.domain.AccountType
+import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.MoneyAccount
 import com.docvault.feature.money.domain.MoneyCategory
 import com.docvault.feature.money.domain.MoneyCategoryNameTakenException
@@ -28,19 +29,33 @@ data class MoneyAccountsUiState(
     val accounts: List<MoneyAccount> = emptyList(),
     val draft: AccountDraft? = null,
     val pendingDelete: MoneyAccount? = null,
+    /** Bills paid with [pendingDelete]. */
+    val pendingDeleteBills: Int = 0,
 )
 
 /** Settings → Money → Paid with: add, rename, reorder, archive and delete labels. */
 @HiltViewModel
 class MoneyAccountsViewModel @Inject constructor(
     private val moneyRepository: MoneyRepository,
+    commitmentRepository: CommitmentRepository,
 ) : ViewModel() {
 
     private val draft = MutableStateFlow<AccountDraft?>(null)
     private val pendingDelete = MutableStateFlow<MoneyAccount?>(null)
 
-    val uiState: StateFlow<MoneyAccountsUiState> = combine(moneyRepository.observeAccounts(), draft, pendingDelete) { accounts, draft, pending ->
-        MoneyAccountsUiState(isLoading = false, accounts = accounts, draft = draft, pendingDelete = pending)
+    val uiState: StateFlow<MoneyAccountsUiState> = combine(
+        moneyRepository.observeAccounts(),
+        commitmentRepository.observeCommitments(),
+        draft,
+        pendingDelete,
+    ) { accounts, bills, draft, pending ->
+        MoneyAccountsUiState(
+            isLoading = false,
+            accounts = accounts,
+            draft = draft,
+            pendingDelete = pending,
+            pendingDeleteBills = if (pending == null) 0 else bills.count { it.accountId == pending.id },
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoneyAccountsUiState())
 
     fun startAdd() {
@@ -132,12 +147,15 @@ data class MoneyCategoriesUiState(
     val categories: List<MoneyCategory> = emptyList(),
     val draft: MoneyCategoryDraft? = null,
     val pendingDelete: MoneyCategory? = null,
+    /** Bills in [pendingDelete]. */
+    val pendingDeleteBills: Int = 0,
 )
 
 /** Settings → Money → Categories: add, rename, recolor, reorder; system ones can't be deleted. */
 @HiltViewModel
 class MoneyCategoriesViewModel @Inject constructor(
     private val moneyRepository: MoneyRepository,
+    commitmentRepository: CommitmentRepository,
 ) : ViewModel() {
 
     private val kind = MutableStateFlow(MoneyKind.EXPENSE)
@@ -146,16 +164,18 @@ class MoneyCategoriesViewModel @Inject constructor(
 
     val uiState: StateFlow<MoneyCategoriesUiState> = combine(
         moneyRepository.observeCategories(),
+        commitmentRepository.observeCommitments(),
         kind,
         draft,
         pendingDelete,
-    ) { categories, kind, draft, pending ->
+    ) { categories, bills, kind, draft, pending ->
         MoneyCategoriesUiState(
             isLoading = false,
             kind = kind,
             categories = categories.filter { it.kind == kind },
             draft = draft,
             pendingDelete = pending,
+            pendingDeleteBills = if (pending == null) 0 else bills.count { it.categoryId == pending.id },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoneyCategoriesUiState())
 
