@@ -47,6 +47,7 @@
     <string name="category_tax">Tax</string>
     <string name="category_other">Other</string>
     <string name="category_cards">Cards</string>
+    <string name="category_loans">Loans</string>
 
     <!-- Money (section 17): seeded categories and "Paid with" labels, user data once seeded -->
     <string name="money_category_groceries">Groceries</string>

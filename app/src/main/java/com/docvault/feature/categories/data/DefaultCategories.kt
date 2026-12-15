@@ -21,10 +21,19 @@ data class SystemCategory(
     @param:StringRes val nameRes: Int,
     val iconKey: String,
     val colorHex: String,
-)
+) {
+    fun toEntity(name: String, sortOrder: Int) = CategoryEntity(
+        name = name,
+        iconKey = iconKey,
+        colorHex = colorHex,
+        isDefault = true,
+        sortOrder = sortOrder,
+        systemKey = systemKey,
+    )
+}
 
 /**
- * The 10 seeded categories with fixed ids, in display order, plus [cards] (shown before Other).
+ * The 10 seeded categories with fixed ids, in display order, plus [cards] and [loans] (before Other).
  *
  * Icon keys are mapped to icons in the UI by `CategoryIcons` (feature/categories/ui).
  */
@@ -44,6 +53,9 @@ object DefaultCategories {
 
     /** "Cards" (section 13, D115): seeded on new installs, inserted or adopted by `MIGRATION_3_4`. */
     val cards = SystemCategory(Category.CARDS_KEY, R.string.category_cards, "credit_card", "#00ACC1")
+
+    /** "Loans" (section 17 part C): seeded on new installs, inserted or adopted by the 6 → 7 migration. */
+    val loans = SystemCategory(Category.LOANS_KEY, R.string.category_loans, "bank", "#D81B60")
 
     /** SQL default for `documents.categoryId`; must equal [Category.OTHER_ID]. */
     const val OTHER_ID_SQL_DEFAULT = "10"

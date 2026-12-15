@@ -38,13 +38,22 @@ interface CategoryDao {
     @Query("SELECT * FROM categories WHERE name = :name LIMIT 1")
     suspend fun getByName(name: String): CategoryEntity?
 
-    /** Removes all user-created categories (restore "Replace all data"; documents must be gone first). */
-    @Query("DELETE FROM categories WHERE isDefault = 0")
+    /**
+     * Removes all user-created categories (restore "Replace all data"; documents must be gone first).
+     * One that became the Loans category stays: the restore gives it the backup's look.
+     */
+    @Query("DELETE FROM categories WHERE isDefault = 0 AND systemKey IS NULL")
     suspend fun deleteCustom()
 
     /** Case-insensitive (column collation is NOCASE). */
     @Query("SELECT EXISTS(SELECT 1 FROM categories WHERE name = :name AND id != :excludeId)")
     suspend fun isNameTaken(name: String, excludeId: Long = 0): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM documents WHERE categoryId = :id)")
+    suspend fun hasDocuments(id: Long): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM documents JOIN loan_details ON loan_details.documentId = documents.id WHERE documents.categoryId = :id)")
+    suspend fun hasLoans(id: Long): Boolean
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM categories")
     suspend fun maxSortOrder(): Int

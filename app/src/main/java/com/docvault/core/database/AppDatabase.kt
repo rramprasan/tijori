@@ -16,6 +16,9 @@ import com.docvault.feature.documents.data.DocumentFtsEntity
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.CommitmentSkipEntity
+import com.docvault.feature.money.data.LoanDao
+import com.docvault.feature.money.data.LoanDetailsEntity
+import com.docvault.feature.money.data.LoanEventEntity
 import com.docvault.feature.money.data.MoneyAccountDao
 import com.docvault.feature.money.data.MoneyAccountEntity
 import com.docvault.feature.money.data.MoneyCategoryDao
@@ -50,6 +53,8 @@ import com.docvault.feature.reminders.data.ReminderEntity
         CommitmentEntity::class,
         CommitmentSkipEntity::class,
         MoneyTransactionEntity::class,
+        LoanDetailsEntity::class,
+        LoanEventEntity::class,
     ],
     // 2: text read from files + its search index (section 12, D97), see DatabaseMigrations.
     // 3: family members (`people`, `documents.personId`; section 14).
@@ -57,7 +62,9 @@ import com.docvault.feature.reminders.data.ReminderEntity
     // 5: money (`money_accounts`, `money_categories`, `money_transactions`; section 17 part A).
     // 6: bills and subscriptions (`commitments`, `commitment_skips`, `commitmentId` and `dueDate` on
     //    `money_transactions`; section 17 part B).
-    version = 6,
+    // 7: loans (`loan_details`, `loan_events`, the "Loans" category, `principalMinor` and
+    //    `interestMinor` on `money_transactions`; section 17 part C).
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -72,6 +79,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun moneyCategoryDao(): MoneyCategoryDao
     abstract fun moneyTransactionDao(): MoneyTransactionDao
     abstract fun commitmentDao(): CommitmentDao
+    abstract fun loanDao(): LoanDao
 
     companion object {
         const val NAME = "docvault.db"

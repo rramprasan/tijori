@@ -158,6 +158,58 @@ object DatabaseMigrations {
         }
     }
 
-    fun all(context: Context): Array<Migration> =
-        arrayOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(context), migration4To5(context), migration5To6)
+    /**
+     * 6 → 7 (section 17 part C, D181–D189): loans (`loan_details`, `loan_events`), how an EMI splits
+     * (`money_transactions.principalMinor` and `.interestMinor`, added in place) and the "Loans"
+     * category, just before Other. Nothing shows until loans do: the new category is hidden while it
+     * is empty.
+     *
+     * A category named like it that the user made is adopted as Cards was (3 → 4), but stays the
+     * user's: it can still be deleted. One of the app's own categories renamed to it isn't adopted;
+     * the new one then gets a number ("Loans (2)"), as names are unique.
+     */
+    fun migration6To7(context: Context) = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `loan_details` (`documentId` INTEGER NOT NULL, `loanType` TEXT NOT NULL, `principalMinor` INTEGER NOT NULL, `currencyCode` TEXT NOT NULL, `annualRateBps` INTEGER NOT NULL, `tenureMonths` INTEGER NOT NULL, `firstEmiDate` INTEGER NOT NULL, `dueDay` INTEGER NOT NULL, `emiMinor` INTEGER NOT NULL, `accountId` INTEGER, `autoDebit` INTEGER NOT NULL, `trackedFrom` INTEGER NOT NULL, `closedOn` INTEGER, `remindDaysBefore` INTEGER, `autoRecordedThrough` INTEGER, `remindedOn` INTEGER, PRIMARY KEY(`documentId`), FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`accountId`) REFERENCES `money_accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_loan_details_accountId` ON `loan_details` (`accountId`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `loan_events` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `loanDocumentId` INTEGER NOT NULL, `date` INTEGER NOT NULL, `kind` TEXT NOT NULL, `amountMinor` INTEGER, `newRateBps` INTEGER, `mode` TEXT NOT NULL, `newEmiMinor` INTEGER, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`loanDocumentId`) REFERENCES `loan_details`(`documentId`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_loan_events_loanDocumentId` ON `loan_events` (`loanDocumentId`)")
+            db.execSQL("ALTER TABLE `money_transactions` ADD COLUMN `principalMinor` INTEGER")
+            db.execSQL("ALTER TABLE `money_transactions` ADD COLUMN `interestMinor` INTEGER")
+
+            val loans = DefaultCategories.loans
+            val base = context.getString(loans.nameRes)
+            db.execSQL(
+                "UPDATE categories SET systemKey = ? WHERE name = ? AND isDefault = 0 AND systemKey IS NULL",
+                arrayOf<Any>(loans.systemKey, base),
+            )
+            if (db.exists("SELECT 1 FROM categories WHERE systemKey = ?", loans.systemKey)) return
+            var name = base
+            var n = 2
+            while (db.exists("SELECT 1 FROM categories WHERE name = ?", name)) name = "$base (${n++})"
+            // Other takes the place after it, with everything below Other.
+            db.execSQL(
+                "INSERT INTO categories (name, iconKey, colorHex, isDefault, sortOrder, systemKey) " +
+                    "SELECT ?, ?, ?, 1, sortOrder, ? FROM categories WHERE id = ${Category.OTHER_ID}",
+                arrayOf<Any>(name, loans.iconKey, loans.colorHex, loans.systemKey),
+            )
+            db.execSQL(
+                "UPDATE categories SET sortOrder = sortOrder + 1 WHERE (systemKey IS NULL OR systemKey != ?) " +
+                    "AND sortOrder >= (SELECT sortOrder FROM categories WHERE systemKey = ?)",
+                arrayOf<Any>(loans.systemKey, loans.systemKey),
+            )
+        }
+    }
+
+    private fun SupportSQLiteDatabase.exists(sql: String, arg: String): Boolean =
+        query(sql, arrayOf<Any>(arg)).use { it.moveToFirst() }
+
+    fun all(context: Context): Array<Migration> = arrayOf(
+        MIGRATION_1_2,
+        MIGRATION_2_3,
+        migration3To4(context),
+        migration4To5(context),
+        migration5To6,
+        migration6To7(context),
+    )
 }

@@ -94,7 +94,7 @@ class BackupWorker @AssistedInject constructor(
                         // Restored files come without their read text (not in backups): read them again.
                         textIndexScheduler.enqueue()
                         // Section 17: restoring money data turns the Money tab on (the switch isn't in backups).
-                        if (it.transactions > 0 || it.commitments > 0) settingsRepository.setMoneyEnabled(true)
+                        if (it.transactions > 0 || it.commitments > 0 || it.loans > 0) settingsRepository.setMoneyEnabled(true)
                     }
                 }
                 reporter.cancel()
@@ -177,6 +177,7 @@ class BackupWorker @AssistedInject constructor(
         KEY_CATEGORIES to categoriesAdded,
         KEY_TRANSACTIONS to transactions,
         KEY_COMMITMENTS to commitments,
+        KEY_LOANS to loans,
     )
 
     companion object {
@@ -199,5 +200,6 @@ class BackupWorker @AssistedInject constructor(
         internal const val KEY_CATEGORIES = "categories"
         internal const val KEY_TRANSACTIONS = "transactions"
         internal const val KEY_COMMITMENTS = "commitments"
+        internal const val KEY_LOANS = "loans"
     }
 }

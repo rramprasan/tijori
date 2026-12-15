@@ -4,7 +4,11 @@ import kotlinx.coroutines.flow.Flow
 
 interface CategoryRepository {
 
-    /** All categories in display order, each with its [Category.documentCount]. */
+    /**
+     * All categories in display order, each with its [Category.documentCount]. The app's own Loans
+     * category is left out while it has no documents: the loan screens come with section 17 part C
+     * session 2, and until then nothing about loans shows.
+     */
     fun observeAll(): Flow<List<Category>>
 
     suspend fun getById(id: Long): Category?
@@ -23,7 +27,7 @@ interface CategoryRepository {
 
     /**
      * Deletes a user category. Its documents move to "Other" ([Category.OTHER_ID]).
-     * @throws DefaultCategoryDeletionException for seeded categories.
+     * @throws DefaultCategoryDeletionException for seeded categories, and for one with loans in it.
      */
     suspend fun delete(category: Category)
 

@@ -24,6 +24,9 @@ import com.docvault.feature.documents.data.toDomain
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.CommitmentSkipEntity
+import com.docvault.feature.money.data.LoanDao
+import com.docvault.feature.money.data.LoanDetailsEntity
+import com.docvault.feature.money.data.LoanEventEntity
 import com.docvault.feature.money.data.MoneyAccountDao
 import com.docvault.feature.money.data.MoneyAccountEntity
 import com.docvault.feature.money.data.MoneyCategoryDao
@@ -72,6 +75,7 @@ class BackupExporter @Inject constructor(
     private val moneyCategoryDao: MoneyCategoryDao,
     private val moneyTransactionDao: MoneyTransactionDao,
     private val commitmentDao: CommitmentDao,
+    private val loanDao: LoanDao,
     private val fileStore: FileStore,
     private val cipher: BackupCipher,
 ) {
@@ -130,6 +134,8 @@ class BackupExporter @Inject constructor(
                 moneyTransactions = moneyTransactionDao.getAll(),
                 commitments = commitmentDao.getAll(),
                 commitmentSkips = commitmentDao.getAllSkips(),
+                loans = loanDao.getAll(),
+                loanEvents = loanDao.getAllEvents(),
             )
         }
         val databaseVersion = database.openHelper.readableDatabase.version
@@ -155,9 +161,11 @@ class BackupExporter @Inject constructor(
             cardCount = snapshot.cards.size,
             moneyTransactionCount = snapshot.moneyTransactions.size,
             commitmentCount = snapshot.commitments.size,
+            loanCount = snapshot.loans.size,
             fileBytes = totalBytes,
         )
         val skippedDues = snapshot.commitmentSkips.groupBy({ it.commitmentId }, { it.dueDate })
+        val loanEvents = snapshot.loanEvents.groupBy { it.loanDocumentId }
         val data = BackupData(
             categories = snapshot.categories.map { it.toBackup() },
             people = snapshot.people.map { it.toBackup() },
@@ -170,6 +178,7 @@ class BackupExporter @Inject constructor(
             moneyCategories = snapshot.moneyCategories.map { it.toBackup() },
             moneyTransactions = snapshot.moneyTransactions.map { it.toBackup() },
             commitments = snapshot.commitments.map { it.toBackup(skippedDues[it.id].orEmpty()) },
+            loans = snapshot.loans.map { it.toBackup(loanEvents[it.documentId].orEmpty()) },
         )
 
         val skipped = mutableListOf<Long>()
@@ -212,6 +221,7 @@ class BackupExporter @Inject constructor(
             skippedFiles = missing.size + skipped.size,
             transactions = snapshot.moneyTransactions.size,
             commitments = snapshot.commitments.size,
+            loans = snapshot.loans.size,
         )
     }
 
@@ -274,6 +284,8 @@ class BackupExporter @Inject constructor(
         val moneyTransactions: List<MoneyTransactionEntity>,
         val commitments: List<CommitmentEntity>,
         val commitmentSkips: List<CommitmentSkipEntity>,
+        val loans: List<LoanDetailsEntity>,
+        val loanEvents: List<LoanEventEntity>,
     )
 
     private companion object {

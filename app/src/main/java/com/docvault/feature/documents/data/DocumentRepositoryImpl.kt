@@ -20,6 +20,9 @@ import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentDetails
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.money.data.CommitmentDao
+import com.docvault.feature.money.data.LoanDao
+import com.docvault.feature.money.data.LoanDetailsEntity
+import com.docvault.feature.money.data.LoanEventEntity
 import com.docvault.feature.money.data.MoneyAccountDao
 import com.docvault.feature.money.data.MoneyTransactionDao
 import com.docvault.feature.people.data.PersonDao
@@ -60,6 +63,7 @@ class DocumentRepositoryImpl @Inject constructor(
     private val moneyAccountDao: MoneyAccountDao,
     private val moneyTransactionDao: MoneyTransactionDao,
     private val commitmentDao: CommitmentDao,
+    private val loanDao: LoanDao,
 ) : DocumentRepository {
 
     /** Rows of documents deleted with Undo still possible, by document id (process memory only). */
@@ -74,6 +78,8 @@ class DocumentRepositoryImpl @Inject constructor(
         val moneyLabelId: Long?,
         val transactionIds: List<Long>,
         val commitmentIds: List<Long>,
+        val loan: LoanDetailsEntity?,
+        val loanEvents: List<LoanEventEntity>,
     )
 
     override fun observeAll(): Flow<List<Document>> = documentDao.observeAll().mapToDomain()
@@ -207,6 +213,8 @@ class DocumentRepositoryImpl @Inject constructor(
                 moneyAccountDao.getByCard(id)?.id,
                 moneyTransactionDao.idsByDocument(id),
                 commitmentDao.idsByDocument(id),
+                loanDao.getByDocument(id),
+                loanDao.getEvents(id),
             )
             documentDao.deleteById(id)
             copy
@@ -247,6 +255,11 @@ class DocumentRepositoryImpl @Inject constructor(
                 snapshot.moneyLabelId?.let { moneyAccountDao.relinkCard(it, id) }
                 snapshot.transactionIds.forEach { moneyTransactionDao.relinkDocument(it, id) }
                 snapshot.commitmentIds.forEach { commitmentDao.relinkDocument(it, id) }
+                // And the loan, without its "Paid with" label if that was deleted meanwhile.
+                snapshot.loan?.let { loan ->
+                    loanDao.upsert(loan.copy(accountId = loan.accountId?.takeIf { moneyAccountDao.getById(it) != null }))
+                    snapshot.loanEvents.forEach { loanDao.insertEvent(it) }
+                }
             }
             true
         } catch (e: CancellationException) {

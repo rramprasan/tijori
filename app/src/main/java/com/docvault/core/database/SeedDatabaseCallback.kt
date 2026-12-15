@@ -14,9 +14,9 @@ import com.docvault.feature.money.data.MoneyDefaults
  * language the device uses at first launch (they are user data afterwards and can be renamed).
  *
  * The first ten get fixed ids so "Other" has a known id that documents fall back to when their
- * category is deleted (`ON DELETE SET DEFAULT`, see decision D12). "Cards" (section 13) comes
- * after them with the next AUTOINCREMENT id and is found by its `systemKey`; it is listed just
- * before Other, as `MIGRATION_3_4` places it on upgraded installs.
+ * category is deleted (`ON DELETE SET DEFAULT`, see decision D12). "Cards" (section 13) and "Loans"
+ * (section 17 part C) come after them with the next AUTOINCREMENT ids and are found by their
+ * `systemKey`; they are listed just before Other, as the migrations place them on upgraded installs.
  *
  * Money's categories and the "Cash" label (section 17) are seeded too, as `MIGRATION_4_5` does.
  */
@@ -25,20 +25,22 @@ class SeedDatabaseCallback(private val context: Context) : RoomDatabase.Callback
     override fun onCreate(db: SupportSQLiteDatabase) {
         super.onCreate(db)
         val fixed = DefaultCategories.all
+        val system = listOf(DefaultCategories.cards, DefaultCategories.loans)
         fixed.forEachIndexed { index, seed ->
-            // Other (the last one) moves one place down to make room for Cards.
-            val sortOrder = if (index == fixed.lastIndex) index + 1 else index
+            // Other (the last one) moves down to make room for Cards and Loans.
+            val sortOrder = if (index == fixed.lastIndex) index + system.size else index
             db.execSQL(
                 "INSERT INTO categories (id, name, iconKey, colorHex, isDefault, sortOrder) " +
                     "VALUES (?, ?, ?, ?, 1, ?)",
                 arrayOf<Any>(seed.id, context.getString(seed.nameRes), seed.iconKey, seed.colorHex, sortOrder),
             )
         }
-        val cards = DefaultCategories.cards
-        db.execSQL(
-            "INSERT INTO categories (name, iconKey, colorHex, isDefault, sortOrder, systemKey) VALUES (?, ?, ?, 1, ?, ?)",
-            arrayOf<Any>(context.getString(cards.nameRes), cards.iconKey, cards.colorHex, fixed.lastIndex, cards.systemKey),
-        )
+        system.forEachIndexed { index, seed ->
+            db.execSQL(
+                "INSERT INTO categories (name, iconKey, colorHex, isDefault, sortOrder, systemKey) VALUES (?, ?, ?, 1, ?, ?)",
+                arrayOf<Any>(context.getString(seed.nameRes), seed.iconKey, seed.colorHex, fixed.lastIndex + index, seed.systemKey),
+            )
+        }
         MoneyDefaults.seed(db, context)
     }
 }

@@ -25,6 +25,8 @@ data class BackupSummary(
     val transactionCount: Int,
     /** Bills and subscriptions (section 17 part B). */
     val commitmentCount: Int,
+    /** Loans (section 17 part C). */
+    val loanCount: Int,
     val encrypted: Boolean,
 )
 
@@ -74,6 +76,8 @@ data class BackupResult(
     val transactions: Int = 0,
     /** Bills and subscriptions written or restored (section 17 part B). */
     val commitments: Int = 0,
+    /** Loans written or restored (section 17 part C). */
+    val loans: Int = 0,
 )
 
 /** A backup or restore running in the background (or just finished). */

@@ -102,6 +102,7 @@ class BackupWorkScheduler @Inject constructor(
                     categoriesAdded = outputData.getInt(BackupWorker.KEY_CATEGORIES, 0),
                     transactions = outputData.getInt(BackupWorker.KEY_TRANSACTIONS, 0),
                     commitments = outputData.getInt(BackupWorker.KEY_COMMITMENTS, 0),
+                    loans = outputData.getInt(BackupWorker.KEY_LOANS, 0),
                 ),
             )
             WorkInfo.State.FAILED -> BackupJob.Failed(id, operation, BackupError.fromName(outputData.getString(BackupWorker.KEY_ERROR)))

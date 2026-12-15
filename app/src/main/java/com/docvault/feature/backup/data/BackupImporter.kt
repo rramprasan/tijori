@@ -20,13 +20,18 @@ import com.docvault.feature.cards.domain.CardBillDates
 import com.docvault.feature.cards.domain.CardRepository
 import com.docvault.feature.categories.data.CategoryDao
 import com.docvault.feature.categories.data.CategoryEntity
+import com.docvault.feature.categories.data.DefaultCategories
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.documents.data.AttachmentDao
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentDao
+import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.CommitmentSkipEntity
+import com.docvault.feature.money.data.LoanDao
+import com.docvault.feature.money.data.LoanDetailsEntity
+import com.docvault.feature.money.data.LoanEventEntity
 import com.docvault.feature.money.data.MoneyAccountDao
 import com.docvault.feature.money.data.MoneyAccountEntity
 import com.docvault.feature.money.data.MoneyCategoryDao
@@ -36,6 +41,7 @@ import com.docvault.feature.money.data.MoneyTransactionDao
 import com.docvault.feature.money.data.MoneyTransactionEntity
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.CommitmentFrequency
+import com.docvault.feature.money.domain.LoanEventKind
 import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.data.PersonDao
@@ -99,6 +105,7 @@ class BackupImporter @Inject constructor(
     private val moneyCategoryDao: MoneyCategoryDao,
     private val moneyTransactionDao: MoneyTransactionDao,
     private val commitmentDao: CommitmentDao,
+    private val loanDao: LoanDao,
     private val cardRepository: CardRepository,
     private val cardCipher: CardNumberCipher,
     private val reminderScheduler: ReminderScheduler,
@@ -119,6 +126,7 @@ class BackupImporter @Inject constructor(
                 reminderCount = manifest.reminderCount,
                 transactionCount = manifest.moneyTransactionCount,
                 commitmentCount = manifest.commitmentCount,
+                loanCount = manifest.loanCount,
                 encrypted = opened.encrypted,
             )
         }
@@ -278,6 +286,7 @@ class BackupImporter @Inject constructor(
         if (data.cards.any { it.number != null }) cardRepository.checkKey()
         val sealedNumbers = data.cards.associate { it.documentId to it.number?.let { number -> sealNumber(number, it.last4) } }
         val backupCards = data.cards.associateBy { it.documentId }
+        val backupLoans = data.loans.associateBy { it.documentId }
         val moved = mutableListOf<String>()
         var oldDocumentIds: List<Long> = emptyList()
         val result = try {
@@ -289,7 +298,7 @@ class BackupImporter @Inject constructor(
                     commitmentDao.deleteAll() // Skipped dues go by cascade.
                     moneyAccountDao.deleteAll()
                     moneyCategoryDao.deleteAll()
-                    documentDao.deleteAll() // Attachments and reminders go by cascade.
+                    documentDao.deleteAll() // Attachments, reminders, cards and loans go by cascade.
                     categoryDao.deleteCustom()
                     personDao.deleteAll()
                 }
@@ -302,13 +311,18 @@ class BackupImporter @Inject constructor(
                 val people = if (mode == RestoreMode.REPLACE) replacePeople(data.people) else mergePeople(data.people)
 
                 // Exact duplicates (merge): same title + reference number + category as a document
-                // that was here before the restore; for cards, the same bank + last 4 + expiry.
+                // that was here before the restore; for cards, the same bank + last 4 + expiry. Two
+                // loans must also be the same loan: "Home loan" of two banks stays two.
                 // Each maps to the document already here, so money records can still link to it.
-                val existingKeys = HashMap<DuplicateKey, Long>()
+                val existingKeys = HashMap<DuplicateKey, MutableList<DocumentEntity>>()
+                val existingLoans = HashMap<Long, LoanDetailsEntity>()
                 val existingCards = HashMap<CardKey, Long>()
                 if (mode == RestoreMode.MERGE) {
                     val existing = documentDao.getAll()
-                    existing.forEach { existingKeys.putIfAbsent(DuplicateKey(it.title, it.referenceNumber, it.categoryId), it.id) }
+                    existing.forEach {
+                        existingKeys.getOrPut(DuplicateKey(it.title, it.referenceNumber, it.categoryId), ::mutableListOf) += it
+                    }
+                    loanDao.getAll().associateByTo(existingLoans) { it.documentId }
                     val providers = existing.associate { it.id to it.provider }
                     cardDao.getAll().forEach {
                         existingCards.putIfAbsent(CardKey.of(providers[it.documentId], it.last4, it.expiryMonth, it.expiryYear), it.documentId)
@@ -327,7 +341,9 @@ class BackupImporter @Inject constructor(
                     val duplicateOf = if (card != null) {
                         existingCards[CardKey.of(entity.provider, card.last4, card.expiryMonth, card.expiryYear)]
                     } else {
+                        val loan = backupLoans[document.id]
                         existingKeys[DuplicateKey(entity.title, entity.referenceNumber, categoryId)]
+                            ?.firstOrNull { isSameLoan(entity, loan, it, existingLoans[it.id]) }?.id
                     }
                     if (duplicateOf != null) {
                         duplicates++
@@ -384,7 +400,7 @@ class BackupImporter @Inject constructor(
                     restoreBillReminder(documentId, entity.dueDay, billReminders[documentId], today)
                 }
 
-                val money = restoreMoney(data, mode, people, duplicateIds + documentIds)
+                val money = restoreMoney(data, mode, people, documentIds, duplicateIds)
 
                 BackupResult(
                     documents = documentIds.size,
@@ -394,6 +410,7 @@ class BackupImporter @Inject constructor(
                     categoriesAdded = categories.added,
                     transactions = money.transactions,
                     commitments = money.commitments,
+                    loans = money.loans,
                 )
             }
         } catch (e: Throwable) {
@@ -421,6 +438,14 @@ class BackupImporter @Inject constructor(
     private class CategoryMapping(val ids: Map<Long, Long>, val added: Int)
 
     private data class DuplicateKey(val title: String, val referenceNumber: String?, val categoryId: Long)
+
+    /**
+     * Whether two documents with the same [DuplicateKey] are about the same loan (section 17 part C):
+     * the same document, or the same amount borrowed and first EMI. Always true unless both have one.
+     */
+    private fun isSameLoan(fromBackup: DocumentEntity, loan: BackupLoan?, here: DocumentEntity, loanHere: LoanDetailsEntity?): Boolean =
+        loan == null || loanHere == null || fromBackup.createdAt == here.createdAt ||
+            (loan.principal == loanHere.principalMinor && loan.firstEmiDate == loanHere.firstEmiDate.toString())
 
     /** A card already here (section 13): same bank (case and spaces ignored) + last 4 + expiry. */
     private data class CardKey(val bank: String, val last4: String, val expiryMonth: Int, val expiryYear: Int) {
@@ -483,6 +508,7 @@ class BackupImporter @Inject constructor(
      * a seeded one by its fixed id (D12), the Cards category by its `systemKey` (section 13). In a
      * backup from before section 13 (no `systemKey`s), a custom category named like the Cards
      * category here is taken as Cards too ([BuiltIn.styled] false: it keeps this phone's look).
+     * Loans (section 17 part C) goes by its `systemKey` too; see [replaceCategories] for older backups.
      */
     private fun builtInFor(category: BackupCategory, defaults: List<CategoryEntity>, legacy: Boolean): BuiltIn? {
         val key = category.systemKey
@@ -500,32 +526,45 @@ class BackupImporter @Inject constructor(
     private class BuiltIn(val local: CategoryEntity, val styled: Boolean)
 
     /**
-     * Replace: the seeded categories (fixed ids, D12) and Cards take the backup's name, icon,
+     * Replace: the seeded categories (fixed ids, D12), Cards and Loans take the backup's name, icon,
      * color and order; the backup's own categories are added. Custom categories were already deleted.
+     *
+     * A backup from before format 6 has no Loans category: a custom one named like it becomes it, as
+     * in an upgrade (it stays the user's). Without one, Loans is the app's own again.
      */
     private suspend fun replaceCategories(backup: List<BackupCategory>): CategoryMapping {
-        val defaults = categoryDao.getAll().filter { it.isDefault }
+        val defaults = categoryDao.getAll().filter { it.isDefault || it.systemKey != null }
+        val loansName = context.getString(DefaultCategories.loans.nameRes)
+        val namedLoans = backup.takeIf { categories -> categories.none { it.systemKey == Category.LOANS_KEY } }
+            ?.firstOrNull { !it.isDefault && it.systemKey == null && it.name.trim().equals(loansName, ignoreCase = true) }
         val legacy = backup.none { it.systemKey != null }
         val backupDefaults = HashMap<Long, BackupCategory>() // id here -> backup category
         val ids = HashMap<Long, Long>()
         for (category in backup) {
-            val builtIn = builtInFor(category, defaults, legacy) ?: continue
+            val builtIn = if (category === namedLoans) {
+                BuiltIn(defaults.first { it.systemKey == Category.LOANS_KEY }, styled = true)
+            } else {
+                builtInFor(category, defaults, legacy) ?: continue
+            }
             ids[category.id] = builtIn.local.id
             if (builtIn.styled) backupDefaults.putIfAbsent(builtIn.local.id, category)
         }
         // Defaults may swap names (unique, case-insensitive): park them on temporary names first.
         defaults.forEach { categoryDao.update(it.copy(name = "$TEMP_NAME_PREFIX${it.id}")) }
-        for (current in defaults) {
+        // The ones the backup doesn't have come last: the name they want may be one of the backup's.
+        for (current in defaults.sortedBy { it.id !in backupDefaults }) {
             val fromBackup = backupDefaults[current.id]
-            val target = if (fromBackup == null) {
-                current
-            } else {
-                current.copy(
+            val isLoans = current.systemKey == Category.LOANS_KEY
+            val target = when {
+                fromBackup != null -> current.copy(
                     name = fromBackup.name,
                     iconKey = fromBackup.iconKey,
                     colorHex = fromBackup.colorHex,
+                    isDefault = if (isLoans) fromBackup.isDefault else current.isDefault,
                     sortOrder = fromBackup.sortOrder,
                 )
+                isLoans -> DefaultCategories.loans.toEntity(loansName, current.sortOrder).copy(id = current.id)
+                else -> current
             }
             categoryDao.update(target.copy(name = uniqueName(target.name, excludeId = current.id)))
         }
@@ -547,25 +586,35 @@ class BackupImporter @Inject constructor(
     }
 
     /**
-     * Merge: seeded categories map by their fixed id, Cards by its `systemKey`, others by name
-     * (case-insensitive); a category that doesn't exist yet is added at the end.
+     * Merge: seeded categories map by their fixed id, Cards and Loans by their `systemKey`, others by
+     * name (case-insensitive); a category that doesn't exist yet is added at the end. A Loans
+     * category the user made comes in the place of the app's own, which nobody has seen yet.
      */
     private suspend fun mergeCategories(backup: List<BackupCategory>): CategoryMapping {
-        val defaults = categoryDao.getAll().filter { it.isDefault }
+        val defaults = categoryDao.getAll().filter { it.isDefault || it.systemKey != null }
         val legacy = backup.none { it.systemKey != null }
         var sortOrder = categoryDao.maxSortOrder()
         val ids = HashMap<Long, Long>()
         var added = 0
         for (category in backup.sortedBy { it.sortOrder }) {
-            val builtIn = builtInFor(category, defaults, legacy)
-            if (builtIn != null) {
-                ids[category.id] = builtIn.local.id
-                continue
-            }
             val name = category.name.trim().ifEmpty { context.getString(R.string.backup_unnamed_category) }
-            val existing = categoryDao.getByName(name)
+            val existing = builtInFor(category, defaults, legacy)?.local ?: categoryDao.getByName(name)
             if (existing != null) {
                 ids[category.id] = existing.id
+                if (existing.systemKey == Category.LOANS_KEY && existing.isDefault && !category.isDefault &&
+                    !categoryDao.hasDocuments(existing.id)
+                ) {
+                    categoryDao.update(
+                        existing.copy(
+                            name = uniqueName(name, excludeId = existing.id),
+                            iconKey = category.iconKey,
+                            colorHex = category.colorHex,
+                            isDefault = false,
+                            sortOrder = ++sortOrder,
+                        ),
+                    )
+                    added++
+                }
                 continue
             }
             ids[category.id] = categoryDao.insert(
@@ -628,35 +677,39 @@ class BackupImporter @Inject constructor(
     }
 
     /**
-     * Money (section 17), after documents and people so links can be mapped ([documents]: backup
-     * id -> id here, including documents that were already here in a merge).
+     * Money (section 17), after documents and people so links can be mapped. [restored] (backup id
+     * -> new id) are the documents this restore added, [duplicates] those that were already here in
+     * a merge (backup id -> id here).
      * - Replace: the backup's categories and labels as they are; a backup from before format 4 has
      *   none, so the seeds are put back instead. System categories ("emi", "insurance") always exist after.
      * - Merge: categories are matched by system key, then kind + name; labels by name (a card's
      *   label also by its card). Anything not found is added at the end.
-     * - Bills and subscriptions: see [restoreCommitments].
+     * - Bills and subscriptions: see [restoreCommitments]; loans: see [restoreLoans].
      * Transactions are added with mapped ids. In a merge one is left out when the same date, kind,
      * amount, category and note is already here (before the restore), or the same entry edited since:
      * it keeps its creation time, and the phone's version stays (D160). One that pays a due already
-     * paid here is left out too (D167): both phones recorded the same auto-debit.
+     * paid here is left out too (D167): both phones recorded the same auto-debit. An EMI likewise.
      */
     private suspend fun restoreMoney(
         data: BackupData,
         mode: RestoreMode,
         people: Map<Long, Long>,
-        documents: Map<Long, Long>,
+        restored: Map<Long, Long>,
+        duplicates: Map<Long, Long>,
     ): RestoredMoney {
         val replace = mode == RestoreMode.REPLACE
+        val documents = duplicates + restored
         // What was here before the restore, by what makes a backup's transaction the same one -> its id.
         val existingTransactions = HashMap<TransactionKey, Long>()
         val existingCreatedAt = HashMap<Instant, Long>()
-        val existingPaidDues = HashSet<Pair<Long, YearMonth>>()
+        val existingPaidDues = HashSet<PaidDue>()
         if (!replace) {
+            val loans = loanDao.getAll().mapTo(HashSet()) { it.documentId }
             val names = moneyCategoryDao.getAll().associate { it.id to it.name }
             for (entity in moneyTransactionDao.getAll()) {
                 existingTransactions.putIfAbsent(TransactionKey.of(entity, names[entity.categoryId]), entity.id)
                 existingCreatedAt.putIfAbsent(entity.createdAt, entity.id)
-                entity.paidDue()?.let { existingPaidDues += it }
+                entity.paidDue(loans)?.let { existingPaidDues += it }
             }
         }
 
@@ -727,8 +780,11 @@ class BackupImporter @Inject constructor(
             people = people,
             documents = documents,
         )
+        val loansAdded = restoreLoans(data.loans, accountIds, restored, duplicates)
 
         // Transactions
+        val loans = loanDao.getAll().mapTo(HashSet()) { it.documentId }
+        val loansBack = restored.values.filterTo(HashSet()) { it in loans }
         val categoryNames = moneyCategoryDao.getAll().associate { it.id to it.name }
         var added = 0
         for (transaction in data.moneyTransactions) {
@@ -750,16 +806,20 @@ class BackupImporter @Inject constructor(
                 if (entity.commitmentId != null && entity.dueDate != null) {
                     moneyTransactionDao.relinkCommitment(here, entity.commitmentId, entity.dueDate)
                 }
+                // Likewise a loan that came back.
+                if (entity.documentId != null && entity.documentId in loansBack) {
+                    moneyTransactionDao.relinkDocument(here, entity.documentId)
+                }
                 continue
             }
-            if (entity.paidDue() in existingPaidDues) continue
+            if (entity.paidDue(loans) in existingPaidDues) continue
             moneyTransactionDao.insert(entity)
             added++
         }
-        return RestoredMoney(transactions = added, commitments = commitments.added)
+        return RestoredMoney(transactions = added, commitments = commitments.added, loans = loansAdded)
     }
 
-    private class RestoredMoney(val transactions: Int, val commitments: Int)
+    private class RestoredMoney(val transactions: Int, val commitments: Int, val loans: Int)
 
     private class CommitmentMapping(val ids: Map<Long, Long>, val added: Int)
 
@@ -824,9 +884,57 @@ class BackupImporter @Inject constructor(
         }
     }
 
-    /** The due it pays: a commitment has at most one in a month (D162). */
-    private fun MoneyTransactionEntity.paidDue(): Pair<Long, YearMonth>? =
-        if (commitmentId != null && dueDate != null) commitmentId to YearMonth.from(dueDate) else null
+    /**
+     * Loans (format 6) follow their document: with a document this restore added, the loan is added
+     * too. When the document was already here its loan stays as it is, and only prepayments and rate
+     * changes it doesn't have are added, as their payments are; a document here without loan details
+     * gets them. An event is the same one when it has the same creation time, or else the same date,
+     * kind, amount and rate; each one here stands for one of the backup's at most. Returns how many
+     * loans were added.
+     */
+    private suspend fun restoreLoans(
+        backup: List<BackupLoan>,
+        accounts: Map<Long, Long>,
+        restored: Map<Long, Long>,
+        duplicates: Map<Long, Long>,
+    ): Int {
+        var added = 0
+        for (loan in backup) {
+            val documentId = restored[loan.documentId] ?: duplicates[loan.documentId] ?: continue
+            if (loanDao.getByDocument(documentId) == null) {
+                val entity = parseOrDamaged { loan.toEntityOrNull(documentId, loan.accountId?.let(accounts::get)) } ?: continue
+                loanDao.upsert(entity)
+                added++
+            }
+            val here = loanDao.getEvents(documentId).toMutableList()
+            var events = loan.events.mapNotNull { event -> parseOrDamaged { event.toEntityOrNull(documentId) } }
+            fun leaveOut(isSame: (LoanEventEntity, LoanEventEntity) -> Boolean) {
+                events = events.filterNot { event -> here.firstOrNull { isSame(it, event) }?.let(here::remove) ?: false }
+            }
+            leaveOut { a, b -> a.createdAt == b.createdAt }
+            leaveOut { a, b -> LoanEventKey.of(a) == LoanEventKey.of(b) }
+            events.forEach { loanDao.insertEvent(it) }
+        }
+        return added
+    }
+
+    /** The same prepayment or rate change of one loan (merge). */
+    private data class LoanEventKey(val date: LocalDate, val kind: LoanEventKind, val amountMinor: Long?, val newRateBps: Int?) {
+        companion object {
+            fun of(entity: LoanEventEntity) = LoanEventKey(entity.date, entity.kind, entity.amountMinor, entity.newRateBps)
+        }
+    }
+
+    /** A due of a bill or a loan (by its document). Both have at most one in a month (D162). */
+    private data class PaidDue(val commitmentId: Long?, val loanId: Long?, val month: YearMonth)
+
+    /** The due it pays, or null. An EMI is an entry of one of the [loans] with a due and a principal. */
+    private fun MoneyTransactionEntity.paidDue(loans: Set<Long>): PaidDue? = when {
+        dueDate == null -> null
+        commitmentId != null -> PaidDue(commitmentId, null, YearMonth.from(dueDate))
+        documentId != null && principalMinor != null && documentId in loans -> PaidDue(null, documentId, YearMonth.from(dueDate))
+        else -> null
+    }
 
     /** Puts back a system money category a backup didn't have: adopts one with its name, or adds it. */
     private suspend fun ensureSystemMoneyCategories() {

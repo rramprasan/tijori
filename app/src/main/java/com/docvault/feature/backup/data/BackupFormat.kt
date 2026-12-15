@@ -11,13 +11,19 @@ import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.money.data.CommitmentEntity
+import com.docvault.feature.money.data.LoanDetailsEntity
+import com.docvault.feature.money.data.LoanEventEntity
 import com.docvault.feature.money.data.MoneyAccountEntity
 import com.docvault.feature.money.data.MoneyCategoryEntity
 import com.docvault.feature.money.data.MoneyTransactionEntity
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.money.domain.CommitmentFrequency
+import com.docvault.feature.money.domain.Loan
+import com.docvault.feature.money.domain.LoanEventKind
+import com.docvault.feature.money.domain.LoanType
 import com.docvault.feature.money.domain.MoneyKind
+import com.docvault.feature.money.domain.PrepayMode
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.data.PersonEntity
 import com.docvault.feature.reminders.data.ReminderEntity
@@ -48,9 +54,11 @@ internal object BackupFormat {
      * 4: money (`moneyAccounts`, `moneyCategories`, `moneyTransactions`; section 17 part A).
      * 5: bills and subscriptions (`commitments`, `BackupMoneyTransaction.commitmentId` and `.dueDate`;
      *    section 17 part B).
-     * Versions 1 to 4 still restore.
+     * 6: loans (`loans`, the "loans" `BackupCategory.systemKey`, `BackupMoneyTransaction.principal`
+     *    and `.interest`; section 17 part C).
+     * Versions 1 to 5 still restore.
      */
-    const val FORMAT_VERSION = 5
+    const val FORMAT_VERSION = 6
 
     const val MANIFEST_ENTRY = "manifest.json"
     const val DATA_ENTRY = "data.json"
@@ -90,6 +98,8 @@ internal data class BackupManifest(
     val moneyTransactionCount: Int = 0,
     /** Bills and subscriptions (format 5; 0 in older backups). */
     val commitmentCount: Int = 0,
+    /** Loans (format 6; 0 in older backups). */
+    val loanCount: Int = 0,
     /** Plaintext bytes of all files in the backup (restore checks free space with it). */
     val fileBytes: Long,
 )
@@ -110,6 +120,8 @@ internal data class BackupData(
     val moneyTransactions: List<BackupMoneyTransaction> = emptyList(),
     /** Format 5 (section 17 part B). Empty in older backups. */
     val commitments: List<BackupCommitment> = emptyList(),
+    /** Format 6 (section 17 part C). Empty in older backups. */
+    val loans: List<BackupLoan> = emptyList(),
 )
 
 @Serializable
@@ -120,7 +132,7 @@ internal data class BackupCategory(
     val colorHex: String,
     val isDefault: Boolean,
     val sortOrder: Int,
-    /** Format 3: marks a category the app relies on, e.g. "cards" (section 13). */
+    /** Marks a category the app relies on: "cards" (format 3, section 13), "loans" (format 6, section 17). */
     val systemKey: String? = null,
 )
 
@@ -245,6 +257,9 @@ internal data class BackupMoneyTransaction(
     /** The bill it pays and the due it settles (format 5). */
     val commitmentId: Long? = null,
     val dueDate: String? = null,
+    /** How an EMI or prepayment splits, minor units (format 6). */
+    val principal: Long? = null,
+    val interest: Long? = null,
 )
 
 /** A bill or subscription (format 5). Ids are backup ids of the rows they point at; null = none. */
@@ -271,6 +286,41 @@ internal data class BackupCommitment(
     val remindedOn: String? = null,
     /** Due dates the user skipped. */
     val skippedDues: List<String> = emptyList(),
+    val createdAt: String,
+)
+
+/** The loan details of a document (format 6). Amounts in minor units (D6). */
+@Serializable
+internal data class BackupLoan(
+    val documentId: Long,
+    val loanType: String,
+    val principal: Long,
+    val currency: String,
+    /** 875 = 8.75 % a year. */
+    val annualRateBps: Int,
+    val tenureMonths: Int,
+    val firstEmiDate: String,
+    val dueDay: Int,
+    val emi: Long,
+    val accountId: Long? = null,
+    val autoDebit: Boolean = false,
+    val trackedFrom: String,
+    val closedOn: String? = null,
+    val remindDaysBefore: Int? = null,
+    val autoRecordedThrough: String? = null,
+    val remindedOn: String? = null,
+    val events: List<BackupLoanEvent> = emptyList(),
+)
+
+/** A prepayment or rate change of a loan (format 6). */
+@Serializable
+internal data class BackupLoanEvent(
+    val date: String,
+    val kind: String,
+    val amount: Long? = null,
+    val newRateBps: Int? = null,
+    val mode: String,
+    val newEmi: Long? = null,
     val createdAt: String,
 )
 
@@ -422,6 +472,8 @@ internal fun MoneyTransactionEntity.toBackup() = BackupMoneyTransaction(
     updatedAt = updatedAt.toString(),
     commitmentId = commitmentId,
     dueDate = dueDate?.toString(),
+    principal = principalMinor,
+    interest = interestMinor,
 )
 
 internal fun CommitmentEntity.toBackup(skippedDues: List<LocalDate>) = BackupCommitment(
@@ -445,6 +497,36 @@ internal fun CommitmentEntity.toBackup(skippedDues: List<LocalDate>) = BackupCom
     remindedOn = remindedOn?.toString(),
     skippedDues = skippedDues.map(LocalDate::toString),
     createdAt = createdAt.toString(),
+)
+
+internal fun LoanDetailsEntity.toBackup(events: List<LoanEventEntity>) = BackupLoan(
+    documentId = documentId,
+    loanType = loanType.name,
+    principal = principalMinor,
+    currency = currencyCode,
+    annualRateBps = annualRateBps,
+    tenureMonths = tenureMonths,
+    firstEmiDate = firstEmiDate.toString(),
+    dueDay = dueDay,
+    emi = emiMinor,
+    accountId = accountId,
+    autoDebit = autoDebit,
+    trackedFrom = trackedFrom.toString(),
+    closedOn = closedOn?.toString(),
+    remindDaysBefore = remindDaysBefore,
+    autoRecordedThrough = autoRecordedThrough?.toString(),
+    remindedOn = remindedOn?.toString(),
+    events = events.map {
+        BackupLoanEvent(
+            date = it.date.toString(),
+            kind = it.kind.name,
+            amount = it.amountMinor,
+            newRateBps = it.newRateBps,
+            mode = it.mode.name,
+            newEmi = it.newEmiMinor,
+            createdAt = it.createdAt.toString(),
+        )
+    },
 )
 
 /** Null for a kind this version doesn't know (skipped rather than failing the restore). */
@@ -471,6 +553,7 @@ internal fun BackupMoneyTransaction.toEntityOrNull(
     val currency = Money.currencyOrNull(currency)?.currencyCode ?: return null
     val transfer = kind == TransactionKind.TRANSFER
     if (transfer && (accountId == null || toAccountId == null || accountId == toAccountId)) return null
+    val splits = principal != null && interest != null && principal >= 0 && interest >= 0 && principal + interest == amount
     return MoneyTransactionEntity(
         kind = kind,
         amountMinor = amount,
@@ -486,6 +569,8 @@ internal fun BackupMoneyTransaction.toEntityOrNull(
         updatedAt = Instant.parse(updatedAt),
         commitmentId = commitmentId.takeIf { dueDate != null },
         dueDate = dueDate?.let(LocalDate::parse),
+        principalMinor = principal.takeIf { splits },
+        interestMinor = interest.takeIf { splits },
     )
 }
 
@@ -522,6 +607,53 @@ internal fun BackupCommitment.toEntityOrNull(
         isActive = isActive,
         autoRecordedThrough = autoRecordedThrough?.let(LocalDate::parse),
         remindedOn = remindedOn?.let(LocalDate::parse),
+        createdAt = Instant.parse(createdAt),
+    )
+}
+
+/**
+ * The loan with the ids already mapped to this phone's, or null for a currency this version doesn't
+ * know (its document and payments stay). An unknown type falls back like the database converter does.
+ */
+internal fun BackupLoan.toEntityOrNull(documentId: Long, accountId: Long?): LoanDetailsEntity? {
+    val currency = Money.currencyOrNull(currency)?.currencyCode ?: return null
+    require(principal > 0 && emi > 0) { "Bad loan amount" }
+    require(annualRateBps in 0..Loan.MAX_RATE_BPS && tenureMonths in 1..Loan.MAX_TENURE_MONTHS) { "Bad loan terms" }
+    require(dueDay in 1..31) { "Bad due day" }
+    return LoanDetailsEntity(
+        documentId = documentId,
+        loanType = LoanType.entries.firstOrNull { it.name == loanType } ?: LoanType.OTHER,
+        principalMinor = principal,
+        currencyCode = currency,
+        annualRateBps = annualRateBps,
+        tenureMonths = tenureMonths,
+        firstEmiDate = CardBillDates.dueIn(YearMonth.from(LocalDate.parse(firstEmiDate)), dueDay),
+        dueDay = dueDay,
+        emiMinor = emi,
+        accountId = accountId,
+        autoDebit = autoDebit,
+        trackedFrom = LocalDate.parse(trackedFrom),
+        closedOn = closedOn?.let(LocalDate::parse),
+        remindDaysBefore = remindDaysBefore?.coerceIn(0, Commitment.MAX_REMIND_DAYS_BEFORE),
+        autoRecordedThrough = autoRecordedThrough?.let(LocalDate::parse),
+        remindedOn = remindedOn?.let(LocalDate::parse),
+    )
+}
+
+/** Null for a kind this version doesn't know, or without the value its kind needs. */
+internal fun BackupLoanEvent.toEntityOrNull(loanDocumentId: Long): LoanEventEntity? {
+    val kind = LoanEventKind.entries.firstOrNull { it.name == kind } ?: return null
+    val amount = amount?.takeIf { kind == LoanEventKind.PREPAYMENT && it > 0 }
+    val rate = newRateBps?.takeIf { kind == LoanEventKind.RATE_CHANGE && it in 0..Loan.MAX_RATE_BPS }
+    if (amount == null && rate == null) return null
+    return LoanEventEntity(
+        loanDocumentId = loanDocumentId,
+        date = LocalDate.parse(date),
+        kind = kind,
+        amountMinor = amount,
+        newRateBps = rate,
+        mode = PrepayMode.entries.firstOrNull { it.name == mode } ?: PrepayMode.REDUCE_TENURE,
+        newEmiMinor = newEmi?.takeIf { it > 0 },
         createdAt = Instant.parse(createdAt),
     )
 }

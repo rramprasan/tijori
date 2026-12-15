@@ -72,9 +72,11 @@ interface MoneyRepository {
     /**
      * Adds ([MoneyTransaction.id] 0) or updates a transaction and returns its id. Names are
      * ignored. A transfer keeps no category; income and expense keep no "to" label. An update
-     * keeps the stored [MoneyTransaction.commitmentId] and [MoneyTransaction.dueDate].
+     * keeps the stored [MoneyTransaction.commitmentId] and [MoneyTransaction.dueDate]. When it
+     * changes the amount of an EMI, the interest stays and the rest is principal.
      * @throws IllegalArgumentException for an amount ≤ 0, an unknown currency, a transfer
-     *   without two different labels, a category of the other kind, or a commitment without its due date.
+     *   without two different labels, a category of the other kind, a commitment without its due
+     *   date, or a principal and interest that don't add up to the amount.
      */
     suspend fun saveTransaction(transaction: MoneyTransaction): Long
 
@@ -92,10 +94,10 @@ interface MoneyRepository {
 
     // --- Currency (D158) ---
 
-    /** How many entries and bills (D166) are in [currencyCode]. */
+    /** How many entries, bills (D166) and loans are in [currencyCode]. */
     suspend fun countInCurrency(currencyCode: String): Int
 
-    /** Relabels every entry and bill in [from] as [to]: ₹500 becomes $500, nothing is converted. */
+    /** Relabels every entry, bill and loan in [from] as [to]: ₹500 becomes $500, nothing is converted. */
     suspend fun relabelCurrency(from: String, to: String)
 
     // --- Summaries (only entries in [currencyCode] add up, D158) ---

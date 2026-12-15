@@ -64,7 +64,7 @@ data class MoneyCategory(
     val isSystem: Boolean get() = systemKey != null
 
     companion object {
-        /** EMI payments (Part C). */
+        /** EMI payments and prepayments (Part C). */
         const val EMI_KEY = "emi"
         /** Insurance premiums ("Track premium", Part B). */
         const val INSURANCE_KEY = "insurance"
@@ -79,7 +79,10 @@ data class MoneyCategory(
  * @property toAccountId transfers only: moved to.
  * @property documentId a linked receipt, bill or loan document.
  * @property commitmentId the bill or subscription this pays (part B), with [dueDate] the due it
- *   settles. Set when the payment is added; editing it later keeps both.
+ *   settles. Set when the payment is added; editing it later keeps both. An EMI payment has the
+ *   loan as its [documentId], a [dueDate] and no commitment (part C).
+ * @property principalMinor how much of an EMI or prepayment paid back the loan; [interestMinor] is
+ *   the rest of [amountMinor]. Both are null for everything else.
  */
 data class MoneyTransaction(
     val id: Long = 0,
@@ -95,6 +98,8 @@ data class MoneyTransaction(
     val note: String? = null,
     val commitmentId: Long? = null,
     val dueDate: LocalDate? = null,
+    val principalMinor: Long? = null,
+    val interestMinor: Long? = null,
     val createdAt: Instant = Instant.EPOCH,
     val updatedAt: Instant = Instant.EPOCH,
     val categoryName: String? = null,

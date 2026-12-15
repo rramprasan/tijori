@@ -5,7 +5,10 @@ import com.docvault.feature.cards.domain.CardNetwork
 import com.docvault.feature.cards.domain.CardType
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.CommitmentFrequency
+import com.docvault.feature.money.domain.LoanEventKind
+import com.docvault.feature.money.domain.LoanType
 import com.docvault.feature.money.domain.MoneyKind
+import com.docvault.feature.money.domain.PrepayMode
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.reminders.domain.ReminderRepeat
 import com.docvault.feature.reminders.domain.ReminderType
@@ -88,4 +91,26 @@ class Converters {
     @TypeConverter
     fun nameToCommitmentFrequency(value: String?): CommitmentFrequency? =
         value?.let { name -> CommitmentFrequency.entries.firstOrNull { it.name == name } ?: CommitmentFrequency.MONTHLY }
+
+    @TypeConverter
+    fun loanTypeToName(value: LoanType?): String? = value?.name
+
+    @TypeConverter
+    fun nameToLoanType(value: String?): LoanType? =
+        value?.let { name -> LoanType.entries.firstOrNull { it.name == name } ?: LoanType.OTHER }
+
+    @TypeConverter
+    fun loanEventKindToName(value: LoanEventKind?): String? = value?.name
+
+    /** A rate change without a rate changes nothing: an unknown kind is never taken for a payment. */
+    @TypeConverter
+    fun nameToLoanEventKind(value: String?): LoanEventKind? =
+        value?.let { name -> LoanEventKind.entries.firstOrNull { it.name == name } ?: LoanEventKind.RATE_CHANGE }
+
+    @TypeConverter
+    fun prepayModeToName(value: PrepayMode?): String? = value?.name
+
+    @TypeConverter
+    fun nameToPrepayMode(value: String?): PrepayMode? =
+        value?.let { name -> PrepayMode.entries.firstOrNull { it.name == name } ?: PrepayMode.REDUCE_TENURE }
 }

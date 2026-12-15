@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.TransactionKind
 import kotlinx.coroutines.flow.Flow
@@ -211,6 +212,57 @@ interface CommitmentDao {
 
     @Query("DELETE FROM commitment_skips WHERE commitmentId = :commitmentId AND dueDate = :dueDate")
     suspend fun deleteSkip(commitmentId: Long, dueDate: LocalDate)
+}
+
+@Dao
+interface LoanDao {
+
+    @Query("SELECT * FROM loan_details ORDER BY documentId")
+    fun observeAll(): Flow<List<LoanDetailsEntity>>
+
+    @Query("SELECT * FROM loan_details WHERE documentId = :documentId")
+    fun observeByDocument(documentId: Long): Flow<LoanDetailsEntity?>
+
+    @Query("SELECT * FROM loan_details ORDER BY documentId")
+    suspend fun getAll(): List<LoanDetailsEntity>
+
+    @Query("SELECT * FROM loan_details WHERE documentId = :documentId")
+    suspend fun getByDocument(documentId: Long): LoanDetailsEntity?
+
+    @Query("SELECT COUNT(*) FROM loan_details WHERE currencyCode = :currencyCode")
+    suspend fun countByCurrency(currencyCode: String): Int
+
+    @Query("SELECT * FROM loan_details WHERE currencyCode = :currencyCode")
+    suspend fun getByCurrency(currencyCode: String): List<LoanDetailsEntity>
+
+    /** An update keeps its events (a replace would delete them). */
+    @Upsert
+    suspend fun upsert(loan: LoanDetailsEntity)
+
+    /** Its events go too (`ON DELETE CASCADE`); its payments stay. */
+    @Query("DELETE FROM loan_details WHERE documentId = :documentId")
+    suspend fun deleteByDocument(documentId: Long)
+
+    @Query("SELECT * FROM loan_events ORDER BY date, id")
+    fun observeAllEvents(): Flow<List<LoanEventEntity>>
+
+    @Query("SELECT * FROM loan_events WHERE loanDocumentId = :documentId ORDER BY date, id")
+    fun observeEvents(documentId: Long): Flow<List<LoanEventEntity>>
+
+    @Query("SELECT * FROM loan_events ORDER BY date, id")
+    suspend fun getAllEvents(): List<LoanEventEntity>
+
+    @Query("SELECT * FROM loan_events WHERE loanDocumentId = :documentId ORDER BY date, id")
+    suspend fun getEvents(documentId: Long): List<LoanEventEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertEvent(event: LoanEventEntity): Long
+
+    @Update
+    suspend fun updateEvent(event: LoanEventEntity)
+
+    @Query("DELETE FROM loan_events WHERE id = :id")
+    suspend fun deleteEventById(id: Long)
 }
 
 @Dao

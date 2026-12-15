@@ -1,6 +1,8 @@
 package com.docvault.feature.money.data
 
 import com.docvault.feature.money.domain.Commitment
+import com.docvault.feature.money.domain.Loan
+import com.docvault.feature.money.domain.LoanEvent
 import com.docvault.feature.money.domain.MoneyAccount
 import com.docvault.feature.money.domain.MoneyCategory
 import com.docvault.feature.money.domain.MoneyTransaction
@@ -43,6 +45,8 @@ fun MoneyTransactionEntity.toDomain() = MoneyTransaction(
     note = note,
     commitmentId = commitmentId,
     dueDate = dueDate,
+    principalMinor = principalMinor,
+    interestMinor = interestMinor,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )
@@ -128,4 +132,68 @@ fun MoneyTransaction.toEntity(createdAt: Instant, updatedAt: Instant) = MoneyTra
     updatedAt = updatedAt,
     commitmentId = commitmentId,
     dueDate = dueDate,
+    principalMinor = principalMinor,
+    interestMinor = interestMinor,
+)
+
+fun LoanDetailsEntity.toDomain() = Loan(
+    documentId = documentId,
+    loanType = loanType,
+    principalMinor = principalMinor,
+    currencyCode = currencyCode,
+    annualRateBps = annualRateBps,
+    tenureMonths = tenureMonths,
+    firstEmiDate = firstEmiDate,
+    dueDay = dueDay,
+    emiMinor = emiMinor,
+    accountId = accountId,
+    autoDebit = autoDebit,
+    trackedFrom = trackedFrom,
+    closedOn = closedOn,
+    remindDaysBefore = remindDaysBefore,
+    autoRecordedThrough = autoRecordedThrough,
+    remindedOn = remindedOn,
+)
+
+fun Loan.toEntity() = LoanDetailsEntity(
+    documentId = documentId,
+    loanType = loanType,
+    principalMinor = principalMinor,
+    currencyCode = currencyCode,
+    annualRateBps = annualRateBps,
+    tenureMonths = tenureMonths,
+    firstEmiDate = firstEmiDate,
+    dueDay = dueDay,
+    emiMinor = emiMinor,
+    accountId = accountId,
+    autoDebit = autoDebit,
+    trackedFrom = trackedFrom,
+    closedOn = closedOn,
+    remindDaysBefore = remindDaysBefore,
+    autoRecordedThrough = autoRecordedThrough,
+    remindedOn = remindedOn,
+)
+
+fun LoanEventEntity.toDomain() = LoanEvent(
+    id = id,
+    loanDocumentId = loanDocumentId,
+    date = date,
+    kind = kind,
+    amountMinor = amountMinor,
+    newRateBps = newRateBps,
+    mode = mode,
+    newEmiMinor = newEmiMinor,
+    createdAt = createdAt,
+)
+
+fun LoanEvent.toEntity() = LoanEventEntity(
+    id = id,
+    loanDocumentId = loanDocumentId,
+    date = date,
+    kind = kind,
+    amountMinor = amountMinor,
+    newRateBps = newRateBps,
+    mode = mode,
+    newEmiMinor = newEmiMinor,
+    createdAt = createdAt,
 )

@@ -9,7 +9,10 @@ import androidx.room.PrimaryKey
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.CommitmentFrequency
+import com.docvault.feature.money.domain.LoanEventKind
+import com.docvault.feature.money.domain.LoanType
 import com.docvault.feature.money.domain.MoneyKind
+import com.docvault.feature.money.domain.PrepayMode
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.data.PersonEntity
 import java.time.Instant
@@ -153,6 +156,81 @@ data class CommitmentSkipEntity(
 )
 
 /**
+ * The loan details of a document in the "Loans" category (section 17 part C, Room v7), 1:1 with the
+ * document like `card_details`. The schedule is worked out (LoanSchedule), never stored.
+ */
+@Entity(
+    tableName = "loan_details",
+    foreignKeys = [
+        ForeignKey(
+            entity = DocumentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["documentId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = MoneyAccountEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["accountId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index(value = ["accountId"])],
+)
+data class LoanDetailsEntity(
+    @PrimaryKey val documentId: Long,
+    val loanType: LoanType,
+    /** > 0, minor units (D6). */
+    val principalMinor: Long,
+    /** ISO 4217, as for commitments (D166). */
+    val currencyCode: String,
+    /** 875 = 8.75 % a year. */
+    val annualRateBps: Int,
+    val tenureMonths: Int,
+    /** Always the [dueDay] of its month. */
+    val firstEmiDate: LocalDate,
+    /** 1–31; shorter months use their last day. */
+    val dueDay: Int,
+    val emiMinor: Long,
+    val accountId: Long?,
+    val autoDebit: Boolean,
+    /** EMIs due before this day were paid before the loan was added. */
+    val trackedFrom: LocalDate,
+    val closedOn: LocalDate?,
+    val remindDaysBefore: Int?,
+    /** EMIs up to this day are never recorded by themselves (again), D169. */
+    val autoRecordedThrough: LocalDate?,
+    /** The last day a reminder was shown (D163). */
+    val remindedOn: LocalDate?,
+)
+
+/** A prepayment or a new rate of a loan. Goes with its loan. */
+@Entity(
+    tableName = "loan_events",
+    foreignKeys = [
+        ForeignKey(
+            entity = LoanDetailsEntity::class,
+            parentColumns = ["documentId"],
+            childColumns = ["loanDocumentId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["loanDocumentId"])],
+)
+data class LoanEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val loanDocumentId: Long,
+    val date: LocalDate,
+    val kind: LoanEventKind,
+    val amountMinor: Long?,
+    val newRateBps: Int?,
+    val mode: PrepayMode,
+    /** The bank's figure for the EMI from then on; null = worked out. */
+    val newEmiMinor: Long?,
+    val createdAt: Instant,
+)
+
+/**
  * One income, expense or transfer. Every link is `ON DELETE SET NULL`: deleting a category, a
  * label, a family member, a document or a commitment never deletes money records.
  */
@@ -225,6 +303,9 @@ data class MoneyTransactionEntity(
     /** The bill or subscription this pays (part B, Room v6), and which of its dues. */
     val commitmentId: Long? = null,
     val dueDate: LocalDate? = null,
+    /** How an EMI or prepayment splits (part C, Room v7): together [amountMinor]; else both null. */
+    val principalMinor: Long? = null,
+    val interestMinor: Long? = null,
 )
 
 /** Query result: a transaction with the names it points at. */

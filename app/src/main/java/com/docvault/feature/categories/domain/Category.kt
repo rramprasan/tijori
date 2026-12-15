@@ -7,7 +7,8 @@ package com.docvault.feature.categories.domain
  * @property colorHex `#RRGGBB` accent color.
  * @property isDefault seeded categories cannot be deleted.
  * @property documentCount number of documents in this category (filled by list queries; 0 otherwise).
- * @property systemKey set for categories the app depends on ([CARDS_KEY], section 13); null otherwise.
+ * @property systemKey set for categories the app depends on ([CARDS_KEY], section 13; [LOANS_KEY],
+ *   section 17); null otherwise.
  */
 data class Category(
     val id: Long = 0,
@@ -22,9 +23,18 @@ data class Category(
     /** The seeded "Cards" category (section 13): its documents have card details. */
     val isCards: Boolean get() = systemKey == CARDS_KEY
 
+    /**
+     * The "Loans" category (section 17 part C). [isDefault] tells whose it is: false = a category
+     * of that name the user had made, which the app uses for loans and changes nothing else about.
+     */
+    val isLoans: Boolean get() = systemKey == LOANS_KEY
+
     companion object {
         /** [systemKey] of the "Cards" category (section 13, D115). */
         const val CARDS_KEY = "cards"
+
+        /** [systemKey] of the "Loans" category (section 17 part C, D140). */
+        const val LOANS_KEY = "loans"
 
         /** Ids of the seeded "Bills" and "Insurance" categories (D12): receipts go to Bills (D144). */
         const val BILLS_ID = 1L

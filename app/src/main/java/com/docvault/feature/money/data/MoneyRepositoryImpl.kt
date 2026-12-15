@@ -34,6 +34,7 @@ class MoneyRepositoryImpl @Inject constructor(
     private val categoryDao: MoneyCategoryDao,
     private val transactionDao: MoneyTransactionDao,
     private val commitmentDao: CommitmentDao,
+    private val loanDao: LoanDao,
     private val documentDao: DocumentDao,
     private val cardDao: CardDao,
     private val personDao: PersonDao,
@@ -165,16 +166,22 @@ class MoneyRepositoryImpl @Inject constructor(
 
     override suspend fun saveTransaction(transaction: MoneyTransaction): Long = database.withTransaction {
         val now = Instant.now()
-        val clean = checked(transaction)
         if (transaction.id == 0L) {
-            transactionDao.insert(clean.toEntity(createdAt = now, updatedAt = now))
+            transactionDao.insert(checked(transaction).toEntity(createdAt = now, updatedAt = now))
         } else {
+            val clean = checked(transaction.copy(principalMinor = null, interestMinor = null))
             val stored = transactionDao.getById(transaction.id)
                 ?: throw IllegalArgumentException("Transaction ${transaction.id} no longer exists")
-            // The due it settles isn't part of the edit form: an edit never turns that due unpaid.
+            // The due it settles isn't part of the edit form: an edit never turns that due unpaid. Nor is
+            // how an EMI splits: the interest followed from what was owed, so paying more paid back more.
+            val interest = stored.interestMinor?.takeIf { clean.kind == stored.kind }?.coerceAtMost(clean.amountMinor)
             transactionDao.update(
-                clean.toEntity(createdAt = stored.createdAt, updatedAt = now)
-                    .copy(commitmentId = stored.commitmentId, dueDate = stored.dueDate),
+                clean.toEntity(createdAt = stored.createdAt, updatedAt = now).copy(
+                    commitmentId = stored.commitmentId,
+                    dueDate = stored.dueDate,
+                    principalMinor = interest?.let { clean.amountMinor - it },
+                    interestMinor = interest,
+                ),
             )
             stored.id
         }
@@ -209,6 +216,12 @@ class MoneyRepositoryImpl @Inject constructor(
         require(transaction.amountMinor > 0) { "Amount must be more than 0" }
         val currency = requireNotNull(Money.currencyOrNull(transaction.currencyCode)) { "Unknown currency ${transaction.currencyCode}" }
         require(transaction.commitmentId == null || transaction.dueDate != null) { "A bill's payment needs the due it settles" }
+        val principal = transaction.principalMinor
+        val interest = transaction.interestMinor
+        require(
+            (principal == null && interest == null) ||
+                (principal != null && interest != null && principal >= 0 && interest >= 0 && principal + interest == transaction.amountMinor),
+        ) { "Principal and interest must add up to the amount" }
         val note = transaction.note?.trim()?.takeIf { it.isNotEmpty() }
         return when (transaction.kind) {
             TransactionKind.TRANSFER -> {
@@ -233,7 +246,7 @@ class MoneyRepositoryImpl @Inject constructor(
     // --- Currency ---
 
     override suspend fun countInCurrency(currencyCode: String): Int =
-        transactionDao.countByCurrency(currencyCode) + commitmentDao.countByCurrency(currencyCode)
+        transactionDao.countByCurrency(currencyCode) + commitmentDao.countByCurrency(currencyCode) + loanDao.countByCurrency(currencyCode)
 
     override suspend fun relabelCurrency(from: String, to: String) {
         val target = requireNotNull(Money.currencyOrNull(to)) { "Unknown currency $to" }.currencyCode
@@ -241,11 +254,33 @@ class MoneyRepositoryImpl @Inject constructor(
             val now = Instant.now()
             for (entity in transactionDao.getByCurrency(from)) {
                 val amount = relabeled(entity.amountMinor, from, target) ?: continue
-                transactionDao.update(entity.copy(currencyCode = target, amountMinor = amount, updatedAt = now))
+                val interest = entity.interestMinor?.let { if (it == 0L) 0 else relabeled(it, from, target) }?.coerceAtMost(amount)
+                transactionDao.update(
+                    entity.copy(
+                        currencyCode = target,
+                        amountMinor = amount,
+                        principalMinor = interest?.let { amount - it },
+                        interestMinor = interest,
+                        updatedAt = now,
+                    ),
+                )
             }
             for (entity in commitmentDao.getByCurrency(from)) {
                 val amount = entity.amountMinor?.let { relabeled(it, from, target) ?: continue }
                 commitmentDao.update(entity.copy(currencyCode = target, amountMinor = amount))
+            }
+            for (entity in loanDao.getByCurrency(from)) {
+                val principal = relabeled(entity.principalMinor, from, target) ?: continue
+                val emi = relabeled(entity.emiMinor, from, target) ?: continue
+                loanDao.upsert(entity.copy(currencyCode = target, principalMinor = principal, emiMinor = emi))
+                for (event in loanDao.getEvents(entity.documentId)) {
+                    loanDao.updateEvent(
+                        event.copy(
+                            amountMinor = event.amountMinor?.let { relabeled(it, from, target) },
+                            newEmiMinor = event.newEmiMinor?.let { relabeled(it, from, target) },
+                        ),
+                    )
+                }
             }
         }
     }
