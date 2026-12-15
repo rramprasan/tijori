@@ -140,6 +140,8 @@ sealed interface QuickAddEvent {
     /** Saved: play the seal, then close ([addAnother] false) or start a new one. */
     data class Saved(val addAnother: Boolean, val failures: List<FileImportException>) : QuickAddEvent
     data class FileErrors(val failures: List<FileImportException>) : QuickAddEvent
+    /** Save was tapped without a valid amount. */
+    data object AmountMissing : QuickAddEvent
     data object CameraUnavailable : QuickAddEvent
     data object ScannerFailed : QuickAddEvent
 }
@@ -496,6 +498,7 @@ class QuickAddViewModel @Inject constructor(
         }
         if (errors.isNotEmpty() || amountMinor == null) {
             sheet.update { it.copy(errors = errors) }
+            if (amountMinor == null) _events.trySend(QuickAddEvent.AmountMissing)
             return
         }
         sheet.update { it.copy(saving = true) }

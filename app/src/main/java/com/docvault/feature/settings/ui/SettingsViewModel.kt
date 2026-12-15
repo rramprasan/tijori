@@ -58,7 +58,7 @@ class SettingsViewModel @Inject constructor(
     private val reminderWorkScheduler: ReminderWorkScheduler,
     personRepository: PersonRepository,
     private val cardRepository: CardRepository,
-    moneyRepository: MoneyRepository,
+    private val moneyRepository: MoneyRepository,
 ) : ViewModel() {
 
     /** Section 17: how many "Paid with" labels (in use) and money categories there are; null until loaded. */
@@ -127,7 +127,25 @@ class SettingsViewModel @Inject constructor(
 
     /** [code] null = follow the phone's currency. */
     fun setDefaultCurrency(code: String?) {
-        viewModelScope.launch { settingsRepository.setDefaultCurrency(code) }
+        viewModelScope.launch {
+            val from = settingsRepository.defaultCurrencyCode()
+            settingsRepository.setDefaultCurrency(code)
+            val to = settingsRepository.defaultCurrencyCode()
+            val entries = if (from == to) 0 else moneyRepository.countInCurrency(from)
+            _currencySwitch.value = if (entries > 0) CurrencySwitch(from, to, entries) else null
+        }
+    }
+
+    private val _currencySwitch = MutableStateFlow<CurrencySwitch?>(null)
+
+    /** Asks what happens to the money entries in the old currency (D158); null = nothing to ask. */
+    val currencySwitch: StateFlow<CurrencySwitch?> = _currencySwitch.asStateFlow()
+
+    /** [relabel] puts the new currency on the old entries; otherwise they stay out of the totals. */
+    fun answerCurrencySwitch(relabel: Boolean) {
+        val switch = _currencySwitch.value ?: return
+        _currencySwitch.value = null
+        if (relabel) viewModelScope.launch { moneyRepository.relabelCurrency(switch.from, switch.to) }
     }
 
     // Money (section 17)
@@ -181,3 +199,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 }
+
+/** The default currency changed while [entries] money entries are in the old one. */
+data class CurrencySwitch(val from: String, val to: String, val entries: Int)

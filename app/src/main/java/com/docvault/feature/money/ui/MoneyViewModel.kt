@@ -15,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -64,32 +65,37 @@ class MoneyViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, YearMonth.now())
 
     private data class MonthData(
+        val month: YearMonth,
+        val currencyCode: String,
         val totals: MoneyTotals,
         val previous: MoneyTotals,
         val categories: List<CategoryTotal>,
         val transactions: List<MoneyTransaction>,
     )
 
-    private val monthData = month.flatMapLatest { month ->
+    /** Money's currency: the Settings one, else the phone's (D143). */
+    private val currency = settingsRepository.settings.map { it.defaultCurrency ?: Money.deviceCurrencyCode() }.distinctUntilChanged()
+
+    private val monthData = combine(month, currency, ::Pair).flatMapLatest { (month, currency) ->
         combine(
-            moneyRepository.observeTotals(month),
-            moneyRepository.observeTotals(month.minusMonths(1)),
-            moneyRepository.observeCategoryTotals(month),
+            moneyRepository.observeTotals(month, currency),
+            moneyRepository.observeTotals(month.minusMonths(1), currency),
+            moneyRepository.observeCategoryTotals(month, currency),
             moneyRepository.observeTransactions(TransactionFilter.forMonth(month)),
-            ::MonthData,
-        ).map { month to it }
+        ) { totals, previous, categories, transactions ->
+            MonthData(month, currency, totals, previous, categories, transactions)
+        }
     }
 
-    /** Whether Money is on, and its currency: the Settings one, else the phone's (D143). */
-    private val currency = settingsRepository.settings.map { it.moneyEnabled to (it.defaultCurrency ?: Money.deviceCurrencyCode()) }
+    private val enabled = settingsRepository.settings.map { it.moneyEnabled }
 
-    val uiState: StateFlow<MoneyUiState> = combine(monthData, currency) { (month, data), (enabled, currency) ->
+    val uiState: StateFlow<MoneyUiState> = combine(monthData, enabled) { data, enabled ->
         MoneyUiState(
             isLoading = false,
             enabled = enabled,
-            month = month,
+            month = data.month,
             today = LocalDate.now(),
-            currencyCode = currency,
+            currencyCode = data.currencyCode,
             totals = data.totals,
             previousTotals = data.previous,
             whereItWent = bars(data.categories),

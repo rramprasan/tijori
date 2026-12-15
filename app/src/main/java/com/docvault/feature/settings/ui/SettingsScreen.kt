@@ -318,6 +318,26 @@ fun SettingsScreen(
         SettingsDialog.PRIVACY -> PrivacyPolicyDialog(onDismiss = close)
         null -> Unit
     }
+    val currencySwitch by viewModel.currencySwitch.collectAsStateWithLifecycle()
+    currencySwitch?.let { switch ->
+        AlertDialog(
+            onDismissRequest = { viewModel.answerCurrencySwitch(relabel = false) },
+            title = { Text(stringResource(R.string.settings_currency_entries_title, switch.to)) },
+            text = {
+                Text(pluralStringResource(R.plurals.settings_currency_entries_body, switch.entries, switch.entries, switch.from, switch.to))
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.answerCurrencySwitch(relabel = true) }) {
+                    Text(stringResource(R.string.settings_currency_entries_change, switch.to))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.answerCurrencySwitch(relabel = false) }) {
+                    Text(stringResource(R.string.settings_currency_entries_keep, switch.from))
+                }
+            },
+        )
+    }
     if (showNoScreenLockDialog) {
         AlertDialog(
             onDismissRequest = { showNoScreenLockDialog = false },

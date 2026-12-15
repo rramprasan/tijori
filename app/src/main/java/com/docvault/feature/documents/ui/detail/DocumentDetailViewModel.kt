@@ -16,6 +16,7 @@ import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.money.domain.MoneyCategory
 import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.MoneyRepository
+import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.money.ui.QuickAddRequest
 import com.docvault.feature.reminders.domain.Reminder
@@ -86,6 +87,10 @@ class DocumentDetailViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val documentId: Long = savedStateHandle.toRoute<DocumentDetailRoute>().documentId
+
+    /** Section 17: the payments already linked to this document, newest first (D159). */
+    val payments: StateFlow<List<MoneyTransaction>> = moneyRepository.observeByDocument(documentId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val uiState: StateFlow<DocumentDetailUiState> = documentRepository.observeDetails(documentId)
         .map { details ->

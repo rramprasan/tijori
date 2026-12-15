@@ -627,7 +627,8 @@ class BackupImporter @Inject constructor(
      * - Merge: categories are matched by system key, then kind + name; labels by name (a card's
      *   label also by its card). Anything not found is added at the end.
      * Transactions are added with mapped ids. In a merge one is left out when the same date, kind,
-     * amount, category and note is already here (before the restore). Returns how many were added.
+     * amount, category and note is already here (before the restore), or the same entry edited since:
+     * it keeps its creation time, and the phone's version stays (D160). Returns how many were added.
      */
     private suspend fun restoreMoney(
         data: BackupData,
@@ -637,9 +638,13 @@ class BackupImporter @Inject constructor(
     ): Int {
         val replace = mode == RestoreMode.REPLACE
         val existingTransactions = HashSet<TransactionKey>()
+        val existingCreatedAt = HashSet<Instant>()
         if (!replace) {
             val names = moneyCategoryDao.getAll().associate { it.id to it.name }
-            moneyTransactionDao.getAll().mapTo(existingTransactions) { TransactionKey.of(it, names[it.categoryId]) }
+            for (entity in moneyTransactionDao.getAll()) {
+                existingTransactions += TransactionKey.of(entity, names[entity.categoryId])
+                existingCreatedAt += entity.createdAt
+            }
         }
 
         // Categories
@@ -715,6 +720,7 @@ class BackupImporter @Inject constructor(
                     documentId = transaction.documentId?.let(documents::get),
                 )
             } ?: continue
+            if (entity.createdAt in existingCreatedAt) continue
             if (TransactionKey.of(entity, categoryNames[entity.categoryId]) in existingTransactions) continue
             moneyTransactionDao.insert(entity)
             added++

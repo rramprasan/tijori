@@ -180,6 +180,16 @@ interface MoneyTransactionDao {
     @Query("SELECT * FROM money_transactions WHERE id = :id")
     suspend fun getById(id: Long): MoneyTransactionEntity?
 
+    /** The payments linked to a document, newest first. */
+    @Query("SELECT * FROM money_transactions WHERE documentId = :documentId ORDER BY date DESC, id DESC")
+    fun observeByDocument(documentId: Long): Flow<List<MoneyTransactionEntity>>
+
+    @Query("SELECT COUNT(*) FROM money_transactions WHERE currencyCode = :currencyCode")
+    suspend fun countByCurrency(currencyCode: String): Int
+
+    @Query("SELECT * FROM money_transactions WHERE currencyCode = :currencyCode")
+    suspend fun getByCurrency(currencyCode: String): List<MoneyTransactionEntity>
+
     @Query("SELECT id FROM money_transactions WHERE documentId = :documentId")
     suspend fun idsByDocument(documentId: Long): List<Long>
 
@@ -192,15 +202,16 @@ interface MoneyTransactionDao {
 
     @Query(
         """
-        SELECT COALESCE(SUM(CASE WHEN kind = 'INCOME' THEN amountMinor ELSE 0 END), 0) AS incomeMinor,
-            COALESCE(SUM(CASE WHEN kind = 'EXPENSE' THEN amountMinor ELSE 0 END), 0) AS expenseMinor,
-            COUNT(*) AS transactionCount
+        SELECT COALESCE(SUM(CASE WHEN kind = 'INCOME' AND currencyCode = :currencyCode THEN amountMinor ELSE 0 END), 0) AS incomeMinor,
+            COALESCE(SUM(CASE WHEN kind = 'EXPENSE' AND currencyCode = :currencyCode THEN amountMinor ELSE 0 END), 0) AS expenseMinor,
+            COALESCE(SUM(currencyCode = :currencyCode), 0) AS transactionCount,
+            COALESCE(SUM(currencyCode != :currencyCode AND kind != 'TRANSFER'), 0) AS otherCurrencyCount
         FROM money_transactions
         WHERE date BETWEEN :from AND :to
             AND (:personMode = 0 OR (:personMode = 1 AND personId IS NULL) OR (:personMode = 2 AND personId = :personId))
         """,
     )
-    fun observeTotals(from: LocalDate, to: LocalDate, personMode: Int, personId: Long): Flow<MoneyTotalsRow>
+    fun observeTotals(from: LocalDate, to: LocalDate, currencyCode: String, personMode: Int, personId: Long): Flow<MoneyTotalsRow>
 
     @Query(
         """
@@ -208,7 +219,7 @@ interface MoneyTransactionDao {
             SUM(t.amountMinor) AS totalMinor, COUNT(*) AS transactionCount
         FROM money_transactions t
         LEFT JOIN money_categories c ON c.id = t.categoryId
-        WHERE t.kind = :kind AND t.date BETWEEN :from AND :to
+        WHERE t.kind = :kind AND t.currencyCode = :currencyCode AND t.date BETWEEN :from AND :to
             AND (:personMode = 0 OR (:personMode = 1 AND t.personId IS NULL) OR (:personMode = 2 AND t.personId = :personId))
         GROUP BY t.categoryId
         ORDER BY totalMinor DESC
@@ -218,6 +229,7 @@ interface MoneyTransactionDao {
         kind: TransactionKind,
         from: LocalDate,
         to: LocalDate,
+        currencyCode: String,
         personMode: Int,
         personId: Long,
     ): Flow<List<CategoryTotalRow>>

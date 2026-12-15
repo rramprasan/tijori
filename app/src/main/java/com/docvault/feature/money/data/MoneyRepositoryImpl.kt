@@ -220,18 +220,42 @@ class MoneyRepositoryImpl @Inject constructor(
         }
     }
 
-    // --- Summaries ---
+    override fun observeByDocument(documentId: Long): Flow<List<MoneyTransaction>> =
+        transactionDao.observeByDocument(documentId).map { rows -> rows.map { it.toDomain() } }
 
-    override fun observeTotals(month: YearMonth, person: PersonFilter): Flow<MoneyTotals> {
-        val (personMode, personId) = person.toArgs()
-        return transactionDao.observeTotals(month.atDay(1), month.atEndOfMonth(), personMode, personId)
-            .map { MoneyTotals(it.incomeMinor, it.expenseMinor, it.transactionCount) }
+    // --- Currency ---
+
+    override suspend fun countInCurrency(currencyCode: String): Int = transactionDao.countByCurrency(currencyCode)
+
+    override suspend fun relabelCurrency(from: String, to: String) {
+        val target = requireNotNull(Money.currencyOrNull(to)) { "Unknown currency $to" }.currencyCode
+        database.withTransaction {
+            val now = Instant.now()
+            for (entity in transactionDao.getByCurrency(from)) {
+                // Through the typed form, as currencies differ in decimals (¥ has none). At least 1: never 0.
+                val amount = Money.parseToMinor(Money.toInput(entity.amountMinor, from), target) ?: continue
+                transactionDao.update(entity.copy(currencyCode = target, amountMinor = amount.coerceAtLeast(1), updatedAt = now))
+            }
+        }
     }
 
-    override fun observeCategoryTotals(month: YearMonth, kind: TransactionKind, person: PersonFilter): Flow<List<CategoryTotal>> {
+    // --- Summaries ---
+
+    override fun observeTotals(month: YearMonth, currencyCode: String, person: PersonFilter): Flow<MoneyTotals> {
+        val (personMode, personId) = person.toArgs()
+        return transactionDao.observeTotals(month.atDay(1), month.atEndOfMonth(), currencyCode, personMode, personId)
+            .map { MoneyTotals(it.incomeMinor, it.expenseMinor, it.transactionCount, it.otherCurrencyCount) }
+    }
+
+    override fun observeCategoryTotals(
+        month: YearMonth,
+        currencyCode: String,
+        kind: TransactionKind,
+        person: PersonFilter,
+    ): Flow<List<CategoryTotal>> {
         require(kind != TransactionKind.TRANSFER) { "Transfers have no categories" }
         val (personMode, personId) = person.toArgs()
-        return transactionDao.observeCategoryTotals(kind, month.atDay(1), month.atEndOfMonth(), personMode, personId)
+        return transactionDao.observeCategoryTotals(kind, month.atDay(1), month.atEndOfMonth(), currencyCode, personMode, personId)
             .map { rows -> rows.map { CategoryTotal(it.categoryId, it.name, it.iconKey, it.colorHex, it.totalMinor, it.transactionCount) } }
     }
 

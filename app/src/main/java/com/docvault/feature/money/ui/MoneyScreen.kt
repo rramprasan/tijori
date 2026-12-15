@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
@@ -298,6 +299,14 @@ private fun SummaryBand(
         }
         comparison(totals, previous, month, currencyCode)?.let { text ->
             Text(text, style = MaterialTheme.typography.bodyMedium, color = brand.onInk.copy(alpha = 0.85f), modifier = Modifier.padding(horizontal = Dimens.space4))
+        }
+        if (totals.otherCurrencyCount > 0) {
+            Text(
+                text = pluralStringResource(R.plurals.money_other_currency, totals.otherCurrencyCount, totals.otherCurrencyCount, currencyCode),
+                style = MaterialTheme.typography.bodyMedium,
+                color = brand.onInk.copy(alpha = 0.85f),
+                modifier = Modifier.padding(horizontal = Dimens.space4),
+            )
         }
     }
 }

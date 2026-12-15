@@ -83,7 +83,8 @@ fun PeopleScreen(
             if (state.people.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = viewModel::startAdd,
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    // Described by its icon: Material leaves the text of an extended FAB out for TalkBack.
+                    icon = { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.people_add)) },
                     text = { Text(stringResource(R.string.people_add)) },
                 )
             }

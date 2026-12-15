@@ -312,11 +312,11 @@ private fun FilterChips(state: TransactionListUiState, viewModel: TransactionLis
 @Composable
 private fun ListSummary(state: TransactionListUiState, modifier: Modifier = Modifier) {
     if (state.transactions.isEmpty()) return
-    val currency = state.currencyCode
+    fun text(sums: List<CurrencySum>) = sums.joinToString(" + ") { MoneyText.amount(it.minor, it.currencyCode) }
     val parts = buildList {
         add(pluralStringResource(R.plurals.money_transaction_count, state.transactions.size, state.transactions.size))
-        if (state.outMinor > 0) add(stringResource(R.string.money_summary_out, MoneyText.amount(state.outMinor, currency)))
-        if (state.inMinor > 0) add(stringResource(R.string.money_summary_in, MoneyText.amount(state.inMinor, currency)))
+        if (state.moneyOut.isNotEmpty()) add(stringResource(R.string.money_summary_out, text(state.moneyOut)))
+        if (state.moneyIn.isNotEmpty()) add(stringResource(R.string.money_summary_in, text(state.moneyIn)))
     }
     Text(
         text = parts.joinToString(" · "),

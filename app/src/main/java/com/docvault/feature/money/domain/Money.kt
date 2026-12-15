@@ -102,11 +102,17 @@ data class MoneyTransaction(
     val documentTitle: String? = null,
 )
 
-/** Money in and out over a period. Transfers count in neither. */
+/**
+ * Money in and out over a period, in one currency. Transfers count in neither.
+ * @property transactionCount the entries in that currency.
+ * @property otherCurrencyCount income and expenses in another currency, left out of the sums:
+ *   nothing is ever converted (D158).
+ */
 data class MoneyTotals(
     val incomeMinor: Long = 0,
     val expenseMinor: Long = 0,
     val transactionCount: Int = 0,
+    val otherCurrencyCount: Int = 0,
 ) {
     /** What's left: in minus out (negative when more went out). */
     val leftMinor: Long get() = incomeMinor - expenseMinor

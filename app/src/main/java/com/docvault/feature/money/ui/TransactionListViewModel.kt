@@ -60,10 +60,17 @@ data class TransactionListUiState(
     val canGoForward: Boolean get() = filters.month < YearMonth.from(today)
 
     /** Money out and in of what the list shows (transfers count in neither). */
-    val outMinor: Long get() = transactions.filter { it.kind == TransactionKind.EXPENSE }.sumOf { it.amountMinor }
-    val inMinor: Long get() = transactions.filter { it.kind == TransactionKind.INCOME }.sumOf { it.amountMinor }
-    val currencyCode: String? get() = transactions.firstOrNull()?.currencyCode
+    val moneyOut: List<CurrencySum> get() = sums(TransactionKind.EXPENSE)
+    val moneyIn: List<CurrencySum> get() = sums(TransactionKind.INCOME)
+
+    private fun sums(kind: TransactionKind): List<CurrencySum> = transactions
+        .filter { it.kind == kind }
+        .groupBy { it.currencyCode }
+        .map { (currency, entries) -> CurrencySum(currency, entries.sumOf { it.amountMinor }) }
 }
+
+/** A sum per currency: amounts in different currencies never add up (D158). */
+data class CurrencySum(val currencyCode: String, val minor: Long)
 
 sealed interface TransactionListEvent {
     /** Deleted by a swipe: offer Undo. */

@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,8 +83,11 @@ import com.docvault.core.designsystem.LocalAppCovered
 import com.docvault.core.designsystem.component.ForceSecureWindow
 import com.docvault.feature.cards.ui.CardAuthFailure
 import com.docvault.feature.cards.ui.CardDetailSection
+import com.docvault.feature.money.domain.MoneyTransaction
+import com.docvault.feature.money.ui.MoneyText
 import com.docvault.feature.money.ui.QuickAddHost
 import com.docvault.feature.money.ui.QuickAddViewModel
+import com.docvault.feature.money.ui.dayLabel
 import com.docvault.feature.cards.ui.rememberCardAuthenticator
 import com.docvault.feature.people.ui.PersonChip
 import com.docvault.core.designsystem.component.DocVaultBottomSheet
@@ -150,6 +154,7 @@ fun DocumentDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val moneyEnabled by viewModel.moneyEnabled.collectAsStateWithLifecycle()
+    val payments by viewModel.payments.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -336,6 +341,7 @@ fun DocumentDetailScreen(
                 } else {
                     null
                 },
+                payments = payments,
                 contentPadding = padding,
                 shareFirstAttachment = atTop,
             )
@@ -475,6 +481,7 @@ private fun DetailContent(
     contentPadding: PaddingValues,
     shareFirstAttachment: Boolean,
     onRecordPayment: (() -> Unit)? = null,
+    payments: List<MoneyTransaction> = emptyList(),
 ) {
     val document = details.document
     val today = LocalDate.now()
@@ -545,9 +552,23 @@ private fun DetailContent(
                 DetailSectionTitle(stringResource(R.string.detail_facts))
                 KeyFactsCard(document = document, onCopy = onCopy, category = details.category, card = details.card)
                 if (onRecordPayment != null) {
+                    // A receipt from quick add is already a payment: say so, so it isn't counted twice (D159).
+                    payments.firstOrNull()?.let { last ->
+                        val amount = MoneyText.amount(last.amountMinor, last.currencyCode)
+                        val day = dayLabel(last.date, today)
+                        Text(
+                            text = if (payments.size == 1) {
+                                stringResource(R.string.money_payment_recorded, amount, day)
+                            } else {
+                                pluralStringResource(R.plurals.money_payments_recorded, payments.size, payments.size, amount, day)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     FilledTonalButton(onClick = onRecordPayment) {
                         Icon(painterResource(R.drawable.ic_payments), contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(stringResource(R.string.money_record_payment), modifier = Modifier.padding(start = Dimens.space8))
+                        Text(stringResource(if (payments.isEmpty()) R.string.money_record_payment else R.string.money_record_payment_again), modifier = Modifier.padding(start = Dimens.space8))
                     }
                 }
             }

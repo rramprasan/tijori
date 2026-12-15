@@ -108,7 +108,7 @@ class HomeViewModel @Inject constructor(
     ).flatMapLatest { (settings, dismissed, filter) ->
         if (settings.moneyEnabled) {
             val currency = settings.defaultCurrency ?: Money.deviceCurrencyCode()
-            moneyRepository.observeTotals(YearMonth.now(), filter).map { totals ->
+            moneyRepository.observeTotals(YearMonth.now(), currency, filter).map { totals ->
                 HomeMoney(totals.expenseMinor, currency, totals.transactionCount) to false
             }
         } else {

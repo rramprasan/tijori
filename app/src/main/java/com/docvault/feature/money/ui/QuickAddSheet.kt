@@ -69,12 +69,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -174,10 +176,12 @@ private fun QuickAddSheet(
     val haptics = LocalHapticFeedback.current
     val reduced = LocalReducedMotion.current
     val focusManager = LocalFocusManager.current
+    val view = LocalView.current
     // The seal plays after a save; then the sheet closes, or (Save & add another) the form is fresh.
     var seal by remember { mutableStateOf<Boolean?>(null) }
     var sheetScope by remember { mutableStateOf<DocVaultSheetScope?>(null) }
     val formScroll = rememberScrollState()
+    val amountFocus = remember { FocusRequester() }
     val currentSheet by rememberUpdatedState(sheetScope)
 
     LaunchedEffect(viewModel) {
@@ -196,6 +200,14 @@ private fun QuickAddSheet(
                     if (event.addAnother) formScroll.scrollTo(0)
                 }
                 is QuickAddEvent.FileErrors -> resources.summaryFor(event.failures)?.let(showMessage)
+                // Back to the amount, with its error in view. TalkBack stays on Save and a live region
+                // inside a text field isn't read, so the error is spoken here, on every try.
+                QuickAddEvent.AmountMissing -> {
+                    formScroll.scrollTo(0)
+                    amountFocus.requestFocus()
+                    @Suppress("DEPRECATION")
+                    view.announceForAccessibility(resources.getString(R.string.money_amount_error))
+                }
                 QuickAddEvent.CameraUnavailable -> showMessage(resources.getString(R.string.camera_unavailable))
                 QuickAddEvent.ScannerFailed -> showMessage(resources.getString(R.string.scanner_failed))
             }
@@ -212,6 +224,7 @@ private fun QuickAddSheet(
             QuickAddForm(
                 state = state,
                 scrollState = formScroll,
+                amountFocus = amountFocus,
                 viewModel = viewModel,
                 onScan = onScan,
                 onTakePhoto = onTakePhoto,
@@ -246,6 +259,7 @@ private fun QuickAddSheet(
 private fun QuickAddForm(
     state: QuickAddUiState,
     scrollState: ScrollState,
+    amountFocus: FocusRequester,
     viewModel: QuickAddViewModel,
     onScan: () -> Unit,
     onTakePhoto: () -> Unit,
@@ -254,7 +268,6 @@ private fun QuickAddForm(
     onCancel: () -> Unit,
 ) {
     val form = state.form
-    val amountFocus = remember { FocusRequester() }
     val isNew = !state.isEdit
     LaunchedEffect(Unit) {
         // Quick add starts with the number keyboard up; editing waits for a tap.
@@ -289,6 +302,7 @@ private fun QuickAddForm(
             }
         }
 
+        val amountError = stringResource(R.string.money_amount_error).takeIf { QuickAddError.AMOUNT in state.errors }
         val symbol = remember(form.currencyCode) { Money.currencyOrNull(form.currencyCode)?.symbol ?: form.currencyCode }
         OutlinedTextField(
             value = form.amount,
@@ -297,16 +311,13 @@ private fun QuickAddForm(
             prefix = { Text(symbol, style = MaterialTheme.typography.numeralMedium) },
             textStyle = MaterialTheme.typography.numeralMedium.tabularNumbers(),
             singleLine = true,
-            isError = QuickAddError.AMOUNT in state.errors,
-            supportingText = if (QuickAddError.AMOUNT in state.errors) {
-                { Text(stringResource(R.string.money_amount_error)) }
-            } else {
-                null
-            },
+            isError = amountError != null,
+            supportingText = amountError?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             modifier = edge
                 .fillMaxWidth()
-                .focusRequester(amountFocus),
+                .focusRequester(amountFocus)
+                .semantics { amountError?.let { error(it) } },
         )
 
         if (form.kind == TransactionKind.TRANSFER) {

@@ -86,13 +86,24 @@ interface MoneyRepository {
     /** The label last used for [kind], for quick add's default. */
     suspend fun lastUsedAccountId(kind: TransactionKind): Long?
 
-    // --- Summaries ---
+    /** The payments linked to a document, newest first (names are not filled). */
+    fun observeByDocument(documentId: Long): Flow<List<MoneyTransaction>>
 
-    fun observeTotals(month: YearMonth, person: PersonFilter = PersonFilter.Everyone): Flow<MoneyTotals>
+    // --- Currency (D158) ---
+
+    suspend fun countInCurrency(currencyCode: String): Int
+
+    /** Relabels every entry in [from] as [to]: ₹500 becomes $500, nothing is converted. */
+    suspend fun relabelCurrency(from: String, to: String)
+
+    // --- Summaries (only entries in [currencyCode] add up, D158) ---
+
+    fun observeTotals(month: YearMonth, currencyCode: String, person: PersonFilter = PersonFilter.Everyone): Flow<MoneyTotals>
 
     /** Totals per category of [kind] (income or expense) in [month], largest first. */
     fun observeCategoryTotals(
         month: YearMonth,
+        currencyCode: String,
         kind: TransactionKind = TransactionKind.EXPENSE,
         person: PersonFilter = PersonFilter.Everyone,
     ): Flow<List<CategoryTotal>>

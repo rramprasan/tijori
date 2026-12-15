@@ -574,6 +574,13 @@
     <string name="settings_currency_search">Search currencies</string>
     <string name="settings_currency_device">Phone default (%1$s)</string>
     <string name="settings_currency_option">%1$s · %2$s</string>
+    <string name="settings_currency_entries_title">Change your entries to %1$s too?</string>
+    <plurals name="settings_currency_entries_body">
+        <item quantity="one">%1$d money entry is in %2$s. Changing it to %3$s keeps the number as it is; nothing is converted. If it stays in %2$s, it isn’t counted in your totals.</item>
+        <item quantity="other">%1$d money entries are in %2$s. Changing them to %3$s keeps the numbers as they are; nothing is converted. If they stay in %2$s, they aren’t counted in your totals.</item>
+    </plurals>
+    <string name="settings_currency_entries_change">Change to %1$s</string>
+    <string name="settings_currency_entries_keep">Keep %1$s</string>
     <string name="settings_section_storage">Storage</string>
     <string name="settings_storage_used">Storage used</string>
     <string name="settings_storage_measuring">Measuring…</string>
@@ -888,6 +895,10 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="money_compare_more">%1$s more than %2$s</string>
     <string name="money_compare_less">%1$s less than %2$s</string>
     <string name="money_compare_same">Same as %1$s</string>
+    <plurals name="money_other_currency">
+        <item quantity="one">%1$d entry isn’t in %2$s, so it isn’t counted</item>
+        <item quantity="other">%1$d entries aren’t in %2$s, so they aren’t counted</item>
+    </plurals>
     <string name="money_category_other_bar">Everything else</string>
 
     <string name="money_transaction_deleted">Entry deleted</string>
@@ -952,4 +963,10 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="home_money_prompt_dismiss">Not now</string>
     <string name="home_money_prompt_action">Turn on in Settings</string>
     <string name="money_record_payment">Record payment</string>
+    <string name="money_record_payment_again">Record another payment</string>
+    <string name="money_payment_recorded">Already recorded: %1$s, %2$s</string>
+    <plurals name="money_payments_recorded">
+        <item quantity="one">Already recorded %1$d time, last %2$s, %3$s</item>
+        <item quantity="other">Already recorded %1$d times, last %2$s, %3$s</item>
+    </plurals>
 </resources>

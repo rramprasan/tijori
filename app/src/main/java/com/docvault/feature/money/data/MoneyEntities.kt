@@ -157,6 +157,7 @@ data class MoneyTotalsRow(
     val incomeMinor: Long,
     val expenseMinor: Long,
     val transactionCount: Int,
+    val otherCurrencyCount: Int,
 )
 
 data class CategoryTotalRow(
