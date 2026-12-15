@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -134,6 +135,7 @@ fun SettingsScreen(
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val activity = LocalActivity.current as? FragmentActivity
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
@@ -149,7 +151,7 @@ fun SettingsScreen(
         viewModel.events.collect { event ->
             when (event) {
                 SettingsEvent.ThumbnailsCleared ->
-                    snackbarHostState.showSnackbar(context.getString(R.string.settings_thumbnails_cleared), SnackbarKind.SUCCESS)
+                    snackbarHostState.showSnackbar(resources.getString(R.string.settings_thumbnails_cleared), SnackbarKind.SUCCESS)
             }
         }
     }

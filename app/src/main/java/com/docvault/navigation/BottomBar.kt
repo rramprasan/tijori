@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,7 +108,8 @@ private fun TabLabel(text: String, selected: Boolean) {
         text = text,
         style = LocalTextStyle.current.copy(color = LocalContentColor.current),
         maxLines = 1,
-        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = LocalTextStyle.current.fontSize),
+        // The smallest size doesn't grow with the font scale, so five tabs fit at 2.0 too.
+        autoSize = TextAutoSize.StepBased(minFontSize = (8 / LocalDensity.current.fontScale).sp, maxFontSize = LocalTextStyle.current.fontSize),
         // Drawn below the label, outside its bounds, so the bar's layout never changes.
         modifier = Modifier.drawBehind {
             if (dot > 0f) {

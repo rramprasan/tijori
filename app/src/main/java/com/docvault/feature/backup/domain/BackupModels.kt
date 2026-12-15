@@ -21,6 +21,8 @@ data class BackupSummary(
     val fileCount: Int,
     val categoryCount: Int,
     val reminderCount: Int,
+    /** Money transactions (section 17). */
+    val transactionCount: Int,
     val encrypted: Boolean,
 )
 
@@ -66,7 +68,7 @@ data class BackupResult(
     val skippedFiles: Int = 0,
     val duplicates: Int = 0,
     val categoriesAdded: Int = 0,
-    /** Money transactions restored (section 17). */
+    /** Money transactions written or restored (section 17). */
     val transactions: Int = 0,
 )
 

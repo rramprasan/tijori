@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -122,6 +123,7 @@ fun ViewerScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val attachment = state.attachmentOrNull()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     fun send(view: Boolean) {
@@ -133,7 +135,7 @@ fun ViewerScreen(
                 !context.sendAttachment(uri, target.mimeType, view) -> R.string.viewer_no_app
                 else -> null
             }
-            if (error != null) snackbarHostState.showSnackbar(context.getString(error), SnackbarKind.WARNING)
+            if (error != null) snackbarHostState.showSnackbar(resources.getString(error), SnackbarKind.WARNING)
         }
     }
 

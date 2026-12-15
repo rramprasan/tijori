@@ -175,6 +175,7 @@ class BackupWorker @AssistedInject constructor(
         KEY_SKIPPED to skippedFiles,
         KEY_DUPLICATES to duplicates,
         KEY_CATEGORIES to categoriesAdded,
+        KEY_TRANSACTIONS to transactions,
     )
 
     companion object {
@@ -195,5 +196,6 @@ class BackupWorker @AssistedInject constructor(
         internal const val KEY_SKIPPED = "skipped"
         internal const val KEY_DUPLICATES = "duplicates"
         internal const val KEY_CATEGORIES = "categories"
+        internal const val KEY_TRANSACTIONS = "transactions"
     }
 }

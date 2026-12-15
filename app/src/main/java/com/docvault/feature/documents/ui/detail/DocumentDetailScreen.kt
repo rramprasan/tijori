@@ -39,6 +39,7 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.SnackbarDuration
@@ -150,6 +151,7 @@ fun DocumentDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val moneyEnabled by viewModel.moneyEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
@@ -170,7 +172,7 @@ fun DocumentDetailScreen(
     val cardNumberLabel = stringResource(R.string.card_number_label)
     fun onCardAuthFailed(failure: CardAuthFailure) {
         val message = if (failure == CardAuthFailure.NO_SCREEN_LOCK) R.string.card_auth_no_lock else R.string.card_auth_failed
-        scope.launch { snackbarHostState.showSnackbar(context.getString(message), SnackbarKind.WARNING) }
+        scope.launch { snackbarHostState.showSnackbar(resources.getString(message), SnackbarKind.WARNING) }
     }
     fun runCardAction(action: CardAction, afterCredential: Boolean = false) = when (action) {
         CardAction.REVEAL -> viewModel.revealCardNumber(afterCredential)
@@ -189,16 +191,16 @@ fun DocumentDetailScreen(
                     cardAuth.confirmCredential(onSuccess = { runCardAction(event.action, afterCredential = true) }, onFailure = ::onCardAuthFailed)
                 DocumentDetailEvent.CardUnlockFailed -> onCardAuthFailed(CardAuthFailure.FAILED)
                 DocumentDetailEvent.CardNumberLost -> launch {
-                    snackbarHostState.showSnackbar(context.getString(R.string.card_number_reenter_note), SnackbarKind.WARNING)
+                    snackbarHostState.showSnackbar(resources.getString(R.string.card_number_reenter_note), SnackbarKind.WARNING)
                 }
                 DocumentDetailEvent.CardNumberCopied -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                    launch { snackbarHostState.showSnackbar(context.getString(R.string.card_number_copied), SnackbarKind.SUCCESS) }
+                    launch { snackbarHostState.showSnackbar(resources.getString(R.string.card_number_copied), SnackbarKind.SUCCESS) }
                 }
                 is DocumentDetailEvent.ReminderDeleted -> launch {
                     val result = snackbarHostState.showSnackbar(
-                        message = context.getString(R.string.reminder_deleted),
+                        message = resources.getString(R.string.reminder_deleted),
                         kind = SnackbarKind.UNDO,
-                        actionLabel = context.getString(R.string.action_undo),
+                        actionLabel = resources.getString(R.string.action_undo),
                         duration = SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.undoDeleteReminder(event.reminder)
@@ -223,7 +225,7 @@ fun DocumentDetailScreen(
                 !context.sendAttachment(uri, attachment.mimeType, view = false) -> R.string.viewer_no_app
                 else -> null
             }
-            if (error != null) snackbarHostState.showSnackbar(context.getString(error), SnackbarKind.WARNING)
+            if (error != null) snackbarHostState.showSnackbar(resources.getString(error), SnackbarKind.WARNING)
         }
     }
 
@@ -231,7 +233,7 @@ fun DocumentDetailScreen(
         context.copySensitiveText(label, value)
         // Android 13+ confirms copies itself; a snackbar there would say it twice.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.detail_copied), SnackbarKind.SUCCESS) }
+            scope.launch { snackbarHostState.showSnackbar(resources.getString(R.string.detail_copied), SnackbarKind.SUCCESS) }
         }
     }
 

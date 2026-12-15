@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,12 +37,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -64,9 +67,13 @@ import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.feature.categories.ui.CategoryColors
 import com.docvault.feature.money.domain.MoneyTotals
+import com.docvault.feature.money.domain.TransactionFilter
 import com.docvault.feature.money.domain.TransactionKind
 import java.time.YearMonth
 import kotlin.math.abs
+
+/** What a summary column loses to its padding and divider. */
+private val StatInset = 16.dp
 
 /** How many of the month's transactions the tab lists before "See all". */
 private const val RECENT_ROWS = 10
@@ -108,7 +115,8 @@ fun MoneyScreen(
             if (state.enabled) {
                 ExtendedFloatingActionButton(
                     onClick = { quickAdd.open() },
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    // Described by its icon: Material leaves the text of an extended FAB out for TalkBack.
+                    icon = { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.money_add_title)) },
                     text = { Text(stringResource(R.string.money_add)) },
                 )
             }
@@ -197,7 +205,7 @@ private fun MoneyContent(
                     bars = state.whereItWent,
                     currencyCode = state.currencyCode,
                     onOpen = { bar ->
-                        onOpenList(state.month, TransactionKind.EXPENSE, bar.categoryId.takeIf { !bar.isOther })
+                        onOpenList(state.month, TransactionKind.EXPENSE, if (bar.isOther) null else bar.categoryId ?: TransactionFilter.NO_CATEGORY)
                     },
                     modifier = edge,
                 )
@@ -246,44 +254,79 @@ private fun SummaryBand(
             .padding(horizontal = Dimens.cardPadding, vertical = Dimens.space16),
         verticalArrangement = Arrangement.spacedBy(Dimens.space12),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            SummaryStat(stringResource(R.string.money_in), totals.incomeMinor, currencyCode, Modifier.weight(1f))
-            StatDivider()
-            SummaryStat(stringResource(R.string.money_out), totals.expenseMinor, currencyCode, Modifier.weight(1f))
-            StatDivider()
-            SummaryStat(
-                label = stringResource(R.string.money_left),
-                minor = totals.leftMinor,
-                currencyCode = currencyCode,
-                modifier = Modifier.weight(1f),
-                negative = totals.leftMinor < 0,
-            )
+        val stats = listOf(
+            Triple(stringResource(R.string.money_in), totals.incomeMinor, MoneyText.amount(totals.incomeMinor, currencyCode)),
+            Triple(stringResource(R.string.money_out), totals.expenseMinor, MoneyText.amount(totals.expenseMinor, currencyCode)),
+            Triple(
+                stringResource(R.string.money_left),
+                totals.leftMinor,
+                (if (totals.leftMinor < 0) "−" else "") + MoneyText.amount(abs(totals.leftMinor), currencyCode),
+            ),
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // An amount is never cut off: when one doesn't fit its column (large font or a long
+            // amount), the three become rows.
+            val measurer = rememberTextMeasurer()
+            val style = statAmountStyle()
+            val columnWidth = constraints.maxWidth / stats.size - with(LocalDensity.current) { StatInset.roundToPx() }
+            if (stats.all { (_, _, text) -> measurer.measure(text, style, maxLines = 1).size.width <= columnWidth }) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    stats.forEachIndexed { index, (label, minor, text) ->
+                        if (index > 0) StatDivider()
+                        Column(
+                            modifier = Modifier.weight(1f).statSemantics(label, text),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            StatLabel(label)
+                            StatAmount(text, minor)
+                        }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+                    stats.forEach { (label, minor, text) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().statSemantics(label, text),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            StatLabel(label, Modifier.weight(1f))
+                            StatAmount(text, minor)
+                        }
+                    }
+                }
+            }
         }
         comparison(totals, previous, month, currencyCode)?.let { text ->
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = brand.onInk.copy(alpha = 0.85f))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = brand.onInk.copy(alpha = 0.85f), modifier = Modifier.padding(horizontal = Dimens.space4))
         }
     }
 }
 
+private fun Modifier.statSemantics(label: String, amount: String) =
+    padding(horizontal = Dimens.space4).clearAndSetSemantics { contentDescription = "$label $amount" }
+
 @Composable
-private fun SummaryStat(label: String, minor: Long, currencyCode: String, modifier: Modifier = Modifier, negative: Boolean = false) {
-    val brand = LocalBrandColors.current
-    val text = (if (negative) "−" else "") + MoneyText.amount(abs(minor), currencyCode)
-    Column(
-        modifier = modifier
-            .padding(horizontal = Dimens.space4)
-            .clearAndSetSemantics { contentDescription = "$label $text" },
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = brand.onInk.copy(alpha = 0.75f))
-        RollingText(
-            text = text,
-            rollUp = rememberRollDirection(minor),
-            style = MaterialTheme.typography.titleMedium.tabularNumbers(),
-            color = brand.onInk,
-        )
-    }
+private fun StatLabel(label: String, modifier: Modifier = Modifier) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = LocalBrandColors.current.onInk.copy(alpha = 0.75f),
+        modifier = modifier,
+    )
 }
+
+@Composable
+private fun StatAmount(text: String, minor: Long) {
+    RollingText(
+        text = text,
+        rollUp = rememberRollDirection(minor),
+        style = statAmountStyle(),
+        color = LocalBrandColors.current.onInk,
+    )
+}
+
+@Composable
+private fun statAmountStyle() = MaterialTheme.typography.titleMedium.tabularNumbers()
 
 @Composable
 private fun StatDivider() {

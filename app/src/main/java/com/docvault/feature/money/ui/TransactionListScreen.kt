@@ -69,7 +69,9 @@ import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.designsystem.urgencyColors
 import com.docvault.feature.documents.domain.ExpiryUrgency
+import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.MoneyTransaction
+import com.docvault.feature.money.domain.TransactionFilter
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.domain.PersonFilter
 import kotlinx.coroutines.launch
@@ -199,11 +201,23 @@ fun TransactionListScreen(
         ListPicker.CATEGORY -> {
             val kind = state.filters.kind?.categoryKind
             val categories = state.categories.filter { kind == null || it.kind == kind }
+            // "Other" exists for both kinds: with both listed, such names say which one they are.
+            val twice = categories.groupingBy { it.name.lowercase() }.eachCount().filterValues { it > 1 }.keys
             SingleChoiceSheet(
                 title = stringResource(R.string.money_category),
-                options = listOf<Long?>(null) + categories.map { it.id },
+                options = listOf(null, TransactionFilter.NO_CATEGORY) + categories.map { it.id },
                 selected = state.filters.categoryId,
-                label = { id -> categories.firstOrNull { it.id == id }?.name ?: stringResource(R.string.money_filter_any_category) },
+                label = { id ->
+                    val category = categories.firstOrNull { it.id == id }
+                    when {
+                        id == TransactionFilter.NO_CATEGORY -> stringResource(R.string.money_no_category)
+                        category == null -> stringResource(R.string.money_filter_any_category)
+                        category.name.lowercase() in twice -> "${category.name} · " + stringResource(
+                            if (category.kind == MoneyKind.EXPENSE) R.string.money_kind_expense else R.string.money_kind_income,
+                        )
+                        else -> category.name
+                    }
+                },
                 onSelect = viewModel::setCategory,
                 onDismiss = { picker = null },
             )
@@ -245,7 +259,7 @@ private fun FilterChips(state: TransactionListUiState, viewModel: TransactionLis
         item {
             DocVaultFilterChip(selected = filters.kind == null, onClick = { viewModel.setKind(null) }, label = stringResource(R.string.money_filter_all))
         }
-        TransactionKind.entries.forEach { kind ->
+        listOf(TransactionKind.EXPENSE, TransactionKind.INCOME, TransactionKind.TRANSFER).forEach { kind ->
             item {
                 DocVaultFilterChip(
                     selected = filters.kind == kind,
@@ -258,9 +272,11 @@ private fun FilterChips(state: TransactionListUiState, viewModel: TransactionLis
             item {
                 val category = state.categories.firstOrNull { it.id == filters.categoryId }
                 DocVaultFilterChip(
-                    selected = category != null,
+                    selected = filters.categoryId != null,
                     onClick = { onPick(ListPicker.CATEGORY) },
-                    label = category?.name ?: stringResource(R.string.money_category),
+                    label = category?.name ?: stringResource(
+                        if (filters.categoryId == TransactionFilter.NO_CATEGORY) R.string.money_no_category else R.string.money_category,
+                    ),
                     leadingIcon = category?.let { { MoneyCategoryIcon(it.iconKey, it.colorHex, size = FilterChipDefaults.IconSize + 6.dp) } },
                 )
             }

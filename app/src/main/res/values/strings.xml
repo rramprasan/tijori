@@ -448,7 +448,7 @@
     <string name="settings_backup_reminder">Monthly backup reminder</string>
     <string name="settings_backup_reminder_summary">Remind me if I haven’t made a backup in a month</string>
     <string name="backup_title">Backup &amp; restore</string>
-    <string name="backup_intro">Save all your documents, files, categories and reminders in one backup file. Keep it on a computer, SD card or USB drive to move to a new phone or as a safe copy. Nothing is uploaded.</string>
+    <string name="backup_intro">Save all your documents, files, categories, reminders and money entries in one backup file. Keep it on a computer, SD card or USB drive to move to a new phone or as a safe copy. Nothing is uploaded.</string>
     <string name="backup_last_label">Last backup</string>
     <string name="backup_last_today">Today</string>
     <plurals name="backup_days_ago">
@@ -486,11 +486,15 @@
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
     </plurals>
+    <plurals name="restore_confirm_transactions">
+        <item quantity="one">%d money entry</item>
+        <item quantity="other">%d money entries</item>
+    </plurals>
     <string name="restore_mode_merge">Merge</string>
     <string name="restore_mode_merge_summary">Add the backup’s documents to the ones already here. Documents you already have (same title, number and category) are skipped.</string>
     <string name="restore_mode_replace">Replace all data</string>
     <string name="restore_mode_replace_summary">Delete everything currently in Tijori, then restore the backup.</string>
-    <string name="restore_mode_replace_warning">All documents, files, reminders and custom categories now in Tijori will be deleted.</string>
+    <string name="restore_mode_replace_warning">All documents, files, reminders, custom categories and money entries now in Tijori will be deleted.</string>
     <string name="restore_confirm_action">Restore</string>
 
     <string name="backup_progress_backing_up">Backing up…</string>
@@ -505,12 +509,14 @@
         <item quantity="other">%d documents</item>
     </plurals>
     <string name="backup_done_body">The backup holds %1$s and %2$s.</string>
+    <string name="backup_done_money">It also holds %1$s.</string>
     <plurals name="backup_done_skipped">
         <item quantity="one">%d file couldn’t be read and was left out.</item>
         <item quantity="other">%d files couldn’t be read and were left out.</item>
     </plurals>
     <string name="backup_done_keep_safe">Keep the file somewhere safe, such as a computer or an SD card.</string>
     <string name="restore_done_body">Restored %1$s and %2$s.</string>
+    <string name="restore_done_money">Added %1$s.</string>
     <plurals name="restore_done_duplicates">
         <item quantity="one">%d document you already had was skipped.</item>
         <item quantity="other">%d documents you already had were skipped.</item>
@@ -913,7 +919,7 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="money_categories_title">Money categories</string>
     <string name="money_category_add">Add category</string>
     <string name="money_category_edit">Edit category</string>
-    <string name="money_categories_note">The order here is the order in quick add.</string>
+    <string name="money_categories_note">Quick add shows the ones you use most first, then this order.</string>
     <string name="money_category_delete_title">Delete %1$s?</string>
     <string name="money_category_delete_body_empty">It isn’t used by any entry.</string>
     <plurals name="money_category_delete_body">

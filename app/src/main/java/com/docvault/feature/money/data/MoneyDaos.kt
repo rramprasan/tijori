@@ -14,6 +14,7 @@ import java.time.LocalDate
 /*
  * Person filters are passed as (personMode, personId), see PersonFilterArgs:
  * 0 = everyone, 1 = shared (no one set), 2 = the person with personId.
+ * A categoryId filter of 0 (TransactionFilter.NO_CATEGORY) = no category; transfers never have one.
  * Enum columns hold the enum's name (Converters), so 'INCOME' / 'EXPENSE' can be written in SQL.
  */
 
@@ -44,6 +45,10 @@ interface MoneyAccountDao {
 
     @Query("SELECT * FROM money_accounts WHERE cardDocumentId = :cardDocumentId LIMIT 1")
     suspend fun getByCard(cardDocumentId: Long): MoneyAccountEntity?
+
+    /** Undo of a card delete: the label points at its card again. */
+    @Query("UPDATE money_accounts SET cardDocumentId = :cardDocumentId WHERE id = :id")
+    suspend fun relinkCard(id: Long, cardDocumentId: Long)
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM money_accounts")
     suspend fun maxSortOrder(): Int
@@ -138,7 +143,8 @@ interface MoneyTransactionDao {
         LEFT JOIN documents d ON d.id = t.documentId
         WHERE t.date BETWEEN :from AND :to
             AND (:kind IS NULL OR t.kind = :kind)
-            AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+            AND (:categoryId IS NULL OR t.categoryId = :categoryId
+                OR (:categoryId = 0 AND t.categoryId IS NULL AND t.kind != 'TRANSFER'))
             AND (:accountId IS NULL OR t.accountId = :accountId OR t.toAccountId = :accountId)
             AND (:personMode = 0 OR (:personMode = 1 AND t.personId IS NULL) OR (:personMode = 2 AND t.personId = :personId))
             AND (:pattern IS NULL OR t.note LIKE :pattern ESCAPE '\' OR c.name LIKE :pattern ESCAPE '\')
@@ -173,6 +179,13 @@ interface MoneyTransactionDao {
 
     @Query("SELECT * FROM money_transactions WHERE id = :id")
     suspend fun getById(id: Long): MoneyTransactionEntity?
+
+    @Query("SELECT id FROM money_transactions WHERE documentId = :documentId")
+    suspend fun idsByDocument(documentId: Long): List<Long>
+
+    /** Undo of a document delete. Leaves out one that got another document meanwhile. */
+    @Query("UPDATE money_transactions SET documentId = :documentId WHERE id = :id AND documentId IS NULL")
+    suspend fun relinkDocument(id: Long, documentId: Long)
 
     @Query("SELECT * FROM money_transactions ORDER BY id")
     suspend fun getAll(): List<MoneyTransactionEntity>

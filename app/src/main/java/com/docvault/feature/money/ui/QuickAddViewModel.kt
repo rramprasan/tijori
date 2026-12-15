@@ -263,7 +263,7 @@ class QuickAddViewModel @Inject constructor(
                     personId = existing.personId,
                     note = existing.note.orEmpty(),
                     documentId = existing.documentId,
-                    documentTitle = existing.documentTitle,
+                    documentTitle = existing.documentId?.let { documentRepository.getById(it) }?.title,
                     createdAt = existing.createdAt,
                 )
             } else {
@@ -369,7 +369,7 @@ class QuickAddViewModel @Inject constructor(
                 val id = moneyRepository.addAccount(name, draft.type)
                 sheet.update { state ->
                     val form = if (draft.forTransferTo) state.form.copy(toAccountId = id) else state.form.copy(accountId = id)
-                    state.copy(accountDraft = null, form = form)
+                    state.copy(accountDraft = null, form = form, errors = emptySet())
                 }
             } catch (_: AccountNameTakenException) {
                 sheet.update { it.copy(accountDraft = draft.copy(error = AccountDraftError.NAME_TAKEN)) }

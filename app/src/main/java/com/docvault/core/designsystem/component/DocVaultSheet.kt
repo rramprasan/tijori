@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -169,7 +171,8 @@ fun <T> SingleChoiceSheet(
 ) {
     DocVaultBottomSheet(onDismiss = onDismiss, title = title) {
         val sheet = this
-        Column(Modifier.selectableGroup()) {
+        // Scrolls: the money categories are more than fit on a phone.
+        Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
             options.forEach { option ->
                 SheetOption(
                     text = label(option),

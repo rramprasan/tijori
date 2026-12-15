@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -126,7 +128,8 @@ fun MoneyAccountsScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = viewModel::startAdd,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                // Described by its icon: Material leaves the text of an extended FAB out for TalkBack.
+                icon = { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.money_account_add)) },
                 text = { Text(stringResource(R.string.money_account_add)) },
             )
         },
@@ -300,7 +303,7 @@ fun MoneyCategoriesScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = viewModel::startAdd,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                icon = { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.money_category_add)) },
                 text = { Text(stringResource(R.string.money_category_add)) },
             )
         },
@@ -429,7 +432,7 @@ private fun MoneyCategoryEditorSheet(
     ) {
         val sheet = this
         Column(
-            modifier = Modifier.padding(horizontal = SheetPadding),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = SheetPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.space12),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

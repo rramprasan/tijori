@@ -70,6 +70,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -174,6 +175,7 @@ fun DocumentEditScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = LocalActivity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -240,7 +242,7 @@ fun DocumentEditScreen(
                         Toast.makeText(context, R.string.card_no_lock_note, Toast.LENGTH_LONG).show()
                     }
                     // The screen closes right away, so file problems are reported with a toast.
-                    context.resources.summaryFor(event.failures)?.let {
+                    resources.summaryFor(event.failures)?.let {
                         Toast.makeText(context, it, Toast.LENGTH_LONG).show()
                     }
                     if (reducedMotion) {
@@ -252,16 +254,16 @@ fun DocumentEditScreen(
                     }
                 }
                 is DocumentEditEvent.FileErrors ->
-                    context.resources.summaryFor(event.failures)?.let {
+                    resources.summaryFor(event.failures)?.let {
                         snackbarHostState.showSnackbar(it, SnackbarKind.WARNING)
                     }
                 DocumentEditEvent.CameraUnavailable ->
-                    snackbarHostState.showSnackbar(context.getString(R.string.camera_unavailable), SnackbarKind.WARNING)
+                    snackbarHostState.showSnackbar(resources.getString(R.string.camera_unavailable), SnackbarKind.WARNING)
                 DocumentEditEvent.ScannerFailed -> {
                     val result = snackbarHostState.showSnackbar(
-                        message = context.getString(R.string.scanner_failed),
+                        message = resources.getString(R.string.scanner_failed),
                         kind = SnackbarKind.WARNING,
-                        actionLabel = context.getString(R.string.edit_take_photo),
+                        actionLabel = resources.getString(R.string.edit_take_photo),
                         withDismissAction = true,
                     )
                     if (result == SnackbarResult.ActionPerformed) launchTakePhoto()

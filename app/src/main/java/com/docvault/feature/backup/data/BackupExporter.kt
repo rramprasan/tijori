@@ -201,6 +201,7 @@ class BackupExporter @Inject constructor(
             documents = snapshot.documents.size,
             files = present.size - skipped.size,
             skippedFiles = missing.size + skipped.size,
+            transactions = snapshot.moneyTransactions.size,
         )
     }
 

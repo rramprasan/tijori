@@ -235,7 +235,8 @@ internal fun RestoreConfirmDialog(
                 Text(
                     pluralStringResource(R.plurals.restore_confirm_documents, summary.documentCount, summary.documentCount) +
                         " · " +
-                        pluralStringResource(R.plurals.restore_confirm_files, summary.fileCount, summary.fileCount),
+                        pluralStringResource(R.plurals.restore_confirm_files, summary.fileCount, summary.fileCount) +
+                        if (summary.transactionCount > 0) " · " + transactionsText(summary.transactionCount) else "",
                 )
                 Column(Modifier.selectableGroup()) {
                     ModeOption(
@@ -331,12 +332,18 @@ internal fun ResultDialog(job: BackupJob, onDismiss: () -> Unit) {
             val lines = buildList {
                 if (backup) {
                     add(stringResource(R.string.backup_done_body, documentsText(result.documents), filesText(result.files)))
+                    if (result.transactions > 0) {
+                        add(stringResource(R.string.backup_done_money, transactionsText(result.transactions)))
+                    }
                     if (result.skippedFiles > 0) {
                         add(pluralStringResource(R.plurals.backup_done_skipped, result.skippedFiles, result.skippedFiles))
                     }
                     add(stringResource(R.string.backup_done_keep_safe))
                 } else {
                     add(stringResource(R.string.restore_done_body, documentsText(result.documents), filesText(result.files)))
+                    if (result.transactions > 0) {
+                        add(stringResource(R.string.restore_done_money, transactionsText(result.transactions)))
+                    }
                     if (result.duplicates > 0) {
                         add(pluralStringResource(R.plurals.restore_done_duplicates, result.duplicates, result.duplicates))
                     }
@@ -365,3 +372,6 @@ private fun documentsText(count: Int) = pluralStringResource(R.plurals.restore_c
 
 @Composable
 private fun filesText(count: Int) = pluralStringResource(R.plurals.restore_confirm_files, count, count)
+
+@Composable
+private fun transactionsText(count: Int) = pluralStringResource(R.plurals.restore_confirm_transactions, count, count)

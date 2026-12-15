@@ -132,7 +132,11 @@ class TransactionListViewModel @Inject constructor(
     /** A category belongs to one kind, so picking another kind drops a category of the other. */
     fun setKind(kind: TransactionKind?) = filters.update { current ->
         val category = uiState.value.categories.firstOrNull { it.id == current.categoryId }
-        val keepCategory = kind == null || (category != null && kind.categoryKind == category.kind)
+        val keepCategory = when {
+            kind == null -> true
+            current.categoryId == TransactionFilter.NO_CATEGORY -> kind != TransactionKind.TRANSFER
+            else -> category != null && kind.categoryKind == category.kind
+        }
         current.copy(kind = kind, categoryId = current.categoryId.takeIf { keepCategory })
     }
 

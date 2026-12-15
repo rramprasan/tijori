@@ -127,6 +127,7 @@ data class TransactionFilter(
     val from: LocalDate,
     val to: LocalDate,
     val kind: TransactionKind? = null,
+    /** null = any category; [NO_CATEGORY] = income and expenses without one. */
     val categoryId: Long? = null,
     /** Matches either side of a transfer too. */
     val accountId: Long? = null,
@@ -135,6 +136,9 @@ data class TransactionFilter(
     val query: String? = null,
 ) {
     companion object {
+        /** Stands for "No category" in [categoryId] (row ids start at 1). */
+        const val NO_CATEGORY = 0L
+
         fun forMonth(month: YearMonth) = TransactionFilter(from = month.atDay(1), to = month.atEndOfMonth())
     }
 }

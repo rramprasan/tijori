@@ -6,9 +6,12 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,8 +20,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +46,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,12 +60,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -90,6 +98,7 @@ import com.docvault.core.util.Money
 import com.docvault.feature.documents.ui.components.summaryFor
 import com.docvault.feature.money.domain.TransactionKind
 import com.docvault.feature.people.ui.PersonAvatar
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -168,6 +177,7 @@ private fun QuickAddSheet(
     // The seal plays after a save; then the sheet closes, or (Save & add another) the form is fresh.
     var seal by remember { mutableStateOf<Boolean?>(null) }
     var sheetScope by remember { mutableStateOf<DocVaultSheetScope?>(null) }
+    val formScroll = rememberScrollState()
     val currentSheet by rememberUpdatedState(sheetScope)
 
     LaunchedEffect(viewModel) {
@@ -182,6 +192,8 @@ private fun QuickAddSheet(
                         focusManager.clearFocus(force = true)
                         seal = event.addAnother
                     }
+                    // The fresh form starts at its amount, not at the Save button just tapped.
+                    if (event.addAnother) formScroll.scrollTo(0)
                 }
                 is QuickAddEvent.FileErrors -> resources.summaryFor(event.failures)?.let(showMessage)
                 QuickAddEvent.CameraUnavailable -> showMessage(resources.getString(R.string.camera_unavailable))
@@ -199,6 +211,7 @@ private fun QuickAddSheet(
         Box {
             QuickAddForm(
                 state = state,
+                scrollState = formScroll,
                 viewModel = viewModel,
                 onScan = onScan,
                 onTakePhoto = onTakePhoto,
@@ -232,6 +245,7 @@ private fun QuickAddSheet(
 @Composable
 private fun QuickAddForm(
     state: QuickAddUiState,
+    scrollState: ScrollState,
     viewModel: QuickAddViewModel,
     onScan: () -> Unit,
     onTakePhoto: () -> Unit,
@@ -252,18 +266,26 @@ private fun QuickAddForm(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState),
         verticalArrangement = Arrangement.spacedBy(Dimens.space12),
     ) {
         // Expense · Income · Transfer
-        SingleChoiceSegmentedButtonRow(edge.fillMaxWidth()) {
+        BoxWithConstraints(edge.fillMaxWidth()) {
             val kinds = listOf(TransactionKind.EXPENSE, TransactionKind.INCOME, TransactionKind.TRANSFER)
-            kinds.forEachIndexed { index, kind ->
-                SegmentedButton(
-                    selected = form.kind == kind,
-                    onClick = { viewModel.setKind(kind) },
-                    shape = SegmentedButtonDefaults.itemShape(index, kinds.size),
-                ) { Text(stringResource(kind.labelRes()), maxLines = 1) }
+            // Three labels share the width: without room for the check the fill marks the choice,
+            // and the text stops growing before it loses letters.
+            val fontScale = LocalDensity.current.fontScale
+            val showCheck = maxWidth / kinds.size >= KindWithCheckWidth * fontScale
+            val labelSize = MaterialTheme.typography.labelLarge.fontSize * (MAX_KIND_FONT_SCALE / fontScale).coerceAtMost(1f)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                kinds.forEachIndexed { index, kind ->
+                    SegmentedButton(
+                        selected = form.kind == kind,
+                        onClick = { viewModel.setKind(kind) },
+                        shape = SegmentedButtonDefaults.itemShape(index, kinds.size),
+                        icon = { if (showCheck) SegmentedButtonDefaults.Icon(active = form.kind == kind) },
+                    ) { Text(stringResource(kind.labelRes()), fontSize = labelSize, maxLines = 1) }
+                }
             }
         }
 
@@ -319,7 +341,11 @@ private fun QuickAddForm(
             }
         } else {
             FieldTitle(stringResource(R.string.money_category), edge)
-            LazyRow(contentPadding = chipsPadding, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+            LazyRow(
+                state = rememberChipRowState(state.categories.indexOfFirst { it.id == form.categoryId }),
+                contentPadding = chipsPadding,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
+            ) {
                 items(state.categories, key = { it.id }) { category ->
                     DocVaultFilterChip(
                         selected = form.categoryId == category.id,
@@ -384,10 +410,11 @@ private fun QuickAddForm(
             modifier = edge,
         )
 
-        Row(
+        // Two lines when a large font leaves no room for both buttons.
+        FlowRow(
             modifier = edge.fillMaxWidth().padding(top = Dimens.space4),
             horizontalArrangement = Arrangement.spacedBy(Dimens.space8, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             if (isNew) {
                 TextButton(onClick = { viewModel.save(addAnother = true) }, enabled = !state.saving) {
@@ -401,6 +428,10 @@ private fun QuickAddForm(
     }
 }
 
+/** Room for "Received", its check and the padding at font scale 1. */
+private val KindWithCheckWidth = 112.dp
+private const val MAX_KIND_FONT_SCALE = 1.3f
+
 @Composable
 private fun FieldTitle(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -409,6 +440,19 @@ private fun FieldTitle(text: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
     )
+}
+
+/** The state of a chip row that opens with its selected chip in view (an edit, or a guessed category). */
+@Composable
+private fun rememberChipRowState(selectedIndex: Int): LazyListState {
+    val listState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        if (selectedIndex < 0) return@LaunchedEffect
+        val layout = snapshotFlow { listState.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+        val chip = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+        if (chip == null || chip.offset + chip.size > layout.viewportEndOffset) listState.scrollToItem(selectedIndex)
+    }
+    return listState
 }
 
 /** "Paid with" / "Received in" / transfer sides: a row of labels and saved cards, then "New". */
@@ -423,7 +467,11 @@ private fun AccountChips(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
         FieldTitle(title, Modifier.padding(contentPadding))
-        LazyRow(contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+        LazyRow(
+            state = rememberChipRowState(state.paidWith.indexOfFirst { it.accountId != null && it.accountId == selectedId }),
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.space8),
+        ) {
             items(state.paidWith, key = { option -> option.accountId?.let { "a$it" } ?: "c${option.cardDocumentId}" }) { option ->
                 DocVaultFilterChip(
                     selected = option.accountId != null && option.accountId == selectedId,
@@ -447,6 +495,14 @@ private fun AccountChips(
             }
         }
     }
+}
+
+/** Money is noted once it has moved (D154): no date after [today], whose month is also the last one Money shows. */
+@OptIn(ExperimentalMaterial3Api::class)
+private class DatesUpTo(private val today: LocalDate) : SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean = DateFormatting.fromPickerMillis(utcTimeMillis) <= today
+
+    override fun isSelectableYear(year: Int): Boolean = year <= today.year
 }
 
 /** Today · Yesterday · a picked date (opens the date picker). */
@@ -477,7 +533,10 @@ private fun DateChips(date: LocalDate, onDate: (LocalDate) -> Unit, contentPaddi
         }
     }
     if (picking) {
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = DateFormatting.toPickerMillis(date))
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = DateFormatting.toPickerMillis(date),
+            selectableDates = remember { DatesUpTo(today) },
+        )
         DatePickerDialog(
             onDismissRequest = { picking = false },
             confirmButton = {

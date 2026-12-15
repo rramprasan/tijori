@@ -112,6 +112,7 @@ class BackupImporter @Inject constructor(
                 fileCount = manifest.attachmentCount,
                 categoryCount = manifest.categoryCount,
                 reminderCount = manifest.reminderCount,
+                transactionCount = manifest.moneyTransactionCount,
                 encrypted = opened.encrypted,
             )
         }
@@ -692,6 +693,12 @@ class BackupImporter @Inject constructor(
                     createdAt = parseOrDamaged { Instant.parse(account.createdAt) },
                 ),
             )
+            // The card was deleted here and came back with the backup: its label gets it again.
+            if (local?.type == AccountType.CARD && local.cardDocumentId == null && cardId != null &&
+                moneyAccountDao.getByCard(cardId) == null
+            ) {
+                moneyAccountDao.relinkCard(local.id, cardId)
+            }
         }
 
         // Transactions
