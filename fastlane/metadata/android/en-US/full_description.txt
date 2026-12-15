@@ -1,34 +1,39 @@
 Tijori (तिजोरी, a home safe) is a private, offline vault on your phone for every important document, with a reminder before anything expires.
 
-Bills, insurance policies, warranties, ID cards, medical records and vehicle papers end up scattered across chats, email, Downloads and a drawer, and renewal dates get missed. Tijori keeps them all in one place, locked and encrypted on your phone, and reminds you before a policy, warranty or bill falls due.
+Policies, warranties, ID cards, medical records and vehicle papers end up scattered across chats, email and a drawer. Tijori keeps them in one place, locked and encrypted.
 
 FULLY OFFLINE
-Tijori doesn't even have the Internet permission. There's no account, no cloud, no ads, no analytics and no tracking. Your documents never leave your phone unless you share or back them up yourself.
+Tijori doesn't even have the Internet permission. There's no account, no cloud, no ads, no analytics and no tracking. Nothing leaves your phone unless you share or back it up yourself.
 
 KEEP EVERY DOCUMENT IN ONE PLACE
-• Scan a document with the camera (edge detection, cropping, several pages into one PDF), take a photo, or pick PDFs and images from your phone.
+• Scan with the camera (edge detection, cropping, several pages into one PDF), take a photo, or pick PDFs and images.
 • Attach several files to one document, like both sides of an ID card.
 • Ready-made categories: Bills, Insurance, Warranty, Identity, Medical, Vehicle, Property, Education, Tax, Cards and Other. Add, rename and reorder your own.
 • Save what matters: title, issuer, policy or document number, issue and expiry dates, amount, notes and a favourite star.
 
 LESS TYPING
-• Tijori reads the text in your photos and PDFs on the phone itself.
-• When you add a file, it suggests the dates, policy or bill number, amount, issuer, category and who the document is for. Tap one suggestion, or Fill all.
+• Tijori reads the text in your photos and PDFs on the phone itself and suggests the dates, number, amount, issuer, category and who it's for.
 
 FIND ANYTHING FAST
 • Home shows what's expiring soon, your categories, favourites and recently added documents.
-• Category tabs, sorting and filters (has expiry, expired, favourites), with the list grouped by when things expire.
+• Category tabs, sorting and filters.
 • Search by title, number, notes, a person's name, or any word inside your files.
 • A built-in viewer for PDFs and images with zoom.
 
 NEVER MISS A RENEWAL
 • Expiry and due dates become reminders automatically (30, 7 and 1 day before by default; you choose).
 • Add your own reminders, with monthly or yearly repeats for recurring bills and policies.
-• A Reminders tab with a 7-day strip and an agenda of everything coming up.
-• Pick the time of day your reminders arrive.
+• A Reminders tab with a 7-day strip and an agenda. Pick the time of day reminders arrive.
+
+MONEY, IF YOU WANT IT
+• Off until you turn it on in Settings.
+• Note what you spend and receive in a few taps. Add a receipt and Tijori suggests the amount, date and shop.
+• See where each month's money went, by category.
+• Add bills, rent, subscriptions and EMIs once, see what's due this week, get a reminder and mark them paid.
+• You enter everything yourself: Tijori never reads your SMS or connects to your bank.
 
 CREDIT AND DEBIT CARDS
-• Keep your cards alongside your documents: bank, network, holder name, expiry, statement and due day, limit and the bank's helpline.
+• Keep your cards' bank, holder name, expiry, due day, limit and helpline.
 • The card number is locked behind your fingerprint or PIN, hides itself again after 30 seconds, and a copied number is wiped from the clipboard after a minute.
 • Card screens can't be screenshotted or seen in the recent apps list.
 • Tijori never asks for your CVV or card PIN.

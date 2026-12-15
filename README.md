@@ -89,6 +89,18 @@ Android itself also checks that every update is signed with the same key as the 
 - A **bill reminder** before each due date, and a "Card lost? Call the bank" button.
 - Find a card by typing its last 4 digits.
 
+### Money: spending, bills and subscriptions
+
+> **Coming in the next version.** Money isn't in the 1.0.0 download yet. To try it now, [build from source](#build-from-source).
+
+- **Off until you turn it on** in Settings → Track money. Until then there's no Money tab and no money notifications.
+- **Note what you spend and receive** in a few taps: amount, category, how you paid, who it was for. You enter it yourself; Tijori never reads your SMS or connects to your bank.
+- **Add a receipt** and Tijori suggests the amount, date and shop, read on the phone itself. The receipt is kept as a document in your vault.
+- **See each month at a glance**: in, out and what's left, where it went by category, and how it compares with the month before.
+- **Bills & subscriptions**: add rent, electricity, subscriptions, SIPs or EMIs once, as monthly, quarterly, half-yearly or yearly bills. See what's overdue and due this week, and what your bills come to each month.
+- **Get reminded before a bill is due**, then tap **Mark paid** or skip it this time. Fixed auto-debits are noted by themselves on their date.
+- **Track a premium or monthly bill straight from its document**, with the details filled in.
+
 ### For the whole family
 - Add family members, then mark who each document belongs to.
 - Filter Home, Documents and Reminders by person, and see their name in reminders.
@@ -119,7 +131,7 @@ Tijori collects nothing. See the [privacy policy](https://rramprasan.github.io/t
 
 | Permission | Why |
 |-----------|-----|
-| Notifications | To send expiry and due-date reminders |
+| Notifications | To send expiry, due-date and bill reminders |
 | Biometrics | Only if you turn on app lock, or to show a card number |
 | Foreground service (data sync) | So a large backup or restore can finish in the background. It's local only; nothing goes over the network. |
 
@@ -129,9 +141,9 @@ That's the whole list: no Internet, storage, contacts, camera or location permis
 
 ## Status
 
-Tijori is a personal project in active development. Everything above works; it's been tested on an emulator and a Galaxy S23, and is still being tried on more phones.
+Tijori is a personal project in active development. Everything above works; it's been tested on an emulator and a Galaxy S23, and is still being tried on more phones. Money is new and has only been tested on an emulator so far.
 
-**Ideas for later:** a home-screen widget for documents expiring soon, tags and custom fields, and a monthly bill summary.
+**Ideas for later:** a home-screen widget for documents expiring soon, and tags and custom fields.
 
 **Feedback is very welcome.** If something breaks or feels off, tell me or [open an issue](https://github.com/rramprasan/tijori/issues).
 
@@ -141,7 +153,7 @@ Tijori is a personal project in active development. Everything above works; it's
 
 Kotlin · Jetpack Compose · Material 3 · Hilt · Room + SQLCipher · Coroutines & Flow · Navigation Compose · DataStore · WorkManager · AndroidX Biometric · ML Kit Document Scanner · ML Kit Text Recognition (on-device) · Coil · `PdfRenderer`
 
-Single-activity MVVM with one-way data flow, organised by feature (`documents`, `reminders`, `cards`, `people`, `security`, `backup`, ...). No network libraries.
+Single-activity MVVM with one-way data flow, organised by feature (`documents`, `reminders`, `cards`, `money`, `people`, `security`, `backup`, ...). No network libraries.
 
 ```bash
 git clone https://github.com/rramprasan/tijori.git

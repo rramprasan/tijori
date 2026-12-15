@@ -175,6 +175,18 @@ section h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); }
   vertical-align: 0.1em;
 }
 
+.money { border-top: 1px solid var(--line); }
+.soon {
+  display: inline-block;
+  margin: 0 0 14px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--sapphire-soft);
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
 .privacy-band { background: var(--ink); color: var(--on-ink); }
 .privacy-band .lead { color: var(--on-ink-muted); }
 .privacy-band a { color: var(--sky); }
