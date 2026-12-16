@@ -18,7 +18,7 @@ data class FieldLabels(
 /**
  * Field labels by category, e.g. Insurance → "Insurer", "Policy number", "Renewal date".
  * Keyed by the fixed ids of the seeded categories (D12), or by `systemKey` for categories without a
- * fixed id (Cards, section 13), so renaming a category keeps its labels.
+ * fixed id (Cards, section 13; Loans, section 17), so renaming a category keeps its labels.
  * User-created categories use [generic].
  */
 object CategoryFieldLabels {
@@ -76,6 +76,11 @@ object CategoryFieldLabels {
 
     private val bySystemKey: Map<String, FieldLabels> = mapOf(
         Category.CARDS_KEY to generic.copy(provider = R.string.field_bank_issuer, titleHint = R.string.field_card_title_hint),
+        Category.LOANS_KEY to generic.copy(
+            provider = R.string.loan_field_lender,
+            reference = R.string.loan_field_number,
+            titleHint = R.string.loan_field_title_hint,
+        ),
     )
 
     fun forCategory(categoryId: Long?, systemKey: String? = null): FieldLabels =

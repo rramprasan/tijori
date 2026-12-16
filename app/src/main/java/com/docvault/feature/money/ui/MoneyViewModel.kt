@@ -5,9 +5,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.util.Money
+import com.docvault.feature.categories.domain.CategoryRepository
+import com.docvault.feature.money.domain.AllDues
+import com.docvault.feature.money.domain.BillTotal
 import com.docvault.feature.money.domain.CategoryTotal
 import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.DueGroup
+import com.docvault.feature.money.domain.DueStatus
+import com.docvault.feature.money.domain.LoanInstallment
+import com.docvault.feature.money.domain.LoanProgress
+import com.docvault.feature.money.domain.LoanRecord
+import com.docvault.feature.money.domain.LoanRepository
 import com.docvault.feature.money.domain.MoneyDue
 import com.docvault.feature.money.domain.MoneyDues
 import com.docvault.feature.money.domain.MoneyRepository
@@ -61,9 +69,24 @@ data class MoneyUiState(
     /** With no [dues]: what comes after them. */
     val nextDue: MoneyDue? = null,
     val hasBills: Boolean = false,
+    /** Loans that still run, or have an EMI waiting to be paid (part C). */
+    val loans: List<LoanSummary> = emptyList(),
+    /** What their EMIs add up to in a month, in [currencyCode]. */
+    val emiTotal: BillTotal = BillTotal(),
+    /** Where "Add a loan" puts it. */
+    val loansCategoryId: Long? = null,
 ) {
     val canGoForward: Boolean get() = month < YearMonth.from(today)
 }
+
+/** A loan as a row: where it stands on a day. */
+data class LoanSummary(
+    val record: LoanRecord,
+    val progress: LoanProgress,
+    val overdue: Int = 0,
+    /** See [MoneyDues.shownInstallments]. */
+    val installments: List<LoanInstallment> = record.plan.installments,
+)
 
 sealed interface MoneyEvent {
     /** "Skip this time" was tapped: offer Undo. */
@@ -79,6 +102,9 @@ class MoneyViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val commitmentRepository: CommitmentRepository,
     private val dueChecker: MoneyDueChecker,
+    allDues: AllDues,
+    loanRepository: LoanRepository,
+    categoryRepository: CategoryRepository,
 ) : ViewModel() {
 
     private val month: StateFlow<YearMonth> = savedStateHandle.getStateFlow(KEY_MONTH, YearMonth.now().toString())
@@ -108,13 +134,24 @@ class MoneyViewModel @Inject constructor(
         }
     }
 
-    private data class Bills(val today: LocalDate, val dues: List<MoneyDue>, val hasBills: Boolean)
+    private data class Bills(
+        val today: LocalDate,
+        val dues: List<MoneyDue>,
+        val hasBills: Boolean,
+        val loans: List<LoanRecord>,
+        val loansCategoryId: Long?,
+    )
 
     private val today = MutableStateFlow(LocalDate.now())
 
     private val bills = today.flatMapLatest { today ->
-        combine(commitmentRepository.observeDues(today), commitmentRepository.observeCommitments()) { dues, all ->
-            Bills(today, dues, all.isNotEmpty())
+        combine(
+            allDues.observe(today),
+            commitmentRepository.observeCommitments(),
+            loanRepository.observeLoans(),
+            categoryRepository.observeAll(),
+        ) { dues, all, loans, categories ->
+            Bills(today, dues, all.isNotEmpty(), loans, categories.firstOrNull { it.isLoans }?.id)
         }
     }
 
@@ -136,6 +173,9 @@ class MoneyViewModel @Inject constructor(
             dues = dues,
             nextDue = if (dues.isEmpty()) bills.dues.firstOrNull { it.isPending && it.dueDate >= bills.today } else null,
             hasBills = bills.hasBills,
+            loans = bills.loans.map { summaryOf(it, bills.dues, bills.today) }.filter { it.overdue > 0 || !it.record.isOver(bills.today) },
+            emiTotal = emiTotal(bills.loans, data.currencyCode, bills.today),
+            loansCategoryId = bills.loansCategoryId,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoneyUiState())
 
@@ -182,6 +222,12 @@ class MoneyViewModel @Inject constructor(
         const val KEY_MONTH = "money_month"
         const val TOP_CATEGORIES = 5
 
+        fun emiTotal(loans: List<LoanRecord>, currencyCode: String, today: LocalDate): BillTotal {
+            val emis = loans.mapNotNull { record -> record.emiFrom(today)?.let { record.loan.currencyCode to it } }
+            val known = emis.filter { it.first == currencyCode }
+            return BillTotal(known.sumOf { it.second }, emis.size, emis.size - known.size)
+        }
+
         /** The top five categories, then one "Other" bar for the rest. */
         fun bars(totals: List<CategoryTotal>): List<CategoryBar> {
             val positive = totals.filter { it.totalMinor > 0 }
@@ -194,4 +240,25 @@ class MoneyViewModel @Inject constructor(
             }
         }
     }
+}
+
+/**
+ * Where [record] stands on [today]. EMIs count as paid from their date on, but for one due today
+ * that still waits for "Mark paid"; those overdue are only counted ([LoanSummary.overdue]).
+ */
+internal fun summaryOf(record: LoanRecord, dues: List<MoneyDue>, today: LocalDate): LoanSummary {
+    val own = dues.filter { it.loanDocumentId == record.loan.documentId }
+    val waitsToday = own.any { it.dueDate == today && it.isOpen }
+    val installments = MoneyDues.shownInstallments(record, own)
+    val progress = record.plan.progressOn(if (waitsToday) today.minusDays(1) else today)
+    return LoanSummary(
+        record = record,
+        progress = if (record.isOver(today) && record.loan.closedOn != null) {
+            progress.copy(emisPaid = installments.size, emisLeft = 0, interestPaidMinor = installments.sumOf { it.interestMinor }, interestLeftMinor = 0)
+        } else {
+            progress
+        },
+        overdue = own.count { it.status == DueStatus.OVERDUE },
+        installments = installments,
+    )
 }

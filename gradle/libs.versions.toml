@@ -32,6 +32,8 @@ kotlinxSerialization = "1.9.0"
 mlkitDocumentScanner = "16.0.0"
 # ML Kit Text Recognition v2, Latin script, model bundled in the APK (section 12, D96).
 mlkitTextRecognition = "16.0.1"
+# JUnit 4, unit tests only (section 17 part C, D190).
+junit = "4.13.2"
 
 [libraries]
 # Core / activity
@@ -94,6 +96,9 @@ mlkit-document-scanner = { group = "com.google.android.gms", name = "play-servic
 # ML Kit Text Recognition (section 12, D96): reads text from document images and PDF pages. The
 # model ships inside the APK, so it works offline from the first launch, without Play services.
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
+
+# JUnit 4: unit tests only, never part of the app (D190)
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

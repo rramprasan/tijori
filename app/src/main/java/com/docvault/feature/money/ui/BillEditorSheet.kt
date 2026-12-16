@@ -304,7 +304,7 @@ private fun DueDates(state: BillEditorUiState, viewModel: BillEditorViewModel, m
 }
 
 @Composable
-private fun FormError(text: String) {
+internal fun FormError(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }
 
@@ -312,7 +312,7 @@ private val REMIND_CHOICES = listOf(0, 1, 3, 5, 7, 14, 30)
 
 /** As in Settings, on the day, or a number of days before. */
 @Composable
-private fun RemindChips(selected: Int?, defaultDays: Int, contentPadding: PaddingValues, onPick: (Int?) -> Unit) {
+internal fun RemindChips(selected: Int?, defaultDays: Int, contentPadding: PaddingValues, onPick: (Int?) -> Unit) {
     // The stored number may not be among the choices (a restored bill).
     val choices: List<Int?> = listOf(null) + (REMIND_CHOICES + listOfNotNull(selected)).distinct().sorted()
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.space12)) {

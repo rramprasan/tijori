@@ -440,6 +440,8 @@
         <item quantity="one">Its %d document will move to Other.</item>
         <item quantity="other">Its %d documents will move to Other.</item>
     </plurals>
+    <string name="categories_cannot_delete_title">“%1$s” can’t be deleted</string>
+    <string name="categories_cannot_delete_body">Documents in it have loan details. Move or delete those documents first.</string>
     <!-- Backup & restore (section 7) -->
     <string name="settings_section_backup">Backup</string>
     <!-- Settings Backup row: "Last backup 4 Nov 2026 · 34 days ago". -->
@@ -449,7 +451,7 @@
     <string name="settings_backup_reminder">Monthly backup reminder</string>
     <string name="settings_backup_reminder_summary">Remind me if I haven’t made a backup in a month</string>
     <string name="backup_title">Backup &amp; restore</string>
-    <string name="backup_intro">Save all your documents, files, categories, reminders, money entries and bills in one backup file. Keep it on a computer, SD card or USB drive to move to a new phone or as a safe copy. Nothing is uploaded.</string>
+    <string name="backup_intro">Save all your documents, files, categories, reminders, money entries, bills and loans in one backup file. Keep it on a computer, SD card or USB drive to move to a new phone or as a safe copy. Nothing is uploaded.</string>
     <string name="backup_last_label">Last backup</string>
     <string name="backup_last_today">Today</string>
     <plurals name="backup_days_ago">
@@ -495,12 +497,16 @@
         <item quantity="one">%d bill</item>
         <item quantity="other">%d bills</item>
     </plurals>
+    <plurals name="restore_confirm_loans">
+        <item quantity="one">%d loan</item>
+        <item quantity="other">%d loans</item>
+    </plurals>
     <string name="restore_confirm_and">%1$s and %2$s</string>
     <string name="restore_mode_merge">Merge</string>
     <string name="restore_mode_merge_summary">Add the backup’s documents to the ones already here. Documents you already have (same title, number and category) are skipped.</string>
     <string name="restore_mode_replace">Replace all data</string>
     <string name="restore_mode_replace_summary">Delete everything currently in Tijori, then restore the backup.</string>
-    <string name="restore_mode_replace_warning">All documents, files, reminders, custom categories, money entries and bills now in Tijori will be deleted.</string>
+    <string name="restore_mode_replace_warning">All documents, files, reminders, custom categories, money entries, bills and loans now in Tijori will be deleted.</string>
     <string name="restore_confirm_action">Restore</string>
 
     <string name="backup_progress_backing_up">Backing up…</string>
@@ -583,7 +589,7 @@
     <string name="settings_currency_entries_title">Change your entries to %1$s too?</string>
     <plurals name="settings_currency_entries_body">
         <item quantity="one">%1$d money entry or bill is in %2$s. Changing it to %3$s keeps the number as it is; nothing is converted. If it stays in %2$s, it isn’t counted in your totals.</item>
-        <item quantity="other">%1$d money entries and bills are in %2$s. Changing them to %3$s keeps the numbers as they are; nothing is converted. If they stay in %2$s, they aren’t counted in your totals.</item>
+        <item quantity="other">%1$d money entries, bills and loans are in %2$s. Changing them to %3$s keeps the numbers as they are; nothing is converted. If they stay in %2$s, they aren’t counted in your totals.</item>
     </plurals>
     <string name="settings_currency_entries_change">Change to %1$s</string>
     <string name="settings_currency_entries_keep">Keep %1$s</string>
@@ -841,6 +847,10 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
         <item quantity="one">%d bill is paid with it. The bill stays, without a “Paid with”.</item>
         <item quantity="other">%d bills are paid with it. The bills stay, without a “Paid with”.</item>
     </plurals>
+    <plurals name="money_account_delete_loans">
+        <item quantity="one">%d loan is paid from it. The loan stays, without a “Paid from”.</item>
+        <item quantity="other">%d loans are paid from it. The loans stay, without a “Paid from”.</item>
+    </plurals>
     <plurals name="money_account_delete_body">
         <item quantity="one">%d entry uses it. The entry stays, without a “Paid with”.</item>
         <item quantity="other">%d entries use it. The entries stay, without a “Paid with”.</item>
@@ -994,15 +1004,15 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     </plurals>
     <string name="money_was_due">Was due on %1$s</string>
     <plurals name="money_notification_summary">
-        <item quantity="one">%d bill to pay</item>
-        <item quantity="other">%d bills to pay</item>
+        <item quantity="one">%d payment to make</item>
+        <item quantity="other">%d payments to make</item>
     </plurals>
     <string name="money_notification_varies">Amount varies</string>
     <string name="money_notification_debit">%1$s debits tomorrow. Keep the balance ready.</string>
     <string name="money_notification_debit_varies">Debits tomorrow. The amount varies.</string>
     <!-- App lock on: no titles and no amounts. -->
     <string name="money_notification_debit_hidden">A payment debits tomorrow</string>
-    <string name="money_notification_due_hidden">You have bills to pay</string>
+    <string name="money_notification_due_hidden">You have payments to make</string>
     <string name="money_notification_public_text">You have a payment reminder</string>
     <!-- The Due list and Mark paid -->
     <string name="money_due_title">Due</string>
@@ -1030,7 +1040,7 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <!-- Bills & subscriptions -->
     <string name="bills_title">Bills &amp; subscriptions</string>
     <string name="bills_see_all">All bills</string>
-    <string name="bills_none_hint">Rent, electricity, Netflix, EMIs: add them once and be reminded</string>
+    <string name="bills_none_hint">Rent, electricity, Netflix: add them once and be reminded</string>
     <string name="bills_nothing_due">Nothing due</string>
     <string name="bills_nothing_due_next">Nothing due. Next: %1$s, %2$s</string>
     <string name="bills_add">Add bill</string>
@@ -1105,11 +1115,141 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="home_money_due_week">%1$s due this week · %2$d</string>
     <string name="home_money_due_week_least">At least %1$s due this week · %2$d</string>
     <plurals name="home_money_due_week_unknown">
-        <item quantity="one">%d bill due this week</item>
-        <item quantity="other">%d bills due this week</item>
+        <item quantity="one">%d payment due this week</item>
+        <item quantity="other">%d payments due this week</item>
     </plurals>
     <plurals name="home_money_overdue">
-        <item quantity="one">%d bill overdue</item>
-        <item quantity="other">%d bills overdue</item>
+        <item quantity="one">%d payment overdue</item>
+        <item quantity="other">%d payments overdue</item>
     </plurals>
+    <!-- Loans and EMIs (section 17 part C) -->
+    <string name="loans_title">Loans</string>
+    <string name="loans_tile_title">Loans &amp; EMIs</string>
+    <string name="loans_tile_body">See what you still owe, when it ends and what a prepayment saves</string>
+    <string name="loans_emi_total">EMIs: %1$s a month</string>
+    <string name="loans_emi_total_least">EMIs: at least %1$s a month</string>
+    <string name="loan_add">Add loan</string>
+    <string name="loan_add_details">Add loan details</string>
+    <string name="loan_no_details">Add the amount, rate and tenure to see what you still owe and to be reminded of each EMI.</string>
+    <string name="loan_open">Open loan</string>
+    <string name="loan_on_card">EMIs on this card</string>
+    <string name="loan_type_home">Home</string>
+    <string name="loan_type_vehicle">Vehicle</string>
+    <string name="loan_type_personal">Personal</string>
+    <string name="loan_type_education">Education</string>
+    <string name="loan_type_gold">Gold</string>
+    <string name="loan_type_consumer">Phone or appliance</string>
+    <string name="loan_type_other">Other</string>
+    <!-- "₹4,785 principal · ₹21,250 interest" -->
+    <string name="loan_split">%1$s principal · %2$s interest</string>
+    <plurals name="loan_emis_paid">
+        <item quantity="one">%1$d of %2$d EMI paid</item>
+        <item quantity="other">%1$d of %2$d EMIs paid</item>
+    </plurals>
+    <plurals name="loan_overdue">
+        <item quantity="one">%d EMI overdue</item>
+        <item quantity="other">%d EMIs overdue</item>
+    </plurals>
+    <string name="loan_owed_amount">%1$s owed</string>
+    <!-- The Loan group in Add / Edit -->
+    <string name="loan_group">Loan</string>
+    <string name="loan_group_hint">Your loan papers or the bank’s app have these. To keep only the papers, leave all of them empty.</string>
+    <string name="loan_field_lender">Lender</string>
+    <string name="loan_field_number">Loan account number</string>
+    <string name="loan_field_title_hint">e.g. Home loan</string>
+    <string name="loan_field_principal">Amount borrowed</string>
+    <string name="loan_field_rate">Interest rate a year</string>
+    <string name="loan_field_rate_hint">0 for a no-cost EMI. If the rate has changed since, enter the first one and add the new one later.</string>
+    <string name="loan_field_years">Years</string>
+    <string name="loan_field_months">Months</string>
+    <string name="loan_field_first_emi">First EMI date</string>
+    <string name="loan_field_emi">EMI</string>
+    <string name="loan_own_emi">Use the bank’s EMI</string>
+    <string name="loan_own_emi_hint">If it differs from the one worked out here</string>
+    <string name="loan_emi_a_month">%1$s a month</string>
+    <!-- "Last EMI Dec 2044 · ₹32,48,400 interest in all" -->
+    <string name="loan_outcome">Last EMI %1$s · %2$s interest in all</string>
+    <plurals name="loan_paid_before">
+        <item quantity="one">%1$d earlier EMI counts as paid. Tijori follows it from %2$s.</item>
+        <item quantity="other">%1$d earlier EMIs count as paid. Tijori follows them from %2$s.</item>
+    </plurals>
+    <string name="loan_paid_from">Paid from</string>
+    <string name="loan_error_rate">Enter a yearly rate, e.g. 8.75</string>
+    <string name="loan_error_tenure">Enter how long the loan runs, up to 50 years</string>
+    <string name="loan_error_first_emi">Pick the date of the first EMI</string>
+    <string name="loan_error_emi_low">This EMI doesn’t cover the interest, so the loan would never end</string>
+    <string name="loan_leave_title">Remove loan details?</string>
+    <string name="loan_leave_body">The loan’s amount, schedule and prepayments will be removed. The document, its files and the payments already recorded stay.</string>
+    <!-- On the loan’s page -->
+    <string name="loan_still_owed">Still owed</string>
+    <string name="loan_closed_on">Closed on %1$s</string>
+    <string name="loan_all_paid">All EMIs are paid</string>
+    <string name="loan_rate_now">%1$s%% a year</string>
+    <string name="loan_never_ends">The EMI doesn’t cover the interest, so this loan never ends. Check its EMI and rate.</string>
+    <!-- "Next EMI · 5 Jan 2027" -->
+    <string name="loan_next_emi">Next EMI · %1$s</string>
+    <string name="loan_last_emi">Last EMI</string>
+    <string name="loan_interest_paid">Interest so far</string>
+    <string name="loan_interest_left">Interest to come</string>
+    <string name="loan_mark_paid">Mark %1$s EMI paid</string>
+    <string name="loan_schedule">Schedule</string>
+    <string name="loan_prepay">Prepay</string>
+    <string name="loan_rate_changed">Rate changed</string>
+    <string name="loan_close">Close loan</string>
+    <string name="loan_reopen">Reopen</string>
+    <string name="loan_step_prepaid">Prepaid %1$s</string>
+    <string name="loan_step_rate">New rate %1$s%%</string>
+    <!-- "5 Dec 2026 · EMI ₹24,800 from then on" -->
+    <string name="loan_step_then">%1$s · EMI %2$s from then on</string>
+    <string name="loan_step_remove">Remove “%1$s”</string>
+    <string name="loan_undo_title">Remove “%1$s”?</string>
+    <string name="loan_undo_body">The schedule goes back to how it was without it.</string>
+    <string name="loan_undo_entry">The entry of %1$s from %2$s is deleted too.</string>
+    <string name="loan_reopen_title">Reopen this loan?</string>
+    <string name="loan_reopen_body">Its EMIs come back from the day it was closed.</string>
+    <!-- Schedule -->
+    <string name="loan_column_month">Month</string>
+    <string name="loan_column_principal">Principal</string>
+    <string name="loan_column_interest">Interest</string>
+    <string name="loan_column_balance">Still owed</string>
+    <string name="loan_row_paid">Paid</string>
+    <string name="loan_row_overdue">Overdue</string>
+    <!-- Prepay, Rate changed, Close loan -->
+    <string name="loan_prepay_record">Record prepayment</string>
+    <string name="loan_error_prepay_high">That pays off the whole loan. Use “Close loan” instead.</string>
+    <string name="loan_error_date">Pick a date</string>
+    <string name="loan_mode_title">What did the bank change?</string>
+    <string name="loan_mode_tenure">Same EMI</string>
+    <string name="loan_mode_emi">Same last EMI</string>
+    <plurals name="loan_result_sooner">
+        <item quantity="one">Finish %d month sooner</item>
+        <item quantity="other">Finish %d months sooner</item>
+    </plurals>
+    <plurals name="loan_result_longer">
+        <item quantity="one">%d month longer</item>
+        <item quantity="other">%d months longer</item>
+    </plurals>
+    <string name="loan_result_same">Ends in the same month</string>
+    <string name="loan_result_emi">EMI becomes %1$s</string>
+    <string name="loan_result_saves">Saves %1$s interest</string>
+    <string name="loan_result_costs">%1$s more interest</string>
+    <string name="loan_bank_emi">The bank’s new EMI (optional)</string>
+    <string name="loan_bank_emi_hint">If it differs from the one above</string>
+    <string name="loan_new_rate">New rate a year</string>
+    <string name="loan_rate_from">From</string>
+    <string name="loan_close_paid">I paid it off</string>
+    <string name="loan_close_paid_hint">Records the last payment in your entries</string>
+    <string name="loan_close_finished">It is finished</string>
+    <string name="loan_close_finished_hint">Nothing more was paid</string>
+    <string name="loan_close_amount">Amount paid</string>
+    <string name="loan_close_amount_hint">%1$s principal was left. Anything above it counts as interest and charges.</string>
+    <plurals name="loan_close_recorded_later">
+        <item quantity="one">%d EMI is recorded after this date. Delete its entry in Money if it wasn’t paid.</item>
+        <item quantity="other">%d EMIs are recorded after this date. Delete their entries in Money if they weren’t paid.</item>
+    </plurals>
+    <!-- A loan’s payment among the entries -->
+    <string name="loan_entry_emi">EMI due %1$s</string>
+    <string name="loan_entry_extra">Paid towards a loan</string>
+    <string name="money_delete_body_emi">The EMI due %1$s will count as unpaid again.</string>
+    <string name="money_delete_body_loan">The loan’s schedule doesn’t change. To take back a prepayment or a closing, do it on the loan’s page.</string>
 </resources>

@@ -8,6 +8,10 @@ import com.docvault.feature.cards.domain.CardInput
 import com.docvault.feature.cards.domain.CardNetwork
 import com.docvault.feature.cards.domain.CardType
 import com.docvault.feature.documents.domain.Document
+import com.docvault.feature.money.domain.Loan
+import com.docvault.feature.money.domain.LoanInput
+import com.docvault.feature.money.domain.LoanSchedule
+import com.docvault.feature.money.domain.LoanType
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -30,6 +34,8 @@ data class DocumentForm(
     val personId: Long? = null,
     /** Section 13, Cards category only. The number itself is never here (view model memory only). */
     val card: CardForm = CardForm(),
+    /** Section 17 part C, Loans category only. */
+    val loan: LoanForm = LoanForm(),
 )
 
 /**
@@ -60,6 +66,132 @@ data class CardForm(
         network ?: CardNumberFormat.guessNetwork(number) ?: stored ?: CardNetwork.OTHER
 }
 
+/**
+ * The loan fields of the form (section 17 part C). Text stays as typed, like the rest of the form.
+ * @property currencyCode Money's currency, or the loan's own when editing (D166).
+ * @property years the tenure is [years] + [months].
+ * @property dueDay follows [firstEmi]; 31 = the last day of every month.
+ * @property ownEmi "Use bank's EMI": [emi] is typed instead of worked out.
+ * @property remindDaysBefore null = as in Settings.
+ */
+data class LoanForm(
+    val type: LoanType = LoanType.HOME,
+    val currencyCode: String = "",
+    val principal: String = "",
+    val rate: String = "",
+    val years: String = "",
+    val months: String = "",
+    val firstEmi: LocalDate? = null,
+    val dueDay: Int = 1,
+    val ownEmi: Boolean = false,
+    val emi: String = "",
+    val accountId: Long? = null,
+    val autoDebit: Boolean = true,
+    val remindDaysBefore: Int? = null,
+) {
+    /** Nothing typed: the document is kept without a loan (a sanction letter, a closure letter). */
+    val isBlank: Boolean
+        get() = principal.isBlank() && rate.isBlank() && years.isBlank() && months.isBlank() && firstEmi == null && emi.isBlank()
+
+    val principalMinor: Long? get() = Money.parseToMinor(principal, currencyCode)?.takeIf { it > 0 }
+
+    val rateBps: Int? get() = LoanInput.parseRate(rate)
+
+    /** The tenure in months, or null when it is empty, 0 or too long. */
+    val tenureMonths: Int?
+        get() {
+            if (years.isBlank() && months.isBlank()) return null
+            val y = if (years.isBlank()) 0 else years.trim().toIntOrNull() ?: return null
+            val m = if (months.isBlank()) 0 else months.trim().toIntOrNull() ?: return null
+            return (y * 12L + m).takeIf { it in 1..Loan.MAX_TENURE_MONTHS }?.toInt()
+        }
+
+    /** The EMI the other fields lead to; null while one of them is missing. */
+    val workedOutEmiMinor: Long?
+        get() {
+            val amount = principalMinor ?: return null
+            val bps = rateBps ?: return null
+            return LoanSchedule.emi(amount, bps, tenureMonths ?: return null, currencyCode)
+        }
+
+    val emiMinor: Long? get() = if (ownEmi) Money.parseToMinor(emi, currencyCode)?.takeIf { it > 0 } else workedOutEmiMinor
+
+    /** The first EMI is the last day of a short month: ask whether that or the day number repeats. */
+    val canBeLastDay: Boolean
+        get() = firstEmi != null && firstEmi.dayOfMonth < LAST_DAY && firstEmi == YearMonth.from(firstEmi).atEndOfMonth()
+
+    fun withFirstEmi(date: LocalDate?): LoanForm = copy(firstEmi = date, dueDay = date?.dayOfMonth ?: dueDay)
+
+    /** The loan as typed, or null while something is missing. [stored] is the loan being edited. */
+    fun toLoan(documentId: Long, stored: Loan?, today: LocalDate): Loan? {
+        val first = firstEmi ?: return null
+        return Loan(
+            documentId = documentId,
+            loanType = type,
+            principalMinor = principalMinor ?: return null,
+            currencyCode = currencyCode,
+            annualRateBps = rateBps ?: return null,
+            tenureMonths = tenureMonths ?: return null,
+            firstEmiDate = first,
+            dueDay = dueDay,
+            emiMinor = emiMinor ?: return null,
+            accountId = accountId,
+            autoDebit = autoDebit,
+            trackedFrom = LoanInput.trackedFrom(stored, first, dueDay, today),
+            closedOn = stored?.closedOn,
+            remindDaysBefore = remindDaysBefore,
+        )
+    }
+
+    /** @param required false while the document may be kept without a loan. */
+    fun validate(required: Boolean): LoanErrors {
+        if (!required && isBlank) return LoanErrors()
+        val loan = toLoan(documentId = 0, stored = null, today = LocalDate.now())
+        return LoanErrors(
+            principal = principalMinor == null,
+            rate = rateBps == null,
+            tenure = tenureMonths == null,
+            firstEmi = firstEmi == null,
+            emi = ownEmi && emiMinor == null,
+            emiTooLow = loan != null && LoanSchedule.of(loan, emptyList()).neverEnds,
+        )
+    }
+
+    companion object {
+        const val LAST_DAY = 31
+    }
+}
+
+/** What is wrong with the loan fields. [emiTooLow]: the EMI doesn't even cover the interest. */
+data class LoanErrors(
+    val principal: Boolean = false,
+    val rate: Boolean = false,
+    val tenure: Boolean = false,
+    val firstEmi: Boolean = false,
+    val emi: Boolean = false,
+    val emiTooLow: Boolean = false,
+) {
+    val any: Boolean get() = principal || rate || tenure || firstEmi || emi || emiTooLow
+}
+
+/** The form's loan fields as they start when editing [this] loan. */
+fun Loan.toLoanForm(): LoanForm {
+    val form = LoanForm(
+        type = loanType,
+        currencyCode = currencyCode,
+        principal = Money.toInput(principalMinor, currencyCode),
+        rate = LoanInput.rateText(annualRateBps),
+        years = (tenureMonths / 12).takeIf { it > 0 }?.toString().orEmpty(),
+        months = (tenureMonths % 12).takeIf { it > 0 }?.toString().orEmpty(),
+        firstEmi = firstEmiDate,
+        dueDay = dueDay,
+        accountId = accountId,
+        autoDebit = autoDebit,
+        remindDaysBefore = remindDaysBefore,
+    )
+    return if (form.workedOutEmiMinor == emiMinor) form else form.copy(ownEmi = true, emi = Money.toInput(emiMinor, currencyCode))
+}
+
 /** Which fields fail validation (shown after the first Save attempt). */
 data class FormErrors(
     val titleMissing: Boolean = false,
@@ -70,18 +202,27 @@ data class FormErrors(
     val cardNumberInvalid: Boolean = false,
     val cardExpiryInvalid: Boolean = false,
     val cardLimitInvalid: Boolean = false,
+    /** Section 17 part C. */
+    val loan: LoanErrors = LoanErrors(),
 ) {
     val any: Boolean
         get() = titleMissing || categoryMissing || amountInvalid || currencyInvalid ||
-            cardNumberInvalid || cardExpiryInvalid || cardLimitInvalid
+            cardNumberInvalid || cardExpiryInvalid || cardLimitInvalid || loan.any
 }
 
 /**
  * @param isCard the Cards category is chosen: the card fields count and the amount doesn't.
  * @param cardNumber the digits typed this time ("" = keep the stored number, if [hasStoredCard]).
+ * @param isLoan the Loans category is chosen while Money is on: the loan fields count and the amount doesn't.
  */
-fun DocumentForm.validate(isCard: Boolean = false, cardNumber: String = "", hasStoredCard: Boolean = false): FormErrors {
-    val hasAmount = amount.isNotBlank() && !isCard
+fun DocumentForm.validate(
+    isCard: Boolean = false,
+    cardNumber: String = "",
+    hasStoredCard: Boolean = false,
+    isLoan: Boolean = false,
+    hasStoredLoan: Boolean = false,
+): FormErrors {
+    val hasAmount = amount.isNotBlank() && !isCard && !isLoan
     val hasLimit = isCard && card.type == CardType.CREDIT && card.limit.isNotBlank()
     val numberOk = when (cardNumber.length) {
         0 -> hasStoredCard
@@ -97,6 +238,7 @@ fun DocumentForm.validate(isCard: Boolean = false, cardNumber: String = "", hasS
         cardNumberInvalid = isCard && !numberOk,
         cardExpiryInvalid = isCard && card.expiryMonth == null,
         cardLimitInvalid = hasLimit && Money.parseToMinor(card.limit, currency) == null,
+        loan = if (isLoan) loan.validate(required = hasStoredLoan) else LoanErrors(),
     )
 }
 
@@ -153,8 +295,10 @@ fun Document.toForm(defaultCurrency: String): DocumentForm = DocumentForm(
  * A [Document] from a valid form (call [validate] first). The amount and currency are only kept
  * when an amount was entered. Timestamps are set by the repository.
  */
-fun DocumentForm.toDocument(id: Long, isCard: Boolean = false): Document {
+fun DocumentForm.toDocument(id: Long, isCard: Boolean = false, isLoan: Boolean = false): Document {
     if (isCard) return toCardDocument(id)
+    // A loan has its own amount and end: those of the document would show next to them, and remind.
+    if (isLoan && !loan.isBlank) return copy(amount = "", expiryDate = null).toDocument(id)
     val minor = amount.takeIf { it.isNotBlank() }?.let { Money.parseToMinor(it, currency) }
     return Document(
         id = id,
@@ -222,6 +366,19 @@ internal fun SavedStateHandle.writeForm(form: DocumentForm) {
     this[PREFIX + "cardDueDay"] = form.card.dueDay
     this[PREFIX + "cardLimit"] = form.card.limit
     this[PREFIX + "cardHelpline"] = form.card.helpline
+    this[PREFIX + "loanType"] = form.loan.type.name
+    this[PREFIX + "loanCurrency"] = form.loan.currencyCode
+    this[PREFIX + "loanPrincipal"] = form.loan.principal
+    this[PREFIX + "loanRate"] = form.loan.rate
+    this[PREFIX + "loanYears"] = form.loan.years
+    this[PREFIX + "loanMonths"] = form.loan.months
+    this[PREFIX + "loanFirstEmi"] = form.loan.firstEmi?.toEpochDay()
+    this[PREFIX + "loanDueDay"] = form.loan.dueDay
+    this[PREFIX + "loanOwnEmi"] = form.loan.ownEmi
+    this[PREFIX + "loanEmi"] = form.loan.emi
+    this[PREFIX + "loanAccountId"] = form.loan.accountId
+    this[PREFIX + "loanAutoDebit"] = form.loan.autoDebit
+    this[PREFIX + "loanRemindDays"] = form.loan.remindDaysBefore
     this[KEY_PRESENT] = true
 }
 
@@ -248,6 +405,21 @@ internal fun SavedStateHandle.readForm(): DocumentForm? {
             dueDay = get<Int>(PREFIX + "cardDueDay"),
             limit = get<String>(PREFIX + "cardLimit").orEmpty(),
             helpline = get<String>(PREFIX + "cardHelpline").orEmpty(),
+        ),
+        loan = LoanForm(
+            type = LoanType.entries.firstOrNull { it.name == get<String>(PREFIX + "loanType") } ?: LoanType.HOME,
+            currencyCode = get<String>(PREFIX + "loanCurrency").orEmpty(),
+            principal = get<String>(PREFIX + "loanPrincipal").orEmpty(),
+            rate = get<String>(PREFIX + "loanRate").orEmpty(),
+            years = get<String>(PREFIX + "loanYears").orEmpty(),
+            months = get<String>(PREFIX + "loanMonths").orEmpty(),
+            firstEmi = get<Long>(PREFIX + "loanFirstEmi")?.let(LocalDate::ofEpochDay),
+            dueDay = get<Int>(PREFIX + "loanDueDay") ?: 1,
+            ownEmi = get<Boolean>(PREFIX + "loanOwnEmi") ?: false,
+            emi = get<String>(PREFIX + "loanEmi").orEmpty(),
+            accountId = get<Long>(PREFIX + "loanAccountId"),
+            autoDebit = get<Boolean>(PREFIX + "loanAutoDebit") ?: true,
+            remindDaysBefore = get<Int>(PREFIX + "loanRemindDays"),
         ),
     )
 }

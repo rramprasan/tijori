@@ -94,7 +94,32 @@ data class LoanEvent(
     val createdAt: Instant = Instant.EPOCH,
 )
 
-/** A loan with everything that happened to it, and its schedule. */
-data class LoanRecord(val loan: Loan, val events: List<LoanEvent>) {
+/**
+ * A loan with everything that happened to it, and its schedule. The rest comes from the rows it
+ * points at: its document's title, lender and person, and the "Paid with" label.
+ * @property cardDocumentId the saved card its EMIs are charged to ("no-cost EMI"), or null.
+ * @property categoryId the app's own EMI category, for its entries.
+ */
+data class LoanRecord(
+    val loan: Loan,
+    val events: List<LoanEvent>,
+    val title: String = "",
+    val lender: String? = null,
+    val personId: Long? = null,
+    val personName: String? = null,
+    val accountName: String? = null,
+    val cardDocumentId: Long? = null,
+    val categoryId: Long? = null,
+    val categoryName: String? = null,
+    val categoryIconKey: String? = null,
+    val categoryColorHex: String? = null,
+) {
     val plan: LoanPlan by lazy { LoanSchedule.of(loan, events) }
+
+    /** Closed, or its last EMI is before [today]. */
+    fun isOver(today: LocalDate): Boolean =
+        (loan.closedOn != null && loan.closedOn <= today) || (!plan.neverEnds && plan.installments.none { it.dueDate >= today })
+
+    /** The EMI from [today] on; null when there is none left. */
+    fun emiFrom(today: LocalDate): Long? = if (isOver(today)) null else plan.installments.firstOrNull { it.dueDate >= today }?.amountMinor
 }

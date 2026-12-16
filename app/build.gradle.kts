@@ -46,7 +46,7 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = appVersionMajor * 10_000 + appVersionMinor * 100 + appVersionPatch
         versionName = "$appVersionMajor.$appVersionMinor.$appVersionPatch"
-        // Tests are skipped for now (D7): no testInstrumentationRunner.
+        // Unit tests of plain Kotlin only (D190), nothing on a device: no testInstrumentationRunner.
     }
 
     signingConfigs {
@@ -198,5 +198,6 @@ dependencies {
     // Text recognition (section 12, D96): ML Kit with the model bundled in the APK; runs on the device
     implementation(libs.mlkit.text.recognition)
 
-    // Tests are skipped for now (D7): no test dependencies.
+    // Unit tests of plain Kotlin (D190); never part of the app
+    testImplementation(libs.junit)
 }

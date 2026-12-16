@@ -3,6 +3,7 @@ package com.docvault.feature.money.data
 import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.money.domain.Loan
 import com.docvault.feature.money.domain.LoanEvent
+import com.docvault.feature.money.domain.LoanRecord
 import com.docvault.feature.money.domain.MoneyAccount
 import com.docvault.feature.money.domain.MoneyCategory
 import com.docvault.feature.money.domain.MoneyTransaction
@@ -153,6 +154,21 @@ fun LoanDetailsEntity.toDomain() = Loan(
     remindDaysBefore = remindDaysBefore,
     autoRecordedThrough = autoRecordedThrough,
     remindedOn = remindedOn,
+)
+
+fun LoanRow.toDomain(events: List<LoanEvent>) = LoanRecord(
+    loan = loan.toDomain(),
+    events = events,
+    title = title,
+    lender = lender,
+    personId = personId,
+    personName = personName,
+    accountName = accountName,
+    cardDocumentId = cardDocumentId,
+    categoryId = categoryId,
+    categoryName = categoryName,
+    categoryIconKey = categoryIconKey,
+    categoryColorHex = categoryColorHex,
 )
 
 fun Loan.toEntity() = LoanDetailsEntity(

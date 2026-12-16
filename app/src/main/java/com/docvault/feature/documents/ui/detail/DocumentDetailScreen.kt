@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.docvault.R
 import androidx.compose.runtime.DisposableEffect
@@ -87,12 +88,20 @@ import com.docvault.feature.money.domain.CommitmentFrequency
 import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.ui.BillEditorHost
 import com.docvault.feature.money.ui.BillEditorViewModel
+import com.docvault.feature.money.ui.LoanDetailSection
+import com.docvault.feature.money.ui.LoanRow
+import com.docvault.feature.money.ui.LoanSectionActions
+import com.docvault.feature.money.ui.LoanSheetsHost
+import com.docvault.feature.money.ui.LoanUiState
+import com.docvault.feature.money.ui.LoanViewModel
 import com.docvault.feature.money.ui.MoneyText
 import com.docvault.feature.money.ui.QuickAddHost
+import com.docvault.feature.money.ui.QuickAddRequest
 import com.docvault.feature.money.ui.QuickAddViewModel
 import com.docvault.feature.money.ui.dayLabel
 import com.docvault.feature.money.ui.dueWhen
 import com.docvault.feature.cards.ui.rememberCardAuthenticator
+import com.docvault.feature.money.ui.toRef
 import com.docvault.feature.people.ui.PersonChip
 import com.docvault.core.designsystem.component.DocVaultBottomSheet
 import com.docvault.core.designsystem.component.DocVaultSnackbarHost
@@ -156,11 +165,19 @@ fun DocumentDetailScreen(
     viewModel: DocumentDetailViewModel = hiltViewModel(),
     quickAdd: QuickAddViewModel = hiltViewModel(key = "record_payment"),
     billEditor: BillEditorViewModel = hiltViewModel(key = "track_bill"),
+    onOpenDocument: (documentId: Long) -> Unit = {},
+    onOpenLoanSchedule: (documentId: Long) -> Unit = {},
+    loanViewModel: LoanViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val moneyEnabled by viewModel.moneyEnabled.collectAsStateWithLifecycle()
     val payments by viewModel.payments.collectAsStateWithLifecycle()
     val documentBill by viewModel.documentBill.collectAsStateWithLifecycle()
+    val loanState by loanViewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(loanViewModel) {
+        loanViewModel.refresh()
+        onPauseOrDispose { }
+    }
     val context = LocalContext.current
     val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -226,7 +243,9 @@ fun DocumentDetailScreen(
     val hasEnabledReminders = details?.reminders?.any { it.isEnabled && !it.isFinished() } == true
     // The first time a document has reminders (just saved with an expiry date, or a reminder was
     // added), ask for the notification permission once (Android 13+).
-    AskNotificationPermissionOnce(notificationAccess, hasEnabledReminders)
+    // A loan reminds too: before each EMI, or before the bank takes it (section 17 part C).
+    val hasRunningLoan = loanState.loan?.record?.isOver(loanState.today) == false
+    AskNotificationPermissionOnce(notificationAccess, hasEnabledReminders || hasRunningLoan)
 
     fun share(attachment: Attachment) {
         scope.launch {
@@ -351,6 +370,16 @@ fun DocumentDetailScreen(
                 documentBill = documentBill,
                 onTrackBill = { scope.launch { viewModel.billToTrack()?.let(billEditor::add) } },
                 onEditBill = billEditor::edit,
+                loanState = loanState,
+                loanActions = LoanSectionActions(
+                    onMarkPaid = { loanState.nextOpen?.let { quickAdd.open(QuickAddRequest(due = it.toRef())) } },
+                    onSchedule = { onOpenLoanSchedule(viewModel.documentId) },
+                    onAction = loanViewModel::open,
+                    onUndo = loanViewModel::requestUndo,
+                    onReopen = loanViewModel::requestReopen,
+                ),
+                onAddLoanDetails = { onEdit(current.details.document.id) },
+                onOpenLoan = onOpenDocument,
                 contentPadding = padding,
                 shareFirstAttachment = atTop,
             )
@@ -377,6 +406,7 @@ fun DocumentDetailScreen(
 
     QuickAddHost(quickAdd)
     BillEditorHost(billEditor)
+    LoanSheetsHost(loanViewModel)
 
     if (chooseShare && details != null) {
         DocVaultBottomSheet(
@@ -495,6 +525,10 @@ private fun DetailContent(
     documentBill: DocumentBill = DocumentBill(),
     onTrackBill: () -> Unit = {},
     onEditBill: (Long) -> Unit = {},
+    loanState: LoanUiState,
+    loanActions: LoanSectionActions,
+    onAddLoanDetails: () -> Unit,
+    onOpenLoan: (Long) -> Unit,
 ) {
     val document = details.document
     val today = LocalDate.now()
@@ -537,6 +571,32 @@ private fun DetailContent(
                     onCopy = onCopyCard,
                     modifier = sideMargin,
                 )
+            }
+        }
+
+        // Section 17 part C: what is owed, the schedule and what can be done. Only while Money is on.
+        if (loanState.loan != null) {
+            item(key = "loan") { LoanDetailSection(loanState, loanActions, sideMargin) }
+        } else if (loanState.moneyEnabled && details.category?.isLoans == true) {
+            item(key = "loan_add") {
+                Column(sideMargin, verticalArrangement = Arrangement.spacedBy(Dimens.space8)) {
+                    Text(
+                        text = stringResource(R.string.loan_no_details),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(onClick = onAddLoanDetails) { Text(stringResource(R.string.loan_add_details)) }
+                }
+            }
+        }
+        if (loanState.cardLoans.isNotEmpty()) {
+            item(key = "card_loans") {
+                Column(sideMargin) {
+                    DetailSectionTitle(stringResource(R.string.loan_on_card))
+                    loanState.cardLoans.forEachIndexed { index, loan ->
+                        LoanRow(loan, onClick = { onOpenLoan(loan.record.loan.documentId) }, divider = index > 0)
+                    }
+                }
             }
         }
 

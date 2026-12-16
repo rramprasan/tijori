@@ -23,6 +23,16 @@ import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.documents.domain.Attachment
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.PendingFilesRepository
+import com.docvault.feature.money.domain.Commitment
+import com.docvault.feature.money.domain.LoanRecord
+import com.docvault.feature.money.domain.LoanRepository
+import com.docvault.feature.money.domain.MoneyRepository
+import com.docvault.feature.money.domain.TransactionKind
+import com.docvault.feature.money.ui.AccountDraft
+import com.docvault.feature.money.ui.FormState as TypedState
+import com.docvault.feature.money.ui.PaidWithChoices
+import com.docvault.feature.money.ui.PaidWithOption
+import com.docvault.feature.money.work.MoneyDueChecker
 import com.docvault.feature.people.domain.Person
 import com.docvault.feature.people.domain.PersonNameTakenException
 import com.docvault.feature.people.domain.PersonNames
@@ -31,6 +41,7 @@ import com.docvault.feature.people.ui.PersonDraft
 import com.docvault.feature.people.ui.PersonDraftError
 import com.docvault.navigation.DocumentEditRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -83,9 +94,21 @@ data class DocumentEditUiState(
     val storedCard: Card? = null,
     /** False on phones without a screen lock: only the last 4 digits can be kept. */
     val canKeepFullNumbers: Boolean = true,
+    /** Section 17: without Money, nothing about loans shows. */
+    val moneyEnabled: Boolean = false,
+    /** The loan as stored (editing a loan); null for a new one. */
+    val storedLoan: LoanRecord? = null,
+    val paidWith: List<PaidWithOption> = emptyList(),
+    /** "Remind me before a bill is due" in Settings. */
+    val defaultRemindDays: Int = Commitment.REMIND_DAYS_BEFORE,
+    /** A "Paid with" label being added from the loan group. */
+    val accountDraft: AccountDraft? = null,
 ) {
     /** The Cards category is chosen: the card group replaces the dates, amount and reference. */
     val isCard: Boolean get() = categories.firstOrNull { it.id == form.categoryId }?.isCards == true
+
+    /** The Loans category is chosen (Money on): the loan group replaces the dates and the amount. */
+    val isLoan: Boolean get() = moneyEnabled && categories.firstOrNull { it.id == form.categoryId }?.isLoans == true
 
     val cardNetwork: CardNetwork get() = form.card.effectiveNetwork(cardNumber, storedCard?.network)
 
@@ -99,6 +122,7 @@ data class DocumentEditUiState(
             suggestionsDismissed -> emptyList()
             // Section 13: a card has no dates, reference or amount fields to fill.
             isCard -> suggestions.fieldsDifferentFrom(form, suggestedPersonId).filter { it in CARD_SUGGESTIONS }
+            isLoan -> suggestions.fieldsDifferentFrom(form, suggestedPersonId).filter { it in LOAN_SUGGESTIONS }
             else -> suggestions.fieldsDifferentFrom(form, suggestedPersonId)
         }
 
@@ -109,6 +133,7 @@ data class DocumentEditUiState(
 }
 
 private val CARD_SUGGESTIONS = setOf(SuggestionField.PERSON, SuggestionField.PROVIDER)
+private val LOAN_SUGGESTIONS = CARD_SUGGESTIONS + SuggestionField.REFERENCE
 
 sealed interface DocumentEditEvent {
     /** [cardNumberDropped]: a full card number was typed but only its last 4 digits could be kept (no screen lock). */
@@ -140,6 +165,10 @@ class DocumentEditViewModel @Inject constructor(
     private val documentScanner: DocumentScanner,
     private val personRepository: PersonRepository,
     private val cardRepository: CardRepository,
+    private val loanRepository: LoanRepository,
+    private val moneyRepository: MoneyRepository,
+    private val paidWith: PaidWithChoices,
+    private val dueChecker: MoneyDueChecker,
 ) : ViewModel() {
 
     /** Checked once: Play services doesn't come or go while the form is open. */
@@ -148,7 +177,8 @@ class DocumentEditViewModel @Inject constructor(
     private val route = savedStateHandle.toRoute<DocumentEditRoute>()
     private val documentId: Long? = route.documentId
 
-    private val form = MutableStateFlow(savedStateHandle.readForm() ?: DocumentForm())
+    /** Compose state, so fast typing doesn't lose letters (see [TypedState]). */
+    private val form = TypedState(savedStateHandle.readForm() ?: DocumentForm())
     private val initialForm = MutableStateFlow<DocumentForm?>(null)
     private val notFound = MutableStateFlow(false)
     private val isSaving = MutableStateFlow(false)
@@ -219,40 +249,52 @@ class DocumentEditViewModel @Inject constructor(
 
     private val lookups: Flow<Lookups> = combine(categoryRepository.observeAll(), people, personDraft, ::Lookups)
 
+    /** Section 17 part C: what the loan group needs besides the form. */
+    private data class LoanLookups(
+        val moneyEnabled: Boolean,
+        val remindDays: Int,
+        val stored: LoanRecord?,
+        val choices: PaidWithChoices.Choices,
+        val accountDraft: AccountDraft?,
+    )
+
+    private val storedLoan = MutableStateFlow<LoanRecord?>(null)
+    private val accountDraft = MutableStateFlow<AccountDraft?>(null)
+
+    private val loanLookups: Flow<LoanLookups> =
+        combine(settingsRepository.settings, storedLoan, paidWith.choices, accountDraft) { settings, stored, choices, draft ->
+            LoanLookups(settings.moneyEnabled, settings.moneyDueDaysBefore, stored, choices, draft)
+        }
+
     private data class Flags(
         val notFound: Boolean,
         val saving: Boolean,
         val combine: Boolean,
-        val showErrors: Boolean,
         val text: TextState,
     )
 
-    private val flags: Flow<Flags> = combine(notFound, isSaving, combineAsPdf, showErrors, textState) { nf, saving, combine, errors, text ->
-        Flags(nf, saving, combine, errors, text)
-    }
+    private val flags: Flow<Flags> = combine(notFound, isSaving, combineAsPdf, textState, ::Flags)
 
     /** Section 13: kept here only, so the number never reaches saved state or disk unsealed. */
-    private val cardNumber = MutableStateFlow("")
+    private val cardNumber = TypedState("")
     private val storedCard = MutableStateFlow<Card?>(null)
 
     private data class FormState(val form: DocumentForm, val initial: DocumentForm?, val cardNumber: String, val storedCard: Card?)
 
-    private val formState: Flow<FormState> = combine(form, initialForm, cardNumber, storedCard, ::FormState)
+    private val formState: Flow<FormState> = combine(form.flow, initialForm, cardNumber.flow, storedCard, ::FormState)
 
-    val uiState: StateFlow<DocumentEditUiState> = combine(
+    private val baseState: Flow<DocumentEditUiState> = combine(
         formState,
         lookups,
         existingFiles,
         newFiles,
         flags,
     ) { (current, initial, number, card), (categories, people, draft), existing, added, flags ->
-        val isCard = categories.firstOrNull { it.id == current.categoryId }?.isCards == true
         DocumentEditUiState(
             isNew = documentId == null,
             isLoading = initial == null && !flags.notFound,
             notFound = flags.notFound,
             form = current,
-            errors = if (flags.showErrors) current.validate(isCard, number, card != null) else FormErrors(),
             categories = categories,
             existingFiles = existing,
             newFiles = added,
@@ -271,7 +313,29 @@ class DocumentEditViewModel @Inject constructor(
             hasChanges = initial != null &&
                 (current != initial || added.isNotEmpty() || removedIds.value.isNotEmpty() || number.isNotEmpty()),
         )
+    }
+
+    val uiState: StateFlow<DocumentEditUiState> = combine(baseState, loanLookups, showErrors) { base, loans, showErrors ->
+        val state = base.copy(
+            moneyEnabled = loans.moneyEnabled,
+            storedLoan = loans.stored,
+            paidWith = loans.choices.options(setOfNotNull(base.form.loan.accountId)),
+            defaultRemindDays = loans.remindDays,
+            accountDraft = loans.accountDraft,
+        )
+        if (showErrors) state.copy(errors = errorsOf(state)) else state
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DocumentEditUiState(isNew = documentId == null, scannerAvailable = scannerAvailable))
+
+    /** [state] with the fields as typed right now. Call it in composition. */
+    fun typed(state: DocumentEditUiState): DocumentEditUiState = state.copy(form = form.value, cardNumber = cardNumber.value)
+
+    private fun errorsOf(state: DocumentEditUiState): FormErrors = state.form.validate(
+        isCard = state.isCard,
+        cardNumber = state.cardNumber,
+        hasStoredCard = state.storedCard != null,
+        isLoan = state.isLoan,
+        hasStoredLoan = state.storedLoan != null,
+    )
 
     private val _events = Channel<DocumentEditEvent>(Channel.BUFFERED)
     val events: Flow<DocumentEditEvent> = _events.receiveAsFlow()
@@ -285,6 +349,7 @@ class DocumentEditViewModel @Inject constructor(
                     categoryId = route.categoryId,
                     currency = settingsRepository.defaultCurrencyCode(),
                     personId = route.personId,
+                    loan = newLoanForm(),
                 )
                 initialForm.value = initial
                 if (restored == null) {
@@ -303,12 +368,63 @@ class DocumentEditViewModel @Inject constructor(
                     cardRepository.checkKey()
                     val card = cardRepository.observeCard(documentId).first()
                     storedCard.value = card
-                    val base = document.toForm(defaultCurrency)
+                    val loan = loanRepository.getLoan(documentId)
+                    storedLoan.value = loan
+                    val base = document.toForm(defaultCurrency).copy(loan = loan?.loan?.toLoanForm() ?: newLoanForm())
                     val initial = if (card != null) base.copy(card = card.toCardForm(document.currency)) else base
                     initialForm.value = initial
                     if (restored == null) setForm(initial)
                 }
             }
+        }
+    }
+
+    /** An empty loan group: Money's currency and the label used last. */
+    private suspend fun newLoanForm() = LoanForm(
+        currencyCode = settingsRepository.defaultCurrencyCode(),
+        accountId = moneyRepository.lastUsedAccountId(TransactionKind.EXPENSE) ?: paidWith.firstPickable(),
+    )
+
+    fun updateLoan(transform: (LoanForm) -> LoanForm) {
+        updateForm { it.copy(loan = transform(it.loan)) }
+    }
+
+    /** A document that becomes a loan may have the amount already: it starts the loan's. */
+    fun setCategory(category: Category) {
+        updateForm { form ->
+            val takesAmount = uiState.value.moneyEnabled && category.isLoans && form.loan.isBlank &&
+                form.currency.equals(form.loan.currencyCode, ignoreCase = true)
+            form.copy(categoryId = category.id, loan = if (takesAmount) form.loan.copy(principal = form.amount) else form.loan)
+        }
+    }
+
+    fun pickLoanAccount(option: PaidWithOption) {
+        viewModelScope.launch {
+            val id = paidWith.accountId(option) ?: return@launch
+            updateLoan { it.copy(accountId = id) }
+        }
+    }
+
+    fun startAddAccount() {
+        accountDraft.value = AccountDraft()
+    }
+
+    fun updateAccountDraft(transform: (AccountDraft) -> AccountDraft) {
+        accountDraft.update { current -> current?.let(transform)?.copy(error = null) }
+    }
+
+    fun dismissAccountDraft() {
+        accountDraft.value = null
+    }
+
+    fun saveAccountDraft() {
+        val draft = accountDraft.value ?: return
+        viewModelScope.launch {
+            val error = paidWith.add(draft) { id ->
+                accountDraft.value = null
+                updateLoan { it.copy(accountId = id) }
+            }
+            if (error != null) accountDraft.value = draft.copy(error = error)
         }
     }
 
@@ -460,9 +576,10 @@ class DocumentEditViewModel @Inject constructor(
     fun save() {
         if (isSaving.value || initialForm.value == null) return
         val current = form.value
-        val isCard = uiState.value.isCard
         val number = cardNumber.value
-        if (current.validate(isCard, number, storedCard.value != null).any) {
+        val state = uiState.value.copy(form = current, cardNumber = number)
+        val isCard = state.isCard
+        if (errorsOf(state).any) {
             savedStateHandle[KEY_SHOW_ERRORS] = true
             return
         }
@@ -473,7 +590,7 @@ class DocumentEditViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val cleaned = current.copy(currency = current.currency.trim().uppercase())
-                val id = documentRepository.save(cleaned.toDocument(documentId ?: 0L, isCard))
+                val id = documentRepository.save(cleaned.toDocument(documentId ?: 0L, isCard, state.isLoan))
                 // Section 13: the card details follow the category; the typed number is sealed and wiped.
                 var cardNumberDropped = false
                 if (isCard) {
@@ -484,6 +601,8 @@ class DocumentEditViewModel @Inject constructor(
                 } else if (storedCard.value != null) {
                     cardRepository.delete(id)
                 }
+
+                saveLoan(id, cleaned, state)
 
                 removedIds.value.forEach { attachmentId ->
                     documentRepository.getAttachment(attachmentId)?.let { documentRepository.deleteAttachment(it) }
@@ -530,6 +649,25 @@ class DocumentEditViewModel @Inject constructor(
             } finally {
                 isSaving.value = false
             }
+        }
+    }
+
+    /**
+     * Section 17 part C: the loan follows the Loans category. While Money is off the form doesn't
+     * show it, so a loan that stays in its category stays as it is.
+     */
+    private suspend fun saveLoan(id: Long, form: DocumentForm, state: DocumentEditUiState) {
+        val stored = state.storedLoan
+        val inLoans = state.categories.firstOrNull { it.id == form.categoryId }?.isLoans == true
+        if (state.isLoan) {
+            val today = LocalDate.now()
+            val loan = form.loan.toLoan(id, stored?.loan, today) ?: return
+            loanRepository.saveLoan(loan, today)
+            // An EMI the bank took already is recorded now, not at tomorrow's check (D174).
+            dueChecker.refresh()
+        } else if (stored != null && !inLoans) {
+            loanRepository.deleteLoan(id)
+            dueChecker.refresh()
         }
     }
 

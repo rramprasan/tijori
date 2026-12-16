@@ -34,6 +34,8 @@ data class CategoriesUiState(
     val categories: List<Category> = emptyList(),
     val draft: CategoryDraft? = null,
     val pendingDelete: Category? = null,
+    /** A category that can't be deleted: documents in it have loan details (section 17). */
+    val cannotDelete: Category? = null,
 )
 
 @HiltViewModel
@@ -43,13 +45,15 @@ class CategoriesViewModel @Inject constructor(
 
     private val draft = MutableStateFlow<CategoryDraft?>(null)
     private val pendingDelete = MutableStateFlow<Category?>(null)
+    private val cannotDelete = MutableStateFlow<Category?>(null)
 
     val uiState: StateFlow<CategoriesUiState> = combine(
         categoryRepository.observeAll(),
         draft,
         pendingDelete,
-    ) { categories, draft, pendingDelete ->
-        CategoriesUiState(isLoading = false, categories = categories, draft = draft, pendingDelete = pendingDelete)
+        cannotDelete,
+    ) { categories, draft, pendingDelete, cannotDelete ->
+        CategoriesUiState(isLoading = false, categories = categories, draft = draft, pendingDelete = pendingDelete, cannotDelete = cannotDelete)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CategoriesUiState())
 
     fun startAdd() {
@@ -117,8 +121,13 @@ class CategoriesViewModel @Inject constructor(
             try {
                 categoryRepository.delete(category)
             } catch (_: DefaultCategoryDeletionException) {
-                // The UI never offers delete for default categories.
+                // Never offered for default categories: this one holds loans.
+                cannotDelete.value = category
             }
         }
+    }
+
+    fun dismissCannotDelete() {
+        cannotDelete.value = null
     }
 }

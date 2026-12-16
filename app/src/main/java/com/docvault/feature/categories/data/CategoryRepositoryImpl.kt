@@ -3,12 +3,16 @@ package com.docvault.feature.categories.data
 import android.content.Context
 import androidx.room.withTransaction
 import com.docvault.core.database.AppDatabase
+import com.docvault.core.datastore.SettingsRepository
 import com.docvault.feature.categories.domain.Category
 import com.docvault.feature.categories.domain.CategoryNameTakenException
 import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.categories.domain.DefaultCategoryDeletionException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,10 +22,13 @@ class CategoryRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val database: AppDatabase,
     private val categoryDao: CategoryDao,
+    private val settingsRepository: SettingsRepository,
 ) : CategoryRepository {
 
-    override fun observeAll(): Flow<List<Category>> = categoryDao.observeAllWithCounts().map { rows ->
-        rows.map(CategoryWithCount::toDomain).filterNot { it.isLoans && it.isDefault && it.documentCount == 0 }
+    private val moneyEnabled: Flow<Boolean> = settingsRepository.settings.map { it.moneyEnabled }.distinctUntilChanged()
+
+    override fun observeAll(): Flow<List<Category>> = combine(categoryDao.observeAllWithCounts(), moneyEnabled) { rows, moneyOn ->
+        rows.map(CategoryWithCount::toDomain).filterNot { !moneyOn && it.isLoans && it.isDefault && it.documentCount == 0 }
     }
 
     override suspend fun getById(id: Long): Category? = categoryDao.getById(id)?.toDomain()
@@ -88,9 +95,9 @@ class CategoryRepositoryImpl @Inject constructor(
         categoryDao.reorder(orderedIds)
     }
 
-    /** The app's own Loans category without documents, which [observeAll] leaves out. */
+    /** The app's own Loans category without documents while Money is off, which [observeAll] leaves out. */
     private suspend fun isHidden(category: CategoryEntity): Boolean =
-        category.systemKey == Category.LOANS_KEY && category.isDefault && !categoryDao.hasDocuments(category.id)
+        category.systemKey == Category.LOANS_KEY && category.isDefault && !moneyEnabled.first() && !categoryDao.hasDocuments(category.id)
 
     /** [name], or "name (2)", "name (3)" ... if it is taken. */
     private suspend fun freeName(name: String): String {

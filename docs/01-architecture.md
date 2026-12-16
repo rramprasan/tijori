@@ -167,7 +167,7 @@ Dates are stored as epoch days (`LocalDate`) and epoch millis (`Instant`) via `T
 | D4 | Daily WorkManager job for reminders instead of exact alarms | Date-level precision is enough; no `SCHEDULE_EXACT_ALARM` permission; survives reboot |
 | D5 | Single Gradle module | App is small; split into modules later only if build time hurts |
 | D6 | Money stored as `Long` minor units | Avoids floating-point errors |
-| D7 | Tests skipped for now | Speed up MVP; add later |
+| D7 | Tests skipped for now, except unit tests of plain Kotlin since section 17 part C (D190) | Speed up MVP; add later |
 
 ## Permissions
 

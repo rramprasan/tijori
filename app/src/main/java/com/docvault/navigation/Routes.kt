@@ -94,6 +94,10 @@ data class TransactionListRoute(
 @Serializable
 data object BillsRoute
 
+/** The whole schedule of a document's loan (section 17 part C). */
+@Serializable
+data class LoanScheduleRoute(val documentId: Long)
+
 /** One money transaction (section 17). */
 @Serializable
 data class TransactionDetailRoute(val transactionId: Long)

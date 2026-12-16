@@ -331,6 +331,21 @@ data class CommitmentRow(
     val documentTitle: String?,
 )
 
+/** Query result: a loan with what its document, its "Paid with" label and the EMI category say. */
+data class LoanRow(
+    @Embedded val loan: LoanDetailsEntity,
+    val title: String,
+    val lender: String?,
+    val personId: Long?,
+    val personName: String?,
+    val accountName: String?,
+    val cardDocumentId: Long?,
+    val categoryId: Long?,
+    val categoryName: String?,
+    val categoryIconKey: String?,
+    val categoryColorHex: String?,
+)
+
 data class MoneyAccountWithCount(
     @Embedded val account: MoneyAccountEntity,
     val transactionCount: Int,

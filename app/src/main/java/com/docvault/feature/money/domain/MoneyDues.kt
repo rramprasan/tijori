@@ -74,7 +74,78 @@ object MoneyDues {
                     MoneyDue(commitment, date, status, payment)
                 }
             }
-            .sortedWith(compareBy<MoneyDue> { it.dueDate }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.commitment.title })
+            .sortedWith(OLDEST_FIRST)
+    }
+
+    /**
+     * The EMIs due up to [to] (inclusive) of [loans], oldest first (part C). EMIs before
+     * [Loan.trackedFrom] were paid before the loan was added, so they are never a due. As for
+     * bills, a payment settles the EMI of its month (D162). An EMI can't be skipped.
+     * @param payments the EMI payments: entries of a loan's document with a `dueDate` and a principal.
+     */
+    fun loanDuesIn(
+        loans: List<LoanRecord>,
+        payments: List<MoneyTransaction>,
+        to: LocalDate,
+        today: LocalDate,
+    ): List<MoneyDue> {
+        val paid = HashMap<Pair<Long, YearMonth>, MoneyTransaction>()
+        for (payment in payments) {
+            if (payment.commitmentId != null || payment.principalMinor == null) continue
+            val documentId = payment.documentId ?: continue
+            val dueDate = payment.dueDate ?: continue
+            paid.merge(documentId to YearMonth.from(dueDate), payment) { a, b -> if (b.date > a.date) b else a }
+        }
+        return loans.flatMap { record ->
+            record.plan.installments
+                .filter { it.dueDate >= record.loan.trackedFrom && it.dueDate <= to }
+                .mapNotNull { emi ->
+                    val bill = billOf(record, emi)
+                    val payment = paid[record.loan.documentId to YearMonth.from(emi.dueDate)]
+                    // Once the loan is closed nothing waits to be paid anymore.
+                    if (payment == null && record.loan.closedOn != null) return@mapNotNull null
+                    MoneyDue(bill, emi.dueDate, if (payment != null) DueStatus.PAID else openStatus(bill, emi.dueDate, today), payment, emi)
+                }
+        }.sortedWith(OLDEST_FIRST)
+    }
+
+    /**
+     * The lines of [record]'s schedule to show. A closed loan keeps only the EMIs that were paid:
+     * before the loan was added here, or with a payment among its [dues].
+     */
+    fun shownInstallments(record: LoanRecord, dues: List<MoneyDue>): List<LoanInstallment> {
+        if (record.loan.closedOn == null) return record.plan.installments
+        val paid = dues.filter { it.loanDocumentId == record.loan.documentId && it.status == DueStatus.PAID }.mapTo(HashSet()) { it.dueDate }
+        return record.plan.installments.filter { it.dueDate < record.loan.trackedFrom || it.dueDate in paid }
+    }
+
+    /** A loan's id among the bills: below 0, as commitments start at 1. */
+    fun loanBillId(documentId: Long): Long = -documentId
+
+    private fun billOf(record: LoanRecord, emi: LoanInstallment): Commitment {
+        val loan = record.loan
+        return Commitment(
+            id = loanBillId(loan.documentId),
+            title = record.title,
+            amountMinor = emi.amountMinor,
+            currencyCode = loan.currencyCode,
+            anchorDate = loan.firstEmiDate,
+            dueDay = loan.dueDay,
+            categoryId = record.categoryId,
+            accountId = loan.accountId,
+            personId = record.personId,
+            documentId = loan.documentId,
+            autoDebit = loan.autoDebit,
+            remindDaysBefore = loan.remindDaysBefore,
+            autoRecordedThrough = loan.autoRecordedThrough,
+            remindedOn = loan.remindedOn,
+            categoryName = record.categoryName,
+            categoryIconKey = record.categoryIconKey,
+            categoryColorHex = record.categoryColorHex,
+            accountName = record.accountName,
+            personName = record.personName,
+            documentTitle = record.title,
+        )
     }
 
     /** The pending dues as the Money tab lists them (D172): each group oldest first, empty ones left out. */
@@ -123,6 +194,10 @@ object MoneyDues {
             else -> DueStatus.DUE
         }
     }
+
+    /** How lists of dues are sorted: by date, then by name. */
+    val OLDEST_FIRST: Comparator<MoneyDue> =
+        compareBy<MoneyDue> { it.dueDate }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.commitment.title }
 
     /** "This week" is today and the six days after it. */
     const val WEEK_DAYS = 7L

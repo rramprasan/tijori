@@ -83,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.docvault.feature.money.ui.AccountEditorDialog
 import com.docvault.feature.people.domain.Person
 import com.docvault.feature.people.ui.PersonAvatar
 import com.docvault.feature.people.ui.PersonEditorSheet
@@ -173,7 +174,8 @@ fun DocumentEditScreen(
     modifier: Modifier = Modifier,
     viewModel: DocumentEditViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val loaded by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = viewModel.typed(loaded)
     val context = LocalContext.current
     val resources = LocalResources.current
     val activity = LocalActivity.current
@@ -185,6 +187,8 @@ fun DocumentEditScreen(
     var showPersonPicker by rememberSaveable { mutableStateOf(false) }
     // Section 13: moving a card to another category asks first (its card details go).
     var confirmLeaveCards by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Section 17: the same for a loan (its EMIs and prepayments go).
+    var confirmLeaveLoans by rememberSaveable { mutableStateOf<Long?>(null) }
     // Card forms never show in screenshots or Recents, whatever "Hide in recent apps" says.
     ForceSecureWindow(enabled = state.isCard || state.storedCard != null)
     var scanStarting by remember { mutableStateOf(false) }
@@ -326,8 +330,13 @@ fun DocumentEditScreen(
                         onAddFiles = { showAddFiles = true },
                         onPickPerson = { showPersonPicker = true },
                         onSelectCategory = { id ->
-                            val leavingCards = state.storedCard != null && state.categories.firstOrNull { it.id == id }?.isCards != true
-                            if (leavingCards) confirmLeaveCards = id else viewModel.updateForm { it.copy(categoryId = id) }
+                            state.categories.firstOrNull { it.id == id }?.let { category ->
+                                when {
+                                    state.storedCard != null && !category.isCards -> confirmLeaveCards = id
+                                    state.storedLoan != null && !category.isLoans -> confirmLeaveLoans = id
+                                    else -> viewModel.setCategory(category)
+                                }
+                            }
                         },
                     )
                 }
@@ -377,6 +386,29 @@ fun DocumentEditScreen(
                 viewModel.updateForm { it.copy(categoryId = categoryId) }
             },
             onDismiss = { confirmLeaveCards = null },
+        )
+    }
+
+    confirmLeaveLoans?.let { categoryId ->
+        ConfirmDialog(
+            title = stringResource(R.string.loan_leave_title),
+            text = stringResource(R.string.loan_leave_body),
+            confirmLabel = stringResource(R.string.card_leave_confirm),
+            destructive = true,
+            onConfirm = {
+                confirmLeaveLoans = null
+                viewModel.updateForm { it.copy(categoryId = categoryId) }
+            },
+            onDismiss = { confirmLeaveLoans = null },
+        )
+    }
+
+    state.accountDraft?.let { draft ->
+        AccountEditorDialog(
+            draft = draft,
+            onChange = viewModel::updateAccountDraft,
+            onSave = viewModel::saveAccountDraft,
+            onDismiss = viewModel::dismissAccountDraft,
         )
     }
 
@@ -560,6 +592,15 @@ private fun EditForm(
                     onCardChange = viewModel::updateCard,
                     modifier = Modifier.padding(top = Dimens.space16),
                 )
+            } else if (state.isLoan) {
+                // Section 17 part C: the loan has its own dates and amount.
+                LoanFormSection(
+                    state = state,
+                    onLoanChange = viewModel::updateLoan,
+                    onPickAccount = viewModel::pickLoanAccount,
+                    onAddAccount = viewModel::startAddAccount,
+                    modifier = Modifier.padding(top = Dimens.space16),
+                )
             } else {
                 LedgerSection(
                     title = stringResource(R.string.edit_section_dates),
@@ -604,7 +645,7 @@ private fun EditForm(
                         colors = ledgerFieldColors(),
                         modifier = fieldModifier,
                     )
-                    AmountRow(state = state, amountLabel = stringResource(labels.amount), viewModel = viewModel)
+                    if (!state.isLoan) AmountRow(state = state, amountLabel = stringResource(labels.amount), viewModel = viewModel)
                 }
                 TextField(
                     value = form.notes,

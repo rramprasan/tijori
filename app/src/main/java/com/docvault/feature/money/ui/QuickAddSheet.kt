@@ -406,15 +406,18 @@ private fun QuickAddForm(
             )
         }
 
-        ReceiptSection(
-            state = state,
-            viewModel = viewModel,
-            onScan = onScan,
-            onTakePhoto = onTakePhoto,
-            onPickFiles = onPickFiles,
-            onOpenDocument = onOpenDocument,
-            modifier = edge,
-        )
+        // An EMI's entry is linked to its loan, so it has no place for a receipt.
+        if (due?.emi == null) {
+            ReceiptSection(
+                state = state,
+                viewModel = viewModel,
+                onScan = onScan,
+                onTakePhoto = onTakePhoto,
+                onPickFiles = onPickFiles,
+                onOpenDocument = onOpenDocument,
+                modifier = edge,
+            )
+        }
 
         // Two lines when a large font leaves no room for both buttons.
         FlowRow(
@@ -457,6 +460,13 @@ private fun DueHeader(due: DueToPay, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            due.emi?.let { emi ->
+                Text(
+                    loanSplitText(emi.principalMinor, emi.interestMinor, due.bill.currencyCode),
+                    style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -588,7 +598,7 @@ private class DatesUpTo(private val today: LocalDate) : SelectableDates {
 /** Today · Yesterday · a picked date (opens the date picker). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateChips(date: LocalDate, onDate: (LocalDate) -> Unit, contentPadding: PaddingValues) {
+internal fun DateChips(date: LocalDate, onDate: (LocalDate) -> Unit, contentPadding: PaddingValues) {
     val today = remember { LocalDate.now() }
     val yesterday = today.minusDays(1)
     var picking by remember { mutableStateOf(false) }
@@ -655,7 +665,7 @@ private fun ReceiptSection(
             title = form.documentTitle ?: stringResource(R.string.money_receipt_title_plain),
             supporting = stringResource(R.string.money_linked_document),
             onOpen = { onOpenDocument(linkedId) },
-            onRemove = viewModel::unlinkDocument,
+            onRemove = if (form.paysLoan) null else viewModel::unlinkDocument,
             removeLabel = stringResource(R.string.money_unlink_document),
             modifier = modifier,
         )
@@ -759,7 +769,7 @@ internal fun LinkedTile(
     title: String,
     supporting: String,
     onOpen: (() -> Unit)?,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
     removeLabel: String,
     modifier: Modifier = Modifier,
 ) {
@@ -785,7 +795,7 @@ internal fun LinkedTile(
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = removeLabel) }
+            if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, contentDescription = removeLabel) }
         }
     }
 }

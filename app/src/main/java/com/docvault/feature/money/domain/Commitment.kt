@@ -94,7 +94,8 @@ enum class DueStatus {
 }
 
 /**
- * One due of a [commitment].
+ * One due of a [commitment], or an EMI of a loan (part C): then [commitment] is the loan seen as a
+ * bill, with the amount of this EMI and an id below 0 ([MoneyDues.loanBillId]), and [emi] is set.
  * @property payment the transaction that settles it (the latest, if there are several); only when [DueStatus.PAID].
  */
 data class MoneyDue(
@@ -102,7 +103,11 @@ data class MoneyDue(
     val dueDate: LocalDate,
     val status: DueStatus,
     val payment: MoneyTransaction? = null,
+    val emi: LoanInstallment? = null,
 ) {
+    /** The loan's document when this is an EMI, else null. */
+    val loanDocumentId: Long? get() = commitment.documentId.takeIf { emi != null }
+
     /** Still waits for the user to pay it or skip it. */
     val isOpen: Boolean get() = status == DueStatus.DUE || status == DueStatus.OVERDUE
 

@@ -22,7 +22,10 @@ import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.PendingFilesRepository
 import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.money.domain.CommitmentRepository
+import com.docvault.feature.money.domain.LoanInstallment
+import com.docvault.feature.money.domain.LoanRepository
 import com.docvault.feature.money.domain.MoneyCategory
+import com.docvault.feature.money.domain.MoneyDue
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.domain.TransactionKind
@@ -60,14 +63,17 @@ data class QuickAddRequest(
     val due: DueRef? = null,
 )
 
-/** One due of a bill, by its commitment and date. */
-data class DueRef(val commitmentId: Long, val dueDate: LocalDate)
+/** One due: of a bill, by its commitment and date, or the EMI of a loan ([loanDocumentId], part C). */
+data class DueRef(val commitmentId: Long, val dueDate: LocalDate, val loanDocumentId: Long? = null)
+
+fun MoneyDue.toRef() = DueRef(commitment.id, dueDate, loanDocumentId)
 
 /**
  * The due that "Mark paid" settles.
  * @property lastAmountMinor what was paid last time, the hint for a bill that varies.
+ * @property emi how it splits when it is an EMI.
  */
-data class DueToPay(val ref: DueRef, val bill: Commitment, val lastAmountMinor: Long?)
+data class DueToPay(val ref: DueRef, val bill: Commitment, val lastAmountMinor: Long?, val emi: LoanInstallment? = null)
 
 /** The sheet's fields. [amount] is the typed text; [documentId] links a bill / receipt document. */
 data class QuickAddForm(
@@ -88,6 +94,8 @@ data class QuickAddForm(
     val due: DueToPay? = null,
     /** An entry that pays a bill stays an expense: the kind can't be changed. */
     val paysBill: Boolean = false,
+    /** An entry that pays back a loan keeps its link to it: without it the EMI would be unpaid. */
+    val paysLoan: Boolean = false,
 )
 
 enum class QuickAddError { AMOUNT, ACCOUNTS_MISSING, ACCOUNTS_SAME }
@@ -152,6 +160,7 @@ class QuickAddViewModel @Inject constructor(
     private val pendingFilesRepository: PendingFilesRepository,
     private val documentScanner: DocumentScanner,
     private val commitmentRepository: CommitmentRepository,
+    private val loanRepository: LoanRepository,
     private val dueChecker: MoneyDueChecker,
     private val paidWith: PaidWithChoices,
     personRepository: PersonRepository,
@@ -241,7 +250,8 @@ class QuickAddViewModel @Inject constructor(
                     documentId = existing.documentId,
                     documentTitle = existing.documentId?.let { documentRepository.getById(it) }?.title,
                     createdAt = existing.createdAt,
-                    paysBill = existing.commitmentId != null,
+                    paysBill = existing.commitmentId != null || existing.principalMinor != null,
+                    paysLoan = existing.principalMinor != null && existing.documentId != null,
                 )
             } else {
                 val document = request.documentId?.let { documentRepository.getById(it) }
@@ -283,7 +293,11 @@ class QuickAddViewModel @Inject constructor(
 
     /** "Mark paid": the payment as the app would record it by itself, with the amount left open when it varies. */
     private suspend fun dueForm(ref: DueRef): QuickAddForm? {
-        val bill = commitmentRepository.getCommitment(ref.commitmentId) ?: return null
+        val emi = ref.loanDocumentId?.let { documentId ->
+            loanRepository.getDuesUntil(ref.dueDate, LocalDate.now()).firstOrNull { it.loanDocumentId == documentId && it.dueDate == ref.dueDate }
+                ?: return null
+        }
+        val bill = emi?.commitment ?: commitmentRepository.getCommitment(ref.commitmentId) ?: return null
         return QuickAddForm(
             kind = TransactionKind.EXPENSE,
             amount = bill.fixedAmountMinor?.let { Money.toInput(it, bill.currencyCode) }.orEmpty(),
@@ -294,7 +308,12 @@ class QuickAddViewModel @Inject constructor(
             personId = bill.personId,
             note = bill.title,
             documentId = bill.documentId,
-            due = DueToPay(ref, bill, lastAmountMinor = commitmentRepository.lastPayment(bill.id)?.amountMinor),
+            due = DueToPay(
+                ref = ref,
+                bill = bill,
+                lastAmountMinor = if (emi == null) commitmentRepository.lastPayment(bill.id)?.amountMinor else null,
+                emi = emi?.emi,
+            ),
         )
     }
 
@@ -493,6 +512,8 @@ class QuickAddViewModel @Inject constructor(
                 if (files.isNotEmpty()) {
                     documentId = saveReceipt(form, amountMinor, state.suggestions.shop, files, scanPdf, failures)
                 }
+                // Paying more than the EMI pays back more: the interest followed from what was owed (D187).
+                val interest = form.due?.emi?.interestMinor?.coerceAtMost(amountMinor)
                 moneyRepository.saveTransaction(
                     MoneyTransaction(
                         id = form.id,
@@ -506,8 +527,10 @@ class QuickAddViewModel @Inject constructor(
                         personId = form.personId,
                         documentId = documentId,
                         note = form.note.trim().ifEmpty { null },
-                        commitmentId = form.due?.ref?.commitmentId,
+                        commitmentId = form.due?.ref?.takeIf { it.loanDocumentId == null }?.commitmentId,
                         dueDate = form.due?.ref?.dueDate,
+                        principalMinor = interest?.let { amountMinor - it },
+                        interestMinor = interest,
                         createdAt = form.createdAt,
                     ),
                 )

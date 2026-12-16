@@ -239,6 +239,7 @@ internal fun RestoreConfirmDialog(
                         filesText(summary.fileCount),
                         if (summary.transactionCount > 0) transactionsText(summary.transactionCount) else null,
                         if (summary.commitmentCount > 0) billsText(summary.commitmentCount) else null,
+                        if (summary.loanCount > 0) loansText(summary.loanCount) else null,
                     ).joinToString(" · "),
                 )
                 Column(Modifier.selectableGroup()) {
@@ -378,10 +379,20 @@ private fun transactionsText(count: Int) = pluralStringResource(R.plurals.restor
 @Composable
 private fun billsText(count: Int) = pluralStringResource(R.plurals.restore_confirm_bills, count, count)
 
-/** "12 money entries and 3 bills", one of them, or null without either (section 17). */
+@Composable
+private fun loansText(count: Int) = pluralStringResource(R.plurals.restore_confirm_loans, count, count)
+
+/** "12 money entries, 3 bills and 1 loan", as many of them as there are, or null without any (section 17). */
 @Composable
 private fun moneyText(result: BackupResult): String? {
-    val entries = if (result.transactions > 0) transactionsText(result.transactions) else null
-    val bills = if (result.commitments > 0) billsText(result.commitments) else null
-    return if (entries != null && bills != null) stringResource(R.string.restore_confirm_and, entries, bills) else entries ?: bills
+    val parts = listOfNotNull(
+        if (result.transactions > 0) transactionsText(result.transactions) else null,
+        if (result.commitments > 0) billsText(result.commitments) else null,
+        if (result.loans > 0) loansText(result.loans) else null,
+    )
+    return when (parts.size) {
+        0 -> null
+        1 -> parts.first()
+        else -> stringResource(R.string.restore_confirm_and, parts.dropLast(1).joinToString(", "), parts.last())
+    }
 }

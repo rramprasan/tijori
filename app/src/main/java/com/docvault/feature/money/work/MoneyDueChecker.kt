@@ -7,8 +7,8 @@ import com.docvault.core.notifications.MoneyNotification
 import com.docvault.core.notifications.NotificationHelper
 import com.docvault.core.util.DateFormatting
 import com.docvault.core.util.Money
+import com.docvault.feature.money.domain.AllDues
 import com.docvault.feature.money.domain.Commitment
-import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.DueStatus
 import com.docvault.feature.money.domain.MoneyDue
 import com.docvault.feature.security.domain.SecuritySettingsRepository
@@ -23,7 +23,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The daily money check (section 17 part B), run by the reminder worker:
+ * The daily money check (section 17 parts B and C), run by the reminder worker, for bills and EMIs:
  * 1. record the auto-debit payments whose date has come, also those of days the phone was off;
  * 2. post one notification per auto-debit that is taken tomorrow;
  * 3. post one summary of the bills to pay.
@@ -37,7 +37,7 @@ import javax.inject.Singleton
 class MoneyDueChecker @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val settingsRepository: SettingsRepository,
-    private val commitmentRepository: CommitmentRepository,
+    private val allDues: AllDues,
     private val notificationHelper: NotificationHelper,
     private val securitySettings: SecuritySettingsRepository,
 ) {
@@ -50,7 +50,7 @@ class MoneyDueChecker @Inject constructor(
             notificationHelper.cancelMoney()
             return@withLock 0
         }
-        commitmentRepository.recordAutoDebits(today, now)
+        allDues.recordAutoDebits(today, now)
         // Nothing is marked as reminded, so the reminders come once notifications are on.
         if (!notificationHelper.canPostReminders()) return@withLock 0
 
@@ -65,7 +65,7 @@ class MoneyDueChecker @Inject constructor(
             newDebits.mapTo(this, ::debitNotification)
         }
         if (!notificationHelper.postMoney(notifications, hideContent)) return@withLock 0
-        commitmentRepository.markReminded((newDebits + toPay).mapTo(HashSet()) { it.commitment.id }, today)
+        allDues.markReminded(newDebits + toPay, today)
         notifications.size
     }
 
@@ -78,7 +78,7 @@ class MoneyDueChecker @Inject constructor(
     suspend fun refresh(today: LocalDate = LocalDate.now(), now: Instant = Instant.now()) = mutex.withLock {
         val settings = settingsRepository.settings.first()
         if (!settings.moneyEnabled) return@withLock
-        commitmentRepository.recordAutoDebits(today, now)
+        allDues.recordAutoDebits(today, now)
         val (debits, open) = cancelOutdated(today, settings.moneyDueDaysBefore)
         val shown = buildList {
             if (open.isNotEmpty()) add(summaryNotification(open, today))
@@ -93,7 +93,7 @@ class MoneyDueChecker @Inject constructor(
     /** Takes back what is still shown from before and no longer true ("debits tomorrow", a paid bill). */
     private suspend fun cancelOutdated(today: LocalDate, defaultDaysBefore: Int): Reminders {
         val tomorrow = today.plusDays(1)
-        val dues = commitmentRepository.getDuesUntil(today.plusDays(Commitment.MAX_REMIND_DAYS_BEFORE.toLong()), today)
+        val dues = allDues.getUntil(today.plusDays(Commitment.MAX_REMIND_DAYS_BEFORE.toLong()), today)
         val debits = dues.filter { it.status == DueStatus.AUTO_DEBIT && it.dueDate == tomorrow }
         val open = dues.filter { it.isOpen && it.remindFrom(defaultDaysBefore) <= today }
         notificationHelper.cancelMoney(

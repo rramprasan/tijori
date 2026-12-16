@@ -187,6 +187,7 @@ fun MoneyAccountsScreen(
                 emptyText = R.string.money_account_delete_body_empty,
                 entriesText = R.plurals.money_account_delete_body,
                 billsText = R.plurals.money_account_delete_bills,
+                loans = state.pendingDeleteLoans,
             ),
             confirmLabel = stringResource(R.string.action_delete),
             destructive = true,
@@ -196,7 +197,7 @@ fun MoneyAccountsScreen(
     }
 }
 
-/** What uses a label or category about to be deleted: entries, bills, both or nothing. */
+/** What uses a label or category about to be deleted: entries, bills, loans or nothing. */
 @Composable
 private fun deleteText(
     entries: Int,
@@ -204,9 +205,11 @@ private fun deleteText(
     @StringRes emptyText: Int,
     @PluralsRes entriesText: Int,
     @PluralsRes billsText: Int,
+    loans: Int = 0,
 ): String = listOfNotNull(
     entries.takeIf { it > 0 }?.let { pluralStringResource(entriesText, it, it) },
     bills.takeIf { it > 0 }?.let { pluralStringResource(billsText, it, it) },
+    loans.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.money_account_delete_loans, it, it) },
 ).joinToString(" ").ifEmpty { stringResource(emptyText) }
 
 @Composable

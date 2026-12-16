@@ -26,6 +26,9 @@ import com.docvault.feature.categories.ui.CategoryIcons
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.domain.TransactionKind
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -175,9 +178,26 @@ object MoneyText {
         }
     }
 
+    /** "26,035": rounded to whole units, for tables ([symbol]: "₹26,035"). */
+    fun whole(minor: Long, currencyCode: String, symbol: Boolean = false): String {
+        val currency = Money.currencyOrNull(currencyCode)
+        val digits = currency?.defaultFractionDigits?.takeIf { it >= 0 } ?: 2
+        val format = if (symbol && currency != null) {
+            NumberFormat.getCurrencyInstance().apply { this.currency = currency }
+        } else {
+            NumberFormat.getNumberInstance()
+        }
+        format.minimumFractionDigits = 0
+        format.maximumFractionDigits = 0
+        return format.format(BigDecimal.valueOf(minor, digits).setScale(0, RoundingMode.HALF_UP))
+    }
+
     /** "December 2026" (stand-alone month name). */
     fun month(month: YearMonth, locale: Locale = Locale.getDefault()): String =
         month.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale)).replaceFirstChar { it.titlecase(locale) }
+
+    /** "Dec 2026". */
+    fun shortMonth(date: LocalDate, locale: Locale = Locale.getDefault()): String = date.format(DateTimeFormatter.ofPattern("LLL yyyy", locale))
 
     /** "November" (stand-alone, for comparisons). */
     fun monthName(month: YearMonth, locale: Locale = Locale.getDefault()): String =

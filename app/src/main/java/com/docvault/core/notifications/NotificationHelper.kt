@@ -31,7 +31,7 @@ data class ReminderNotification(
 )
 
 /**
- * A money notification (section 17 part B): what is taken tomorrow from one commitment ([id]), or
+ * A money notification (section 17 part B): what is taken tomorrow for one bill or loan ([id]), or
  * the summary of bills to pay ([SUMMARY_ID]).
  * @property lines one per bill for the opened notification; empty = just [text].
  * @property hiddenText shown instead of everything else with the app lock on (D41); names nothing.
@@ -44,7 +44,7 @@ data class MoneyNotification(
     val hiddenText: String,
 ) {
     companion object {
-        /** Commitment ids start at 1. */
+        /** Bills have ids from 1 up, loans from -1 down. */
         const val SUMMARY_ID = 0L
     }
 }
@@ -288,10 +288,12 @@ class NotificationHelper @Inject constructor(
         const val BACKUP_RESULT_ID = -2
         const val BACKUP_REMINDER_ID = -3
 
-        /** Money notifications use commitment ids under this tag, so they never replace a document's. */
+        /** Money notifications use the ids of bills and loans under this tag, so they never replace a document's. */
         private const val TAG_MONEY = "money"
         private const val GROUP_MONEY = "com.docvault.MONEY"
-        private const val MONEY_GROUP_ID = -1
+
+        /** No row id becomes this one: bills count up from 1 and loans down from -1. */
+        private const val MONEY_GROUP_ID = Int.MIN_VALUE
         private const val PROGRESS_MAX = 100
         private const val GROUP_REMINDERS = "com.docvault.REMINDERS"
         private const val SUMMARY_ID = 0

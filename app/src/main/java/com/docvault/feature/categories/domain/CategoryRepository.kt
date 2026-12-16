@@ -6,8 +6,7 @@ interface CategoryRepository {
 
     /**
      * All categories in display order, each with its [Category.documentCount]. The app's own Loans
-     * category is left out while it has no documents: the loan screens come with section 17 part C
-     * session 2, and until then nothing about loans shows.
+     * category is left out while Money is off and it has no documents (section 17, D185).
      */
     fun observeAll(): Flow<List<Category>>
 

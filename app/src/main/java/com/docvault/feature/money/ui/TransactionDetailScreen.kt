@@ -172,9 +172,7 @@ fun TransactionDetailScreen(
     if (confirmDelete && transaction != null) {
         ConfirmDialog(
             title = stringResource(R.string.money_delete_title),
-            text = transaction.dueDate?.takeIf { transaction.commitmentId != null }
-                ?.let { stringResource(R.string.money_delete_body_bill, DateFormatting.format(it)) }
-                ?: stringResource(R.string.money_delete_body),
+            text = deleteText(transaction),
             confirmLabel = stringResource(R.string.action_delete),
             destructive = true,
             onConfirm = {
@@ -184,6 +182,19 @@ fun TransactionDetailScreen(
         )
     }
     QuickAddHost(quickAdd, onOpenDocument = onOpenDocument)
+}
+
+/** What deleting the entry does to the bill or loan it pays. */
+@Composable
+private fun deleteText(transaction: MoneyTransaction): String {
+    val due = transaction.dueDate?.let { DateFormatting.format(it) }
+    val paysLoan = transaction.principalMinor != null && transaction.documentId != null
+    return when {
+        transaction.commitmentId != null && due != null -> stringResource(R.string.money_delete_body_bill, due)
+        paysLoan && due != null -> stringResource(R.string.money_delete_body_emi, due)
+        paysLoan -> stringResource(R.string.money_delete_body_loan)
+        else -> stringResource(R.string.money_delete_body)
+    }
 }
 
 @Composable
@@ -263,6 +274,18 @@ private fun TransactionDetails(
                 title = stringResource(R.string.money_pays_bill),
                 icon = painterResource(R.drawable.ic_money_repeat),
                 summary = stringResource(R.string.money_pays_bill_value, billTitle, DateFormatting.format(transaction.dueDate)),
+                divider = true,
+            )
+        }
+        val principal = transaction.principalMinor
+        val interest = transaction.interestMinor
+        if (principal != null && interest != null) {
+            LedgerRow(
+                title = transaction.dueDate?.takeIf { transaction.commitmentId == null }
+                    ?.let { stringResource(R.string.loan_entry_emi, DateFormatting.format(it)) }
+                    ?: stringResource(R.string.loan_entry_extra),
+                icon = painterResource(R.drawable.ic_money_bank),
+                summary = loanSplitText(principal, interest, transaction.currencyCode),
                 divider = true,
             )
         }

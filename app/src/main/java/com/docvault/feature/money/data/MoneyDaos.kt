@@ -217,11 +217,35 @@ interface CommitmentDao {
 @Dao
 interface LoanDao {
 
-    @Query("SELECT * FROM loan_details ORDER BY documentId")
-    fun observeAll(): Flow<List<LoanDetailsEntity>>
+    @Query(
+        """
+        SELECT l.*, d.title AS title, d.provider AS lender, d.personId AS personId, p.name AS personName,
+            a.name AS accountName, a.cardDocumentId AS cardDocumentId,
+            k.id AS categoryId, k.name AS categoryName, k.iconKey AS categoryIconKey, k.colorHex AS categoryColorHex
+        FROM loan_details l
+        JOIN documents d ON d.id = l.documentId
+        LEFT JOIN people p ON p.id = d.personId
+        LEFT JOIN money_accounts a ON a.id = l.accountId
+        LEFT JOIN money_categories k ON k.id = (SELECT id FROM money_categories WHERE systemKey = 'emi' ORDER BY id LIMIT 1)
+        ORDER BY d.title COLLATE NOCASE, l.documentId
+        """,
+    )
+    fun observeAllRows(): Flow<List<LoanRow>>
 
-    @Query("SELECT * FROM loan_details WHERE documentId = :documentId")
-    fun observeByDocument(documentId: Long): Flow<LoanDetailsEntity?>
+    @Query(
+        """
+        SELECT l.*, d.title AS title, d.provider AS lender, d.personId AS personId, p.name AS personName,
+            a.name AS accountName, a.cardDocumentId AS cardDocumentId,
+            k.id AS categoryId, k.name AS categoryName, k.iconKey AS categoryIconKey, k.colorHex AS categoryColorHex
+        FROM loan_details l
+        JOIN documents d ON d.id = l.documentId
+        LEFT JOIN people p ON p.id = d.personId
+        LEFT JOIN money_accounts a ON a.id = l.accountId
+        LEFT JOIN money_categories k ON k.id = (SELECT id FROM money_categories WHERE systemKey = 'emi' ORDER BY id LIMIT 1)
+        ORDER BY l.documentId
+        """,
+    )
+    suspend fun getAllRows(): List<LoanRow>
 
     @Query("SELECT * FROM loan_details ORDER BY documentId")
     suspend fun getAll(): List<LoanDetailsEntity>
@@ -261,9 +285,22 @@ interface LoanDao {
     @Update
     suspend fun updateEvent(event: LoanEventEntity)
 
+    @Query("UPDATE loan_details SET autoRecordedThrough = :day WHERE documentId = :documentId")
+    suspend fun setAutoRecordedThrough(documentId: Long, day: LocalDate)
+
+    @Query("UPDATE loan_details SET remindedOn = :day WHERE documentId IN (:documentIds)")
+    suspend fun setRemindedOn(documentIds: Collection<Long>, day: LocalDate)
+
+    @Query("UPDATE loan_details SET closedOn = :day WHERE documentId = :documentId")
+    suspend fun setClosedOn(documentId: Long, day: LocalDate?)
+
     @Query("DELETE FROM loan_events WHERE id = :id")
     suspend fun deleteEventById(id: Long)
 }
+
+/** An EMI's payment has the loan's document, the due it settles and how it splits, but no commitment. */
+private const val IS_EMI_PAYMENT =
+    "commitmentId IS NULL AND documentId IS NOT NULL AND dueDate IS NOT NULL AND principalMinor IS NOT NULL"
 
 @Dao
 interface MoneyTransactionDao {
@@ -340,6 +377,23 @@ interface MoneyTransactionDao {
 
     @Query("SELECT * FROM money_transactions WHERE commitmentId IS NOT NULL AND dueDate IS NOT NULL")
     suspend fun getDuePayments(): List<MoneyTransactionEntity>
+
+    /** The payments that settle an EMI (part C). */
+    @Query("SELECT * FROM money_transactions WHERE $IS_EMI_PAYMENT")
+    fun observeEmiPayments(): Flow<List<MoneyTransactionEntity>>
+
+    @Query("SELECT * FROM money_transactions WHERE $IS_EMI_PAYMENT")
+    suspend fun getEmiPayments(): List<MoneyTransactionEntity>
+
+    /** Payments that went to a loan outside its EMIs, newest first: prepayments and what closing it cost. */
+    @Query(
+        """
+        SELECT * FROM money_transactions
+        WHERE documentId = :documentId AND commitmentId IS NULL AND dueDate IS NULL AND principalMinor IS NOT NULL AND date = :date
+        ORDER BY id DESC
+        """,
+    )
+    suspend fun getExtraLoanPayments(documentId: Long, date: LocalDate): List<MoneyTransactionEntity>
 
     @Query(
         """

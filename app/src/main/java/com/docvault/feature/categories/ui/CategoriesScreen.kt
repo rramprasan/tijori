@@ -1,5 +1,7 @@
 package com.docvault.feature.categories.ui
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -141,6 +143,15 @@ fun CategoriesScreen(
             onChange = viewModel::updateDraft,
             onSave = viewModel::saveDraft,
             onDismiss = viewModel::dismissDraft,
+        )
+    }
+
+    state.cannotDelete?.let { category ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissCannotDelete,
+            title = { Text(stringResource(R.string.categories_cannot_delete_title, category.name)) },
+            text = { Text(stringResource(R.string.categories_cannot_delete_body)) },
+            confirmButton = { TextButton(onClick = viewModel::dismissCannotDelete) { Text(stringResource(R.string.action_ok)) } },
         )
     }
 

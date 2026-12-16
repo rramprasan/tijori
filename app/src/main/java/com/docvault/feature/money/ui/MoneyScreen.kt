@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -80,6 +81,7 @@ import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.feature.categories.ui.CategoryColors
+import com.docvault.feature.money.domain.BillTotal
 import com.docvault.feature.money.domain.MoneyTotals
 import com.docvault.feature.money.domain.TransactionFilter
 import com.docvault.feature.money.domain.TransactionKind
@@ -97,7 +99,7 @@ private val FabClearance = 88.dp
 
 /**
  * The Money tab (section 17): what is due (part B; it stays the same in every month, so a bill's
- * notification always leads to it), `‹ month ›`, the In · Out · Left summary on the navy band
+ * notification always leads to it), the loans that still run (part C), `‹ month ›`, the In · Out · Left summary on the navy band
  * with the change from last month in words, "Where it went" (top five categories, then Other) and
  * the month's latest transactions by day. Add opens quick add.
  */
@@ -108,6 +110,7 @@ fun MoneyScreen(
     onOpenList: (month: YearMonth, kind: TransactionKind?, categoryId: Long?) -> Unit,
     onOpenDocument: (Long) -> Unit,
     onOpenBills: () -> Unit,
+    onAddLoan: (categoryId: Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MoneyViewModel = hiltViewModel(),
     quickAdd: QuickAddViewModel = hiltViewModel(key = "money_quick_add"),
@@ -189,11 +192,14 @@ fun MoneyScreen(
                     onOpenList = onOpenList,
                     onAdd = { quickAdd.open() },
                     dueActions = DueActions(
-                        onMarkPaid = { quickAdd.open(QuickAddRequest(due = DueRef(it.commitment.id, it.dueDate))) },
+                        onMarkPaid = { quickAdd.open(QuickAddRequest(due = it.toRef())) },
                         onSkip = viewModel::skip,
                         onEdit = { billEditor.edit(it.commitment.id) },
+                        onOpenLoan = onOpenDocument,
                         onOpenBills = onOpenBills,
                     ),
+                    onOpenLoan = onOpenDocument,
+                    onAddLoan = { state.loansCategoryId?.let(onAddLoan) },
                 )
             }
         }
@@ -211,6 +217,8 @@ private fun MoneyContent(
     onOpenList: (YearMonth, TransactionKind?, Long?) -> Unit,
     onAdd: () -> Unit,
     dueActions: DueActions,
+    onOpenLoan: (Long) -> Unit,
+    onAddLoan: () -> Unit,
 ) {
     val edge = Modifier.padding(horizontal = Dimens.screenPadding)
     var allDues by rememberSaveable { mutableStateOf(false) }
@@ -228,6 +236,18 @@ private fun MoneyContent(
             actions = dueActions,
             modifier = edge,
         )
+        if (state.loans.isNotEmpty()) {
+            item(key = "loans_header") {
+                MoneySectionHeader(stringResource(R.string.loans_title), edge.padding(top = Dimens.space8)) {
+                    TextButton(onClick = onAddLoan) { Text(stringResource(R.string.loan_add)) }
+                }
+            }
+            state.loans.forEachIndexed { index, loan ->
+                item(key = "loan_${loan.record.loan.documentId}") {
+                    LoanRow(loan, onClick = { onOpenLoan(loan.record.loan.documentId) }, divider = index > 0, modifier = edge)
+                }
+            }
+        }
         item(key = "month") {
             MonthSwitcher(
                 month = state.month,
@@ -243,6 +263,8 @@ private fun MoneyContent(
                 previous = state.previousTotals,
                 month = state.month,
                 currencyCode = state.currencyCode,
+                // What the EMIs are now: it says nothing about an earlier month.
+                emis = state.emiTotal.takeIf { !state.canGoForward },
                 modifier = edge.padding(top = Dimens.space8),
             )
         }
@@ -257,6 +279,7 @@ private fun MoneyContent(
                     modifier = Modifier.padding(top = Dimens.space24),
                 )
             }
+            loansTile(state, onAddLoan, edge)
             return@LazyColumn
         }
         if (state.whereItWent.isNotEmpty()) {
@@ -293,7 +316,14 @@ private fun MoneyContent(
                 }
             }
         }
+        loansTile(state, onAddLoan, edge)
     }
+}
+
+/** Without a loan: what Loans is for, under everything else, as most people open Money for the month. */
+private fun LazyListScope.loansTile(state: MoneyUiState, onAdd: () -> Unit, modifier: Modifier) {
+    if (state.loans.isNotEmpty() || state.loansCategoryId == null) return
+    item(key = "loans_tile") { LoansTile(onClick = onAdd, modifier = modifier.padding(top = Dimens.space24)) }
 }
 
 /**
@@ -307,6 +337,7 @@ private fun SummaryBand(
     month: YearMonth,
     currencyCode: String,
     modifier: Modifier = Modifier,
+    emis: BillTotal? = null,
 ) {
     val brand = LocalBrandColors.current
     Column(
@@ -361,6 +392,15 @@ private fun SummaryBand(
         }
         comparison(totals, previous, month, currencyCode)?.let { text ->
             Text(text, style = MaterialTheme.typography.bodyMedium, color = brand.onInk.copy(alpha = 0.85f), modifier = Modifier.padding(horizontal = Dimens.space4))
+        }
+        if (emis != null && emis.knownMinor > 0) {
+            val amount = MoneyText.amount(emis.knownMinor, currencyCode)
+            Text(
+                text = stringResource(if (emis.unknownCount > 0) R.string.loans_emi_total_least else R.string.loans_emi_total, amount),
+                style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                color = brand.onInk.copy(alpha = 0.85f),
+                modifier = Modifier.padding(horizontal = Dimens.space4),
+            )
         }
         if (totals.otherCurrencyCount > 0) {
             Text(

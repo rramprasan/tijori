@@ -13,7 +13,7 @@ import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.ExpiryStatus
 import com.docvault.feature.money.domain.BillTotal
-import com.docvault.feature.money.domain.CommitmentRepository
+import com.docvault.feature.money.domain.AllDues
 import com.docvault.feature.money.domain.DueStatus
 import com.docvault.feature.money.domain.MoneyDues
 import com.docvault.feature.money.domain.MoneyRepository
@@ -93,7 +93,7 @@ class HomeViewModel @Inject constructor(
     cardRepository: CardRepository,
     private val settingsRepository: SettingsRepository,
     moneyRepository: MoneyRepository,
-    commitmentRepository: CommitmentRepository,
+    allDues: AllDues,
 ) : ViewModel() {
 
     /** Whose documents Home shows (D102: this screen only, not saved; Everyone after a restart). */
@@ -126,7 +126,7 @@ class HomeViewModel @Inject constructor(
             val today = LocalDate.now()
             combine(
                 moneyRepository.observeTotals(YearMonth.from(today), currency, filter),
-                commitmentRepository.observeDues(today),
+                allDues.observe(today),
             ) { totals, all ->
                 val dues = all.filter { it.isPending && filter.matches(it.commitment.personId) }
                 HomeMoney(

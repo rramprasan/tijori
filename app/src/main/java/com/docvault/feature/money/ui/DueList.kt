@@ -68,6 +68,7 @@ class DueActions(
     val onMarkPaid: (MoneyDue) -> Unit,
     val onSkip: (MoneyDue) -> Unit,
     val onEdit: (MoneyDue) -> Unit,
+    val onOpenLoan: (documentId: Long) -> Unit,
     val onOpenBills: () -> Unit,
 )
 
@@ -159,7 +160,7 @@ fun billAmount(bill: Commitment): String =
     bill.fixedAmountMinor?.let { MoneyText.amount(it, bill.currencyCode) } ?: stringResource(R.string.bills_varies)
 
 /**
- * One due: the bill, amount · when · person, Mark paid, and a menu with Skip this time and Edit
+ * One due: the bill or loan, amount · when · person, Mark paid, and a menu with Skip this time and Edit
  * bill. An auto-debit records itself, so it has only the menu.
  */
 @Composable
@@ -214,6 +215,17 @@ private fun DueMenu(due: MoneyDue, actions: DueActions) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.bills_more, due.commitment.title))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            // An EMI can't be skipped, and it is the loan that can be edited.
+            due.loanDocumentId?.let { documentId ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.loan_open)) },
+                    onClick = {
+                        open = false
+                        actions.onOpenLoan(documentId)
+                    },
+                )
+                return@DropdownMenu
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.money_skip_due)) },
                 onClick = {
@@ -277,7 +289,7 @@ private fun DueRowsPreview() {
         id = id, title = title, amountMinor = amount, isVariable = amount == null, currencyCode = "INR", anchorDate = today,
         categoryIconKey = "bolt", categoryColorHex = "#F57C00", personName = person,
     )
-    val actions = DueActions({}, {}, {}, {})
+    val actions = DueActions({}, {}, {}, {}, {})
     PreviewSurface {
         Column(Modifier.padding(Dimens.screenPadding)) {
             DueRow(MoneyDue(bill(1, "Electricity", null), today.minusDays(5), DueStatus.OVERDUE), today, false, actions)

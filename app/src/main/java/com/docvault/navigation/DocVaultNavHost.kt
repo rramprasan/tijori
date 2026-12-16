@@ -55,6 +55,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.docvault.R
+import com.docvault.feature.money.ui.LoanScheduleScreen
 import com.docvault.feature.people.domain.PersonFilter
 import com.docvault.feature.people.ui.PeopleScreen
 import com.docvault.ShareResult
@@ -357,6 +358,7 @@ fun DocVaultNavHost(
                                 },
                                 onOpenDocument = openDocument,
                                 onOpenBills = { navController.navigate(BillsRoute) { launchSingleTop = true } },
+                                onAddLoan = { categoryId -> addDocument(categoryId, null) },
                             )
                         }
                     }
@@ -364,6 +366,9 @@ fun DocVaultNavHost(
                         Destination(screenBottom, statusBar, roundWhenLeaving = true) {
                             BillsScreen(onBack = { navController.popBackStack() }, onOpenDocument = openDocument)
                         }
+                    }
+                    composable<LoanScheduleRoute> {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) { LoanScheduleScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable<TransactionListRoute> {
                         Destination(screenBottom, statusBar, roundWhenLeaving = true) {
@@ -427,6 +432,8 @@ fun DocVaultNavHost(
                                 onOpenAttachment = { id -> navController.navigate(ViewerRoute(id)) },
                                 onOpenCategory = { id -> navController.navigate(DocumentListRoute(categoryId = id)) },
                                 onOpenPerson = { id -> navController.navigate(DocumentListRoute(personId = id)) },
+                                onOpenDocument = openDocument,
+                                onOpenLoanSchedule = { id -> navController.navigate(LoanScheduleRoute(id)) { launchSingleTop = true } },
                             )
                         }
                     }

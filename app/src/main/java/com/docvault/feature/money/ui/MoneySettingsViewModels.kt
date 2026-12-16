@@ -6,6 +6,7 @@ import com.docvault.feature.categories.ui.CategoryColors
 import com.docvault.feature.money.domain.AccountNameTakenException
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.CommitmentRepository
+import com.docvault.feature.money.domain.LoanRepository
 import com.docvault.feature.money.domain.MoneyAccount
 import com.docvault.feature.money.domain.MoneyCategory
 import com.docvault.feature.money.domain.MoneyCategoryNameTakenException
@@ -29,8 +30,9 @@ data class MoneyAccountsUiState(
     val accounts: List<MoneyAccount> = emptyList(),
     val draft: AccountDraft? = null,
     val pendingDelete: MoneyAccount? = null,
-    /** Bills paid with [pendingDelete]. */
+    /** Bills and loans paid with [pendingDelete]. */
     val pendingDeleteBills: Int = 0,
+    val pendingDeleteLoans: Int = 0,
 )
 
 /** Settings → Money → Paid with: add, rename, reorder, archive and delete labels. */
@@ -38,6 +40,7 @@ data class MoneyAccountsUiState(
 class MoneyAccountsViewModel @Inject constructor(
     private val moneyRepository: MoneyRepository,
     commitmentRepository: CommitmentRepository,
+    loanRepository: LoanRepository,
 ) : ViewModel() {
 
     private val draft = MutableStateFlow<AccountDraft?>(null)
@@ -46,15 +49,17 @@ class MoneyAccountsViewModel @Inject constructor(
     val uiState: StateFlow<MoneyAccountsUiState> = combine(
         moneyRepository.observeAccounts(),
         commitmentRepository.observeCommitments(),
+        loanRepository.observeLoans(),
         draft,
         pendingDelete,
-    ) { accounts, bills, draft, pending ->
+    ) { accounts, bills, loans, draft, pending ->
         MoneyAccountsUiState(
             isLoading = false,
             accounts = accounts,
             draft = draft,
             pendingDelete = pending,
             pendingDeleteBills = if (pending == null) 0 else bills.count { it.accountId == pending.id },
+            pendingDeleteLoans = if (pending == null) 0 else loans.count { it.loan.accountId == pending.id },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoneyAccountsUiState())
 
