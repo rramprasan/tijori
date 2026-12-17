@@ -201,6 +201,17 @@ object DatabaseMigrations {
         }
     }
 
+    /**
+     * 7 → 8 (section 17 part D, D204–D206): what Money keeps about credit cards (`card_billing`) and
+     * the statements the user typed (`card_statements`). Both start empty.
+     */
+    val migration7To8 = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `card_billing` (`cardDocumentId` INTEGER NOT NULL, `trackedFrom` INTEGER NOT NULL, `paymentIsSpending` INTEGER NOT NULL, PRIMARY KEY(`cardDocumentId`), FOREIGN KEY(`cardDocumentId`) REFERENCES `card_details`(`documentId`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `card_statements` (`cardDocumentId` INTEGER NOT NULL, `statementDate` INTEGER NOT NULL, `dueDate` INTEGER NOT NULL, `amountMinor` INTEGER NOT NULL, `currencyCode` TEXT NOT NULL, `isSettled` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`cardDocumentId`, `statementDate`), FOREIGN KEY(`cardDocumentId`) REFERENCES `card_details`(`documentId`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        }
+    }
+
     private fun SupportSQLiteDatabase.exists(sql: String, arg: String): Boolean =
         query(sql, arrayOf<Any>(arg)).use { it.moveToFirst() }
 
@@ -211,5 +222,6 @@ object DatabaseMigrations {
         migration4To5(context),
         migration5To6,
         migration6To7(context),
+        migration7To8,
     )
 }

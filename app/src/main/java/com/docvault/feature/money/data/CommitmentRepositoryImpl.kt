@@ -71,7 +71,12 @@ class CommitmentRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun deleteCommitment(id: Long) = commitmentDao.deleteById(id)
+    override suspend fun deleteCommitment(id: Long) {
+        database.withTransaction {
+            transactionDao.clearDueDates(id)
+            commitmentDao.deleteById(id)
+        }
+    }
 
     override fun observeDues(from: LocalDate, to: LocalDate, today: LocalDate): Flow<List<MoneyDue>> =
         combine(commitmentDao.observeAll(), transactionDao.observeDuePayments(), commitmentDao.observeSkips()) { rows, payments, skips ->

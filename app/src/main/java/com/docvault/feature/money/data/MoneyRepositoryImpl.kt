@@ -35,6 +35,7 @@ class MoneyRepositoryImpl @Inject constructor(
     private val transactionDao: MoneyTransactionDao,
     private val commitmentDao: CommitmentDao,
     private val loanDao: LoanDao,
+    private val cardBillDao: CardBillDao,
     private val documentDao: DocumentDao,
     private val cardDao: CardDao,
     private val personDao: PersonDao,
@@ -205,7 +206,8 @@ class MoneyRepositoryImpl @Inject constructor(
                 documentId = transaction.documentId?.takeIf { documentDao.getById(it) != null },
                 commitmentId = transaction.commitmentId?.takeIf { commitmentDao.getById(it) != null },
             )
-            transactionDao.insert(entity)
+            val lostBill = transaction.commitmentId != null && entity.commitmentId == null
+            transactionDao.insert(if (lostBill) entity.copy(dueDate = null) else entity)
         }
     }
 
@@ -246,7 +248,8 @@ class MoneyRepositoryImpl @Inject constructor(
     // --- Currency ---
 
     override suspend fun countInCurrency(currencyCode: String): Int =
-        transactionDao.countByCurrency(currencyCode) + commitmentDao.countByCurrency(currencyCode) + loanDao.countByCurrency(currencyCode)
+        transactionDao.countByCurrency(currencyCode) + commitmentDao.countByCurrency(currencyCode) +
+            loanDao.countByCurrency(currencyCode) + cardBillDao.countByCurrency(currencyCode)
 
     override suspend fun relabelCurrency(from: String, to: String) {
         val target = requireNotNull(Money.currencyOrNull(to)) { "Unknown currency $to" }.currencyCode
@@ -281,6 +284,10 @@ class MoneyRepositoryImpl @Inject constructor(
                         ),
                     )
                 }
+            }
+            for (entity in cardBillDao.getByCurrency(from)) {
+                val amount = if (entity.amountMinor == 0L) 0 else relabeled(entity.amountMinor, from, target) ?: continue
+                cardBillDao.upsertStatement(entity.copy(currencyCode = target, amountMinor = amount))
             }
         }
     }

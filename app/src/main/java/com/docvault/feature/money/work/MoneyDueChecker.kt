@@ -23,7 +23,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The daily money check (section 17 parts B and C), run by the reminder worker, for bills and EMIs:
+ * The daily money check (section 17), run by the reminder worker, for bills and EMIs (a card's bill
+ * has the reminder on its document, see ReminderChecker):
  * 1. record the auto-debit payments whose date has come, also those of days the phone was off;
  * 2. post one notification per auto-debit that is taken tomorrow;
  * 3. post one summary of the bills to pay.
@@ -50,7 +51,7 @@ class MoneyDueChecker @Inject constructor(
             notificationHelper.cancelMoney()
             return@withLock 0
         }
-        allDues.recordAutoDebits(today, now)
+        allDues.catchUp(today, now)
         // Nothing is marked as reminded, so the reminders come once notifications are on.
         if (!notificationHelper.canPostReminders()) return@withLock 0
 
@@ -78,7 +79,7 @@ class MoneyDueChecker @Inject constructor(
     suspend fun refresh(today: LocalDate = LocalDate.now(), now: Instant = Instant.now()) = mutex.withLock {
         val settings = settingsRepository.settings.first()
         if (!settings.moneyEnabled) return@withLock
-        allDues.recordAutoDebits(today, now)
+        allDues.catchUp(today, now)
         val (debits, open) = cancelOutdated(today, settings.moneyDueDaysBefore)
         val shown = buildList {
             if (open.isNotEmpty()) add(summaryNotification(open, today))
@@ -93,7 +94,7 @@ class MoneyDueChecker @Inject constructor(
     /** Takes back what is still shown from before and no longer true ("debits tomorrow", a paid bill). */
     private suspend fun cancelOutdated(today: LocalDate, defaultDaysBefore: Int): Reminders {
         val tomorrow = today.plusDays(1)
-        val dues = allDues.getUntil(today.plusDays(Commitment.MAX_REMIND_DAYS_BEFORE.toLong()), today)
+        val dues = allDues.getRemindable(today.plusDays(Commitment.MAX_REMIND_DAYS_BEFORE.toLong()), today)
         val debits = dues.filter { it.status == DueStatus.AUTO_DEBIT && it.dueDate == tomorrow }
         val open = dues.filter { it.isOpen && it.remindFrom(defaultDaysBefore) <= today }
         notificationHelper.cancelMoney(

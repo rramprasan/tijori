@@ -20,6 +20,9 @@ import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.PendingFilesRepository
+import com.docvault.feature.money.domain.CardBill
+import com.docvault.feature.money.domain.CardBillRepository
+import com.docvault.feature.money.domain.CardBills
 import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.LoanInstallment
@@ -63,17 +66,43 @@ data class QuickAddRequest(
     val due: DueRef? = null,
 )
 
-/** One due: of a bill, by its commitment and date, or the EMI of a loan ([loanDocumentId], part C). */
-data class DueRef(val commitmentId: Long, val dueDate: LocalDate, val loanDocumentId: Long? = null)
+/**
+ * One due: of a bill, by its commitment and date, the EMI of a loan ([loanDocumentId], part C), or a
+ * card's statement ([cardDocumentId] and [statementDate], part D).
+ */
+data class DueRef(
+    val commitmentId: Long,
+    val dueDate: LocalDate,
+    val loanDocumentId: Long? = null,
+    val cardDocumentId: Long? = null,
+    val statementDate: LocalDate? = null,
+) {
+    /** A bill's own payment, which carries its commitment. */
+    val isCommitment: Boolean get() = loanDocumentId == null && cardDocumentId == null
+}
 
-fun MoneyDue.toRef() = DueRef(commitment.id, dueDate, loanDocumentId)
+fun MoneyDue.toRef() = cardBill?.toRef() ?: DueRef(commitment.id, dueDate, loanDocumentId)
+
+fun CardBill.toRef() = DueRef(
+    commitmentId = CardBills.billId(card.documentId),
+    dueDate = dueDate,
+    cardDocumentId = card.documentId,
+    statementDate = statementDate,
+)
 
 /**
  * The due that "Mark paid" settles.
  * @property lastAmountMinor what was paid last time, the hint for a bill that varies.
  * @property emi how it splits when it is an EMI.
+ * @property cardBill the statement when it is a card's bill.
  */
-data class DueToPay(val ref: DueRef, val bill: Commitment, val lastAmountMinor: Long?, val emi: LoanInstallment? = null)
+data class DueToPay(
+    val ref: DueRef,
+    val bill: Commitment,
+    val lastAmountMinor: Long? = null,
+    val emi: LoanInstallment? = null,
+    val cardBill: CardBill? = null,
+)
 
 /** The sheet's fields. [amount] is the typed text; [documentId] links a bill / receipt document. */
 data class QuickAddForm(
@@ -92,10 +121,10 @@ data class QuickAddForm(
     val createdAt: Instant = Instant.EPOCH,
     /** "Mark paid" (part B): the due this payment settles. */
     val due: DueToPay? = null,
-    /** An entry that pays a bill stays an expense: the kind can't be changed. */
+    /** An entry that pays a bill, a loan or a card keeps its kind. */
     val paysBill: Boolean = false,
-    /** An entry that pays back a loan keeps its link to it: without it the EMI would be unpaid. */
-    val paysLoan: Boolean = false,
+    /** An entry that pays back a loan or a card's bill keeps its link to it: without it that would be unpaid. */
+    val keepsDocument: Boolean = false,
 )
 
 enum class QuickAddError { AMOUNT, ACCOUNTS_MISSING, ACCOUNTS_SAME }
@@ -161,6 +190,7 @@ class QuickAddViewModel @Inject constructor(
     private val documentScanner: DocumentScanner,
     private val commitmentRepository: CommitmentRepository,
     private val loanRepository: LoanRepository,
+    private val cardBillRepository: CardBillRepository,
     private val dueChecker: MoneyDueChecker,
     private val paidWith: PaidWithChoices,
     personRepository: PersonRepository,
@@ -236,6 +266,7 @@ class QuickAddViewModel @Inject constructor(
                 // The bill was deleted meanwhile: nothing to pay.
                 dueForm(request.due) ?: return@launch
             } else if (existing != null) {
+                val paysCard = existing.documentId?.let { CardBills.isMarkedPayment(existing, it) } == true
                 QuickAddForm(
                     id = existing.id,
                     kind = existing.kind,
@@ -250,8 +281,8 @@ class QuickAddViewModel @Inject constructor(
                     documentId = existing.documentId,
                     documentTitle = existing.documentId?.let { documentRepository.getById(it) }?.title,
                     createdAt = existing.createdAt,
-                    paysBill = existing.commitmentId != null || existing.principalMinor != null,
-                    paysLoan = existing.principalMinor != null && existing.documentId != null,
+                    paysBill = existing.commitmentId != null || existing.principalMinor != null || paysCard,
+                    keepsDocument = paysCard || (existing.principalMinor != null && existing.documentId != null),
                 )
             } else {
                 val document = request.documentId?.let { documentRepository.getById(it) }
@@ -293,6 +324,7 @@ class QuickAddViewModel @Inject constructor(
 
     /** "Mark paid": the payment as the app would record it by itself, with the amount left open when it varies. */
     private suspend fun dueForm(ref: DueRef): QuickAddForm? {
+        if (ref.cardDocumentId != null && ref.statementDate != null) return cardBillForm(ref, ref.cardDocumentId, ref.statementDate)
         val emi = ref.loanDocumentId?.let { documentId ->
             loanRepository.getDuesUntil(ref.dueDate, LocalDate.now()).firstOrNull { it.loanDocumentId == documentId && it.dueDate == ref.dueDate }
                 ?: return null
@@ -314,6 +346,37 @@ class QuickAddViewModel @Inject constructor(
                 lastAmountMinor = if (emi == null) commitmentRepository.lastPayment(bill.id)?.amountMinor else null,
                 emi = emi?.emi,
             ),
+        )
+    }
+
+    /**
+     * A card's bill (part D): a transfer to the card, as its spending is recorded already, or an
+     * expense when the card counts the payment as spending (D142).
+     */
+    private suspend fun cardBillForm(ref: DueRef, cardDocumentId: Long, statementDate: LocalDate): QuickAddForm? {
+        val due = cardBillRepository.getBill(cardDocumentId, statementDate)?.takeIf { it.isOpen } ?: return null
+        val cardBill = due.cardBill ?: return null
+        val bill = due.commitment
+        val isSpending = cardBill.card.paymentIsSpending
+        val cardAccount = cardBillRepository.accountOf(cardDocumentId)
+        return QuickAddForm(
+            kind = if (isSpending) TransactionKind.EXPENSE else TransactionKind.TRANSFER,
+            amount = bill.fixedAmountMinor?.let { Money.toInput(it, bill.currencyCode) }.orEmpty(),
+            currencyCode = bill.currencyCode,
+            categoryId = if (isSpending) cardBillRepository.cardBillCategoryId() else null,
+            // A card isn't paid with itself.
+            accountId = listOfNotNull(
+                cardBillRepository.lastPaidFrom(cardDocumentId),
+                moneyRepository.lastUsedAccountId(TransactionKind.TRANSFER),
+                moneyRepository.lastUsedAccountId(TransactionKind.EXPENSE),
+                paidWith.firstPickable(),
+            ).firstOrNull { it != cardAccount },
+            toAccountId = cardAccount.takeIf { !isSpending },
+            date = LocalDate.now(),
+            personId = bill.personId,
+            note = bill.title,
+            documentId = cardDocumentId,
+            due = DueToPay(ref = ref, bill = bill, cardBill = cardBill),
         )
     }
 
@@ -527,7 +590,7 @@ class QuickAddViewModel @Inject constructor(
                         personId = form.personId,
                         documentId = documentId,
                         note = form.note.trim().ifEmpty { null },
-                        commitmentId = form.due?.ref?.takeIf { it.loanDocumentId == null }?.commitmentId,
+                        commitmentId = form.due?.ref?.takeIf { it.isCommitment }?.commitmentId,
                         dueDate = form.due?.ref?.dueDate,
                         principalMinor = interest?.let { amountMinor - it },
                         interestMinor = interest,

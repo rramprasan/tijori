@@ -48,7 +48,7 @@ data class MoneyAccount(
 }
 
 /**
- * A money category. [systemKey] marks one the app relies on ([EMI_KEY], [INSURANCE_KEY]); those
+ * A money category. [systemKey] marks one the app relies on ([EMI_KEY], [INSURANCE_KEY], [CARD_BILL_KEY]); those
  * can be renamed but not deleted. Names are unique per [kind], case-insensitive.
  */
 data class MoneyCategory(
@@ -68,6 +68,8 @@ data class MoneyCategory(
         const val EMI_KEY = "emi"
         /** Insurance premiums ("Track premium", Part B). */
         const val INSURANCE_KEY = "insurance"
+        /** Card bill payments counted as spending (Part D). Made when the first card is switched to it. */
+        const val CARD_BILL_KEY = "card_bill"
     }
 }
 
@@ -80,7 +82,8 @@ data class MoneyCategory(
  * @property documentId a linked receipt, bill or loan document.
  * @property commitmentId the bill or subscription this pays (part B), with [dueDate] the due it
  *   settles. Set when the payment is added; editing it later keeps both. An EMI payment has the
- *   loan as its [documentId], a [dueDate] and no commitment (part C).
+ *   loan as its [documentId], a [dueDate] and no commitment (part C). A card bill's payment has the
+ *   card as its [documentId] and no principal ([CardBills.isMarkedPayment], part D).
  * @property principalMinor how much of an EMI or prepayment paid back the loan; [interestMinor] is
  *   the rest of [amountMinor]. Both are null for everything else.
  */

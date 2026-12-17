@@ -115,6 +115,7 @@ fun MoneyScreen(
     viewModel: MoneyViewModel = hiltViewModel(),
     quickAdd: QuickAddViewModel = hiltViewModel(key = "money_quick_add"),
     billEditor: BillEditorViewModel = hiltViewModel(key = "money_bill_editor"),
+    statementSheet: CardStatementViewModel = hiltViewModel(key = "money_statement"),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -124,7 +125,10 @@ fun MoneyScreen(
             when (event) {
                 is MoneyEvent.DueSkipped -> {
                     val result = snackbarHostState.showSnackbar(
-                        message = resources.getString(R.string.money_due_skipped, event.due.commitment.title),
+                        message = resources.getString(
+                            if (event.due.needsAmount) R.string.card_bill_nothing_done else R.string.money_due_skipped,
+                            event.due.commitment.title,
+                        ),
                         kind = SnackbarKind.UNDO,
                         actionLabel = resources.getString(R.string.action_undo),
                         duration = SnackbarDuration.Long,
@@ -195,7 +199,8 @@ fun MoneyScreen(
                         onMarkPaid = { quickAdd.open(QuickAddRequest(due = it.toRef())) },
                         onSkip = viewModel::skip,
                         onEdit = { billEditor.edit(it.commitment.id) },
-                        onOpenLoan = onOpenDocument,
+                        onOpenDocument = onOpenDocument,
+                        onEditStatement = statementSheet::open,
                         onOpenBills = onOpenBills,
                     ),
                     onOpenLoan = onOpenDocument,
@@ -206,6 +211,7 @@ fun MoneyScreen(
     }
     QuickAddHost(quickAdd, onOpenDocument = onOpenDocument)
     BillEditorHost(billEditor, onOpenDocument = onOpenDocument)
+    CardStatementHost(statementSheet)
 }
 
 @Composable

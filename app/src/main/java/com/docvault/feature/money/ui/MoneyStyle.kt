@@ -47,6 +47,7 @@ object MoneyIcons {
         "bolt" to R.drawable.ic_money_bolt,
         "bag" to R.drawable.ic_money_bag,
         "bank" to R.drawable.ic_money_bank,
+        "credit_card" to R.drawable.ic_category_card,
         "repeat" to R.drawable.ic_money_repeat,
         "flight" to R.drawable.ic_money_flight,
         "gift" to R.drawable.ic_money_gift,
@@ -67,7 +68,7 @@ object MoneyIcons {
     /** Keys offered in the category editor, in display order. */
     val keys: List<String> = listOf(
         "cart", "restaurant", "home", "bolt", "car", "bag", "medical", "school", "shield", "bank",
-        "repeat", "flight", "gift", "wallet", "store", "percent", "undo", "receipt", "payments",
+        "credit_card", "repeat", "flight", "gift", "wallet", "store", "percent", "undo", "receipt", "payments",
         "phone_app", "build", "person", "favorite", "star", "place", "more",
     )
 

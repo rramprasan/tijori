@@ -88,6 +88,10 @@ import com.docvault.feature.money.domain.CommitmentFrequency
 import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.ui.BillEditorHost
 import com.docvault.feature.money.ui.BillEditorViewModel
+import com.docvault.feature.money.ui.CardMoneySection
+import com.docvault.feature.money.ui.CardMoneyViewModel
+import com.docvault.feature.money.ui.CardStatementHost
+import com.docvault.feature.money.ui.CardStatementViewModel
 import com.docvault.feature.money.ui.LoanDetailSection
 import com.docvault.feature.money.ui.LoanRow
 import com.docvault.feature.money.ui.LoanSectionActions
@@ -168,14 +172,18 @@ fun DocumentDetailScreen(
     onOpenDocument: (documentId: Long) -> Unit = {},
     onOpenLoanSchedule: (documentId: Long) -> Unit = {},
     loanViewModel: LoanViewModel = hiltViewModel(),
+    cardMoneyViewModel: CardMoneyViewModel = hiltViewModel(),
+    statementSheet: CardStatementViewModel = hiltViewModel(key = "card_statement"),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val moneyEnabled by viewModel.moneyEnabled.collectAsStateWithLifecycle()
     val payments by viewModel.payments.collectAsStateWithLifecycle()
     val documentBill by viewModel.documentBill.collectAsStateWithLifecycle()
     val loanState by loanViewModel.uiState.collectAsStateWithLifecycle()
-    LifecycleResumeEffect(loanViewModel) {
+    val cardMoney by cardMoneyViewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(loanViewModel, cardMoneyViewModel) {
         loanViewModel.refresh()
+        cardMoneyViewModel.refresh()
         onPauseOrDispose { }
     }
     val context = LocalContext.current
@@ -380,6 +388,18 @@ fun DocumentDetailScreen(
                 ),
                 onAddLoanDetails = { onEdit(current.details.document.id) },
                 onOpenLoan = onOpenDocument,
+                cardMoney = cardMoney?.let { money ->
+                    { sectionModifier ->
+                        CardMoneySection(
+                            state = money,
+                            onMarkPaid = { quickAdd.open(QuickAddRequest(due = it.toRef())) },
+                            onEditStatement = statementSheet::open,
+                            onEditCard = { onEdit(current.details.document.id) },
+                            onPaymentIsSpending = cardMoneyViewModel::setPaymentIsSpending,
+                            modifier = sectionModifier,
+                        )
+                    }
+                },
                 contentPadding = padding,
                 shareFirstAttachment = atTop,
             )
@@ -407,6 +427,7 @@ fun DocumentDetailScreen(
     QuickAddHost(quickAdd)
     BillEditorHost(billEditor)
     LoanSheetsHost(loanViewModel)
+    CardStatementHost(statementSheet)
 
     if (chooseShare && details != null) {
         DocVaultBottomSheet(
@@ -529,6 +550,7 @@ private fun DetailContent(
     loanActions: LoanSectionActions,
     onAddLoanDetails: () -> Unit,
     onOpenLoan: (Long) -> Unit,
+    cardMoney: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val document = details.document
     val today = LocalDate.now()
@@ -573,6 +595,9 @@ private fun DetailContent(
                 )
             }
         }
+
+        // Section 17 part D: a credit card's unbilled spending and its bills. Only while Money is on.
+        if (cardMoney != null) item(key = "card_money") { cardMoney(sideMargin) }
 
         // Section 17 part C: what is owed, the schedule and what can be done. Only while Money is on.
         if (loanState.loan != null) {

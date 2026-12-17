@@ -19,6 +19,9 @@ import com.docvault.feature.documents.domain.AttachmentImportResult
 import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentDetails
 import com.docvault.feature.documents.domain.DocumentRepository
+import com.docvault.feature.money.data.CardBillDao
+import com.docvault.feature.money.data.CardBillingEntity
+import com.docvault.feature.money.data.CardStatementEntity
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.LoanDao
 import com.docvault.feature.money.data.LoanDetailsEntity
@@ -64,6 +67,7 @@ class DocumentRepositoryImpl @Inject constructor(
     private val moneyTransactionDao: MoneyTransactionDao,
     private val commitmentDao: CommitmentDao,
     private val loanDao: LoanDao,
+    private val cardBillDao: CardBillDao,
 ) : DocumentRepository {
 
     /** Rows of documents deleted with Undo still possible, by document id (process memory only). */
@@ -80,6 +84,8 @@ class DocumentRepositoryImpl @Inject constructor(
         val commitmentIds: List<Long>,
         val loan: LoanDetailsEntity?,
         val loanEvents: List<LoanEventEntity>,
+        val cardBilling: CardBillingEntity?,
+        val cardStatements: List<CardStatementEntity>,
     )
 
     override fun observeAll(): Flow<List<Document>> = documentDao.observeAll().mapToDomain()
@@ -215,6 +221,8 @@ class DocumentRepositoryImpl @Inject constructor(
                 commitmentDao.idsByDocument(id),
                 loanDao.getByDocument(id),
                 loanDao.getEvents(id),
+                cardBillDao.getBilling(id),
+                cardBillDao.getStatements(id),
             )
             documentDao.deleteById(id)
             copy
@@ -251,6 +259,8 @@ class DocumentRepositoryImpl @Inject constructor(
                 snapshot.reminders.forEach { reminderDao.insert(it) }
                 // Section 13: the card details (sealed number included) come back as they were.
                 snapshot.card?.let { cardDao.upsert(it) }
+                snapshot.cardBilling?.let { cardBillDao.insertBilling(it) }
+                snapshot.cardStatements.forEach { cardBillDao.upsertStatement(it) }
                 // Section 17: so do the links from its "Paid with" label, money entries and bills.
                 snapshot.moneyLabelId?.let { moneyAccountDao.relinkCard(it, id) }
                 snapshot.transactionIds.forEach { moneyTransactionDao.relinkDocument(it, id) }

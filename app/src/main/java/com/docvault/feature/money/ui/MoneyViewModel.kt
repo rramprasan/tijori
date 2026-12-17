@@ -8,6 +8,7 @@ import com.docvault.core.util.Money
 import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.money.domain.AllDues
 import com.docvault.feature.money.domain.BillTotal
+import com.docvault.feature.money.domain.CardBillRepository
 import com.docvault.feature.money.domain.CategoryTotal
 import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.DueGroup
@@ -101,6 +102,7 @@ class MoneyViewModel @Inject constructor(
     private val moneyRepository: MoneyRepository,
     private val settingsRepository: SettingsRepository,
     private val commitmentRepository: CommitmentRepository,
+    private val cardBillRepository: CardBillRepository,
     private val dueChecker: MoneyDueChecker,
     allDues: AllDues,
     loanRepository: LoanRepository,
@@ -202,10 +204,15 @@ class MoneyViewModel @Inject constructor(
         viewModelScope.launch { dueChecker.refresh() }
     }
 
-    /** "Skip this time". */
+    /** "Skip this time", or "Nothing to pay" for a new card statement. */
     fun skip(due: MoneyDue) {
         viewModelScope.launch {
-            commitmentRepository.skipDue(due.commitment.id, due.dueDate)
+            val bill = due.cardBill
+            if (bill != null) {
+                cardBillRepository.settle(bill.card.documentId, bill.statementDate, bill.dueDate)
+            } else {
+                commitmentRepository.skipDue(due.commitment.id, due.dueDate)
+            }
             dueChecker.refresh()
             _events.send(MoneyEvent.DueSkipped(due))
         }
@@ -213,7 +220,12 @@ class MoneyViewModel @Inject constructor(
 
     fun undoSkip(due: MoneyDue) {
         viewModelScope.launch {
-            commitmentRepository.unskipDue(due.commitment.id, due.dueDate)
+            val bill = due.cardBill
+            if (bill != null) {
+                cardBillRepository.reopen(bill.card.documentId, bill.statementDate)
+            } else {
+                commitmentRepository.unskipDue(due.commitment.id, due.dueDate)
+            }
             dueChecker.refresh()
         }
     }

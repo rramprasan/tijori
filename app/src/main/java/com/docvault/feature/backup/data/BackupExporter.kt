@@ -21,6 +21,9 @@ import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentDao
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.documents.data.toDomain
+import com.docvault.feature.money.data.CardBillDao
+import com.docvault.feature.money.data.CardBillingEntity
+import com.docvault.feature.money.data.CardStatementEntity
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.CommitmentSkipEntity
@@ -76,6 +79,7 @@ class BackupExporter @Inject constructor(
     private val moneyTransactionDao: MoneyTransactionDao,
     private val commitmentDao: CommitmentDao,
     private val loanDao: LoanDao,
+    private val cardBillDao: CardBillDao,
     private val fileStore: FileStore,
     private val cipher: BackupCipher,
 ) {
@@ -136,6 +140,8 @@ class BackupExporter @Inject constructor(
                 commitmentSkips = commitmentDao.getAllSkips(),
                 loans = loanDao.getAll(),
                 loanEvents = loanDao.getAllEvents(),
+                cardBilling = cardBillDao.getAllBilling(),
+                cardStatements = cardBillDao.getAllStatements(),
             )
         }
         val databaseVersion = database.openHelper.readableDatabase.version
@@ -166,6 +172,8 @@ class BackupExporter @Inject constructor(
         )
         val skippedDues = snapshot.commitmentSkips.groupBy({ it.commitmentId }, { it.dueDate })
         val loanEvents = snapshot.loanEvents.groupBy { it.loanDocumentId }
+        val cardBilling = snapshot.cardBilling.associateBy { it.cardDocumentId }
+        val cardStatements = snapshot.cardStatements.groupBy { it.cardDocumentId }
         val data = BackupData(
             categories = snapshot.categories.map { it.toBackup() },
             people = snapshot.people.map { it.toBackup() },
@@ -173,7 +181,9 @@ class BackupExporter @Inject constructor(
             attachments = present.map { it.toBackup(entryNames.getValue(it.id)) },
             reminders = snapshot.reminders.map { it.toBackup() },
             // The JSON holds plain digits only inside the encrypted zip (password backups).
-            cards = snapshot.cards.map { it.toBackup(cardNumbers[it.documentId]) },
+            cards = snapshot.cards.map {
+                it.toBackup(cardNumbers[it.documentId], cardBilling[it.documentId], cardStatements[it.documentId].orEmpty())
+            },
             moneyAccounts = snapshot.moneyAccounts.map { it.toBackup() },
             moneyCategories = snapshot.moneyCategories.map { it.toBackup() },
             moneyTransactions = snapshot.moneyTransactions.map { it.toBackup() },
@@ -286,6 +296,8 @@ class BackupExporter @Inject constructor(
         val commitmentSkips: List<CommitmentSkipEntity>,
         val loans: List<LoanDetailsEntity>,
         val loanEvents: List<LoanEventEntity>,
+        val cardBilling: List<CardBillingEntity>,
+        val cardStatements: List<CardStatementEntity>,
     )
 
     private companion object {

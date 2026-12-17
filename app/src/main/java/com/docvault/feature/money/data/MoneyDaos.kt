@@ -298,9 +298,82 @@ interface LoanDao {
     suspend fun deleteEventById(id: Long)
 }
 
+@Dao
+interface CardBillDao {
+
+    /** Every credit card: only those have bills. */
+    @Query(
+        """
+        SELECT c.documentId AS documentId, d.title AS title, c.statementDay AS statementDay, c.dueDay AS dueDay,
+            a.id AS accountId, d.personId AS personId, p.name AS personName,
+            b.trackedFrom AS trackedFrom, b.paymentIsSpending AS paymentIsSpending
+        FROM card_details c
+        JOIN documents d ON d.id = c.documentId
+        LEFT JOIN people p ON p.id = d.personId
+        LEFT JOIN money_accounts a ON a.cardDocumentId = c.documentId
+        LEFT JOIN card_billing b ON b.cardDocumentId = c.documentId
+        WHERE c.cardType = 'CREDIT'
+        ORDER BY d.title COLLATE NOCASE, c.documentId
+        """,
+    )
+    fun observeCards(): Flow<List<BilledCardRow>>
+
+    @Query("SELECT * FROM card_statements ORDER BY cardDocumentId, statementDate")
+    fun observeStatements(): Flow<List<CardStatementEntity>>
+
+    @Query("SELECT * FROM card_statements ORDER BY cardDocumentId, statementDate")
+    suspend fun getAllStatements(): List<CardStatementEntity>
+
+    @Query("SELECT * FROM card_statements WHERE cardDocumentId = :documentId ORDER BY statementDate")
+    suspend fun getStatements(documentId: Long): List<CardStatementEntity>
+
+    @Query("SELECT * FROM card_statements WHERE cardDocumentId = :documentId AND statementDate = :date")
+    suspend fun getStatement(documentId: Long, date: LocalDate): CardStatementEntity?
+
+    @Query("SELECT COUNT(*) FROM card_statements WHERE currencyCode = :currencyCode")
+    suspend fun countByCurrency(currencyCode: String): Int
+
+    @Query("SELECT * FROM card_statements WHERE currencyCode = :currencyCode")
+    suspend fun getByCurrency(currencyCode: String): List<CardStatementEntity>
+
+    @Upsert
+    suspend fun upsertStatement(statement: CardStatementEntity)
+
+    @Query("DELETE FROM card_statements WHERE cardDocumentId = :documentId AND statementDate = :date")
+    suspend fun deleteStatement(documentId: Long, date: LocalDate)
+
+    @Query("SELECT * FROM card_billing ORDER BY cardDocumentId")
+    suspend fun getAllBilling(): List<CardBillingEntity>
+
+    @Query("SELECT * FROM card_billing WHERE cardDocumentId = :documentId")
+    suspend fun getBilling(documentId: Long): CardBillingEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertBilling(billing: CardBillingEntity)
+
+    @Query("UPDATE card_billing SET paymentIsSpending = :on WHERE cardDocumentId = :documentId")
+    suspend fun setPaymentIsSpending(documentId: Long, on: Boolean)
+
+    /** Cards that could have bills and aren't followed yet. */
+    @Query(
+        """
+        SELECT documentId FROM card_details
+        WHERE cardType = 'CREDIT' AND statementDay IS NOT NULL AND dueDay IS NOT NULL
+            AND documentId NOT IN (SELECT cardDocumentId FROM card_billing)
+        """,
+    )
+    suspend fun getUnfollowed(): List<Long>
+}
+
 /** An EMI's payment has the loan's document, the due it settles and how it splits, but no commitment. */
 private const val IS_EMI_PAYMENT =
     "commitmentId IS NULL AND documentId IS NOT NULL AND dueDate IS NOT NULL AND principalMinor IS NOT NULL"
+
+/** What can have paid a card's bill: "Mark paid", or any transfer to a card's label (CardBills sorts them out). */
+private const val MAY_PAY_CARD =
+    "(commitmentId IS NULL AND dueDate IS NOT NULL AND principalMinor IS NULL AND kind != 'INCOME' " +
+        "AND documentId IN (SELECT documentId FROM card_details)) " +
+        "OR (kind = 'TRANSFER' AND toAccountId IN (SELECT id FROM money_accounts WHERE cardDocumentId IS NOT NULL))"
 
 @Dao
 interface MoneyTransactionDao {
@@ -385,6 +458,23 @@ interface MoneyTransactionDao {
     @Query("SELECT * FROM money_transactions WHERE $IS_EMI_PAYMENT")
     suspend fun getEmiPayments(): List<MoneyTransactionEntity>
 
+    /** The payments of card bills (part D). */
+    @Query("SELECT * FROM money_transactions WHERE $MAY_PAY_CARD")
+    fun observeCardPayments(): Flow<List<MoneyTransactionEntity>>
+
+    /**
+     * What was spent with a card's label after [after] up to [until]: expenses and transfers out of
+     * it (cash taken with the card), less refunds. What was paid to the card isn't part of it.
+     */
+    @Query(
+        """
+        SELECT COALESCE(SUM(CASE WHEN t.kind = 'INCOME' THEN -t.amountMinor ELSE t.amountMinor END), 0)
+        FROM money_transactions t JOIN money_accounts a ON a.id = t.accountId
+        WHERE a.cardDocumentId = :cardDocumentId AND t.currencyCode = :currencyCode AND t.date > :after AND t.date <= :until
+        """,
+    )
+    fun observeCardSpending(cardDocumentId: Long, currencyCode: String, after: LocalDate, until: LocalDate): Flow<Long>
+
     /** Payments that went to a loan outside its EMIs, newest first: prepayments and what closing it cost. */
     @Query(
         """
@@ -402,6 +492,10 @@ interface MoneyTransactionDao {
         """,
     )
     suspend fun lastDuePayment(commitmentId: Long): MoneyTransactionEntity?
+
+    /** Before a commitment is deleted: a due without one would be taken for a card bill's (part D). */
+    @Query("UPDATE money_transactions SET dueDate = NULL WHERE commitmentId = :commitmentId")
+    suspend fun clearDueDates(commitmentId: Long)
 
     /** Restore (merge): a payment whose commitment was deleted here and came back with the backup. */
     @Query("UPDATE money_transactions SET commitmentId = :commitmentId, dueDate = :dueDate WHERE id = :id AND commitmentId IS NULL")

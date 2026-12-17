@@ -26,6 +26,7 @@ import com.docvault.feature.documents.data.AttachmentDao
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentDao
 import com.docvault.feature.documents.data.DocumentEntity
+import com.docvault.feature.money.data.CardBillDao
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.CommitmentSkipEntity
@@ -106,6 +107,7 @@ class BackupImporter @Inject constructor(
     private val moneyTransactionDao: MoneyTransactionDao,
     private val commitmentDao: CommitmentDao,
     private val loanDao: LoanDao,
+    private val cardBillDao: CardBillDao,
     private val cardRepository: CardRepository,
     private val cardCipher: CardNumberCipher,
     private val reminderScheduler: ReminderScheduler,
@@ -298,7 +300,7 @@ class BackupImporter @Inject constructor(
                     commitmentDao.deleteAll() // Skipped dues go by cascade.
                     moneyAccountDao.deleteAll()
                     moneyCategoryDao.deleteAll()
-                    documentDao.deleteAll() // Attachments, reminders, cards and loans go by cascade.
+                    documentDao.deleteAll() // Attachments, reminders, cards (with their statements) and loans go by cascade.
                     categoryDao.deleteCustom()
                     personDao.deleteAll()
                 }
@@ -400,6 +402,7 @@ class BackupImporter @Inject constructor(
                     restoreBillReminder(documentId, entity.dueDay, billReminders[documentId], today)
                 }
 
+                val cardBills = restoreCardBills(data.cards, documentIds, duplicateIds)
                 val money = restoreMoney(data, mode, people, documentIds, duplicateIds)
 
                 BackupResult(
@@ -411,6 +414,7 @@ class BackupImporter @Inject constructor(
                     transactions = money.transactions,
                     commitments = money.commitments,
                     loans = money.loans,
+                    cardStatements = cardBills,
                 )
             }
         } catch (e: Throwable) {
@@ -735,8 +739,8 @@ class BackupImporter @Inject constructor(
                     } else {
                         (nextSort[kind] ?: (moneyCategoryDao.maxSortOrder(kind) + 1)).also { nextSort[kind] = it + 1 }
                     },
-                    // In a merge the system categories are here already.
-                    systemKey = category.systemKey?.takeIf { replace && moneyCategoryDao.getBySystemKey(it) == null },
+                    // In a merge the seeded ones are here already; "card_bill" comes with the first card that uses it.
+                    systemKey = category.systemKey?.takeIf { moneyCategoryDao.getBySystemKey(it) == null },
                 ),
             )
             categoryIds[category.id] = id
@@ -784,7 +788,8 @@ class BackupImporter @Inject constructor(
 
         // Transactions
         val loans = loanDao.getAll().mapTo(HashSet()) { it.documentId }
-        val loansBack = restored.values.filterTo(HashSet()) { it in loans }
+        val cards = cardDao.getAll().mapTo(HashSet()) { it.documentId }
+        val loansAndCardsBack = restored.values.filterTo(HashSet()) { it in loans || it in cards }
         val categoryNames = moneyCategoryDao.getAll().associate { it.id to it.name }
         var added = 0
         for (transaction in data.moneyTransactions) {
@@ -806,8 +811,8 @@ class BackupImporter @Inject constructor(
                 if (entity.commitmentId != null && entity.dueDate != null) {
                     moneyTransactionDao.relinkCommitment(here, entity.commitmentId, entity.dueDate)
                 }
-                // Likewise a loan that came back.
-                if (entity.documentId != null && entity.documentId in loansBack) {
+                // Likewise a loan or a card that came back.
+                if (entity.documentId != null && entity.documentId in loansAndCardsBack) {
                     moneyTransactionDao.relinkDocument(here, entity.documentId)
                 }
                 continue
@@ -914,6 +919,27 @@ class BackupImporter @Inject constructor(
             leaveOut { a, b -> a.createdAt == b.createdAt }
             leaveOut { a, b -> LoanEventKey.of(a) == LoanEventKey.of(b) }
             events.forEach { loanDao.insertEvent(it) }
+        }
+        return added
+    }
+
+    /**
+     * Card bills (format 7) follow their card. When the card was already here, what this phone knows
+     * stays, and only statements of months it doesn't have are added. Returns how many were added.
+     */
+    private suspend fun restoreCardBills(backup: List<BackupCard>, restored: Map<Long, Long>, duplicates: Map<Long, Long>): Int {
+        var added = 0
+        for (card in backup) {
+            val documentId = restored[card.documentId] ?: duplicates[card.documentId] ?: continue
+            if (cardDao.getByDocument(documentId) == null) continue
+            parseOrDamaged { card.toBillingOrNull(documentId) }?.let { cardBillDao.insertBilling(it) }
+            val months = cardBillDao.getStatements(documentId).mapTo(HashSet()) { YearMonth.from(it.statementDate) }
+            for (statement in card.statements) {
+                val entity = parseOrDamaged { statement.toEntityOrNull(documentId) } ?: continue
+                if (!months.add(YearMonth.from(entity.statementDate))) continue
+                cardBillDao.upsertStatement(entity)
+                added++
+            }
         }
         return added
     }

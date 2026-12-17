@@ -10,6 +10,8 @@ import com.docvault.feature.cards.domain.CardType
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentEntity
+import com.docvault.feature.money.data.CardBillingEntity
+import com.docvault.feature.money.data.CardStatementEntity
 import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.LoanDetailsEntity
 import com.docvault.feature.money.data.LoanEventEntity
@@ -56,9 +58,10 @@ internal object BackupFormat {
      *    section 17 part B).
      * 6: loans (`loans`, the "loans" `BackupCategory.systemKey`, `BackupMoneyTransaction.principal`
      *    and `.interest`; section 17 part C).
-     * Versions 1 to 5 still restore.
+     * 7: card bills (`BackupCard.statements`, `.billsTrackedFrom` and `.billPaymentIsSpending`; section 17 part D).
+     * Versions 1 to 6 still restore.
      */
-    const val FORMAT_VERSION = 6
+    const val FORMAT_VERSION = 7
 
     const val MANIFEST_ENTRY = "manifest.json"
     const val DATA_ENTRY = "data.json"
@@ -211,6 +214,22 @@ internal data class BackupCard(
     /** Minor units, currency = the document's (D6). */
     val creditLimit: Long? = null,
     val helplinePhone: String? = null,
+    /** What Money knows about a credit card's bills (format 7); null = Money doesn't follow the card. */
+    val billsTrackedFrom: String? = null,
+    val billPaymentIsSpending: Boolean = false,
+    val statements: List<BackupCardStatement> = emptyList(),
+)
+
+/** A credit card statement the user typed the amount of (format 7). */
+@Serializable
+internal data class BackupCardStatement(
+    val date: String,
+    val dueDate: String,
+    /** Minor units (D6); 0 = nothing to pay. */
+    val amount: Long,
+    val currency: String,
+    val isSettled: Boolean = false,
+    val createdAt: String,
 )
 
 /** A "Paid with" label (format 4). [cardDocumentId] is the card's backup document id. */
@@ -233,7 +252,7 @@ internal data class BackupMoneyCategory(
     val iconKey: String,
     val colorHex: String,
     val sortOrder: Int = 0,
-    /** "emi", "insurance": categories the app relies on (section 17). */
+    /** "emi", "insurance", "card_bill" (format 7): categories the app relies on (section 17). */
     val systemKey: String? = null,
 )
 
@@ -375,7 +394,11 @@ internal fun ReminderEntity.toBackup() = BackupReminder(
 )
 
 /** [number] is the full number for a password backup, else null (only the last 4 are kept). */
-internal fun CardDetailsEntity.toBackup(number: CharArray?) = BackupCard(
+internal fun CardDetailsEntity.toBackup(
+    number: CharArray?,
+    billing: CardBillingEntity?,
+    statements: List<CardStatementEntity>,
+) = BackupCard(
     documentId = documentId,
     cardType = cardType.name,
     network = network.name,
@@ -388,6 +411,18 @@ internal fun CardDetailsEntity.toBackup(number: CharArray?) = BackupCard(
     dueDay = dueDay,
     creditLimit = creditLimit,
     helplinePhone = helplinePhone,
+    billsTrackedFrom = billing?.trackedFrom?.toString(),
+    billPaymentIsSpending = billing?.paymentIsSpending == true,
+    statements = statements.map {
+        BackupCardStatement(
+            date = it.statementDate.toString(),
+            dueDate = it.dueDate.toString(),
+            amount = it.amountMinor,
+            currency = it.currencyCode,
+            isSettled = it.isSettled,
+            createdAt = it.createdAt.toString(),
+        )
+    },
 )
 
 // --- Backup -> entities (ids and paths are filled in by the importer) ---
@@ -446,6 +481,18 @@ internal fun BackupCard.toEntity(documentId: Long, numberSealed: ByteArray?): Ca
         creditLimit = creditLimit,
         helplinePhone = helplinePhone,
     )
+}
+
+internal fun BackupCard.toBillingOrNull(documentId: Long): CardBillingEntity? =
+    billsTrackedFrom?.let { CardBillingEntity(documentId, LocalDate.parse(it), billPaymentIsSpending) }
+
+/** Null for a currency this version doesn't know (skipped rather than failing the restore). */
+internal fun BackupCardStatement.toEntityOrNull(cardDocumentId: Long): CardStatementEntity? {
+    val currency = Money.currencyOrNull(currency)?.currencyCode ?: return null
+    val date = LocalDate.parse(date)
+    val dueDate = LocalDate.parse(dueDate)
+    require(amount >= 0 && dueDate > date) { "Bad card statement" }
+    return CardStatementEntity(cardDocumentId, date, dueDate, amount, currency, isSettled, Instant.parse(createdAt))
 }
 
 // --- Money (format 4, section 17) ---
@@ -568,7 +615,8 @@ internal fun BackupMoneyTransaction.toEntityOrNull(
         createdAt = Instant.parse(createdAt),
         updatedAt = Instant.parse(updatedAt),
         commitmentId = commitmentId.takeIf { dueDate != null },
-        dueDate = dueDate?.let(LocalDate::parse),
+        // A bill that couldn't be kept takes the due with it.
+        dueDate = dueDate?.takeIf { this.commitmentId == null || commitmentId != null }?.let(LocalDate::parse),
         principalMinor = principal.takeIf { splits },
         interestMinor = interest.takeIf { splits },
     )

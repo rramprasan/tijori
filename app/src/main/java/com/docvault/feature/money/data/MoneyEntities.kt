@@ -6,6 +6,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.docvault.feature.cards.data.CardDetailsEntity
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.CommitmentFrequency
@@ -231,6 +232,55 @@ data class LoanEventEntity(
 )
 
 /**
+ * What Money keeps about a credit card for its bills (section 17 part D, Room v8). A card without a
+ * row isn't followed yet. Goes with its card details.
+ */
+@Entity(
+    tableName = "card_billing",
+    foreignKeys = [
+        ForeignKey(
+            entity = CardDetailsEntity::class,
+            parentColumns = ["documentId"],
+            childColumns = ["cardDocumentId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class CardBillingEntity(
+    @PrimaryKey val cardDocumentId: Long,
+    /** A statement that was due before this day is never asked for. */
+    val trackedFrom: LocalDate,
+    /** "Count the bill payment as spending" (D142). */
+    val paymentIsSpending: Boolean = false,
+)
+
+/** A credit card statement the user typed the amount of (part D, Room v8). Goes with its card details. */
+@Entity(
+    tableName = "card_statements",
+    primaryKeys = ["cardDocumentId", "statementDate"],
+    foreignKeys = [
+        ForeignKey(
+            entity = CardDetailsEntity::class,
+            parentColumns = ["documentId"],
+            childColumns = ["cardDocumentId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class CardStatementEntity(
+    val cardDocumentId: Long,
+    val statementDate: LocalDate,
+    val dueDate: LocalDate,
+    /** Minor units (D6); 0 = nothing to pay. */
+    val amountMinor: Long,
+    /** ISO 4217, as for commitments (D166). */
+    val currencyCode: String,
+    /** "Nothing to pay" or "Skip this time". */
+    val isSettled: Boolean,
+    val createdAt: Instant,
+)
+
+/**
  * One income, expense or transfer. Every link is `ON DELETE SET NULL`: deleting a category, a
  * label, a family member, a document or a commitment never deletes money records.
  */
@@ -344,6 +394,19 @@ data class LoanRow(
     val categoryName: String?,
     val categoryIconKey: String?,
     val categoryColorHex: String?,
+)
+
+/** Query result: a credit card with what its document, its "Paid with" label and Money say. */
+data class BilledCardRow(
+    val documentId: Long,
+    val title: String,
+    val statementDay: Int?,
+    val dueDay: Int?,
+    val accountId: Long?,
+    val personId: Long?,
+    val personName: String?,
+    val trackedFrom: LocalDate?,
+    val paymentIsSpending: Boolean?,
 )
 
 data class MoneyAccountWithCount(

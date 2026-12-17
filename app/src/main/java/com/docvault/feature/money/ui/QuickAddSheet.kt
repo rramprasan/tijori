@@ -294,7 +294,7 @@ private fun QuickAddForm(
         verticalArrangement = Arrangement.spacedBy(Dimens.space12),
     ) {
         if (due != null) DueHeader(due, edge)
-        // Expense · Income · Transfer; a bill's payment is always an expense.
+        // Expense · Income · Transfer; a bill's payment has only one.
         if (due == null && !form.paysBill) BoxWithConstraints(edge.fillMaxWidth()) {
             val kinds = listOf(TransactionKind.EXPENSE, TransactionKind.INCOME, TransactionKind.TRANSFER)
             // Three labels share the width: without room for the check the fill marks the choice,
@@ -317,6 +317,9 @@ private fun QuickAddForm(
         val amountError = stringResource(R.string.money_amount_error).takeIf { QuickAddError.AMOUNT in state.errors }
         val lastAmount = due?.lastAmountMinor?.takeIf { due.bill.isVariable }
             ?.let { stringResource(R.string.money_last_time, MoneyText.amount(it, form.currencyCode)) }
+            ?: due?.cardBill?.let { stringResource(R.string.card_pay_part_hint) }
+        // A card's bill isn't paid with the card itself.
+        val paidWith = due?.ref?.cardDocumentId?.let { card -> state.paidWith.filter { it.cardDocumentId != card } } ?: state.paidWith
         val symbol = remember(form.currencyCode) { Money.currencyOrNull(form.currencyCode)?.symbol ?: form.currencyCode }
         OutlinedTextField(
             value = form.amount,
@@ -336,23 +339,27 @@ private fun QuickAddForm(
 
         if (form.kind == TransactionKind.TRANSFER) {
             AccountChips(
-                title = stringResource(R.string.money_transfer_from),
-                paidWith = state.paidWith,
+                title = stringResource(if (due != null) R.string.money_paid_with else R.string.money_transfer_from),
+                paidWith = paidWith,
                 selectedId = form.accountId,
                 onPick = { viewModel.pickAccount(it) },
                 onAdd = { viewModel.startAddAccount() },
                 contentPadding = chipsPadding,
             )
-            AccountChips(
-                title = stringResource(R.string.money_transfer_to),
-                paidWith = state.paidWith,
-                selectedId = form.toAccountId,
-                onPick = { viewModel.pickAccount(it, to = true) },
-                onAdd = { viewModel.startAddAccount(forTransferTo = true) },
-                contentPadding = chipsPadding,
-            )
+            // "Mark paid" goes to the card named above.
+            if (due == null) {
+                AccountChips(
+                    title = stringResource(R.string.money_transfer_to),
+                    paidWith = state.paidWith,
+                    selectedId = form.toAccountId,
+                    onPick = { viewModel.pickAccount(it, to = true) },
+                    onAdd = { viewModel.startAddAccount(forTransferTo = true) },
+                    contentPadding = chipsPadding,
+                )
+            }
             val accountsError = when {
-                QuickAddError.ACCOUNTS_MISSING in state.errors -> R.string.money_transfer_error_missing
+                QuickAddError.ACCOUNTS_MISSING in state.errors ->
+                    if (due != null) R.string.card_pay_error_from else R.string.money_transfer_error_missing
                 QuickAddError.ACCOUNTS_SAME in state.errors -> R.string.money_transfer_error_same
                 else -> null
             }
@@ -375,7 +382,7 @@ private fun QuickAddForm(
             }
             AccountChips(
                 title = stringResource(if (form.kind == TransactionKind.INCOME) R.string.money_received_in else R.string.money_paid_with),
-                paidWith = state.paidWith,
+                paidWith = paidWith,
                 selectedId = form.accountId,
                 onPick = { viewModel.pickAccount(it) },
                 onAdd = { viewModel.startAddAccount() },
@@ -406,8 +413,8 @@ private fun QuickAddForm(
             )
         }
 
-        // An EMI's entry is linked to its loan, so it has no place for a receipt.
-        if (due?.emi == null) {
+        // An EMI's entry is linked to its loan and a card bill's to its card: no place for a receipt.
+        if (due?.emi == null && due?.cardBill == null) {
             ReceiptSection(
                 state = state,
                 viewModel = viewModel,
@@ -460,6 +467,13 @@ private fun DueHeader(due: DueToPay, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            due.cardBill?.let { bill ->
+                Text(
+                    stringResource(if (bill.card.paymentIsSpending) R.string.card_pay_as_spending else R.string.card_pay_as_transfer),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             due.emi?.let { emi ->
                 Text(
                     loanSplitText(emi.principalMinor, emi.interestMinor, due.bill.currencyCode),
@@ -665,7 +679,7 @@ private fun ReceiptSection(
             title = form.documentTitle ?: stringResource(R.string.money_receipt_title_plain),
             supporting = stringResource(R.string.money_linked_document),
             onOpen = { onOpenDocument(linkedId) },
-            onRemove = if (form.paysLoan) null else viewModel::unlinkDocument,
+            onRemove = if (form.keepsDocument) null else viewModel::unlinkDocument,
             removeLabel = stringResource(R.string.money_unlink_document),
             modifier = modifier,
         )

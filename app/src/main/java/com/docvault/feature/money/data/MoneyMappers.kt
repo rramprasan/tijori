@@ -1,5 +1,7 @@
 package com.docvault.feature.money.data
 
+import com.docvault.feature.money.domain.BilledCard
+import com.docvault.feature.money.domain.CardStatement
 import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.money.domain.Loan
 import com.docvault.feature.money.domain.LoanEvent
@@ -188,6 +190,28 @@ fun Loan.toEntity() = LoanDetailsEntity(
     remindDaysBefore = remindDaysBefore,
     autoRecordedThrough = autoRecordedThrough,
     remindedOn = remindedOn,
+)
+
+fun BilledCardRow.toDomain() = BilledCard(
+    documentId = documentId,
+    title = title,
+    statementDay = statementDay,
+    dueDay = dueDay,
+    accountId = accountId,
+    personId = personId,
+    personName = personName,
+    trackedFrom = trackedFrom,
+    paymentIsSpending = paymentIsSpending == true,
+)
+
+fun CardStatementEntity.toDomain() = CardStatement(
+    cardDocumentId = cardDocumentId,
+    date = statementDate,
+    dueDate = dueDate,
+    amountMinor = amountMinor,
+    currencyCode = currencyCode,
+    isSettled = isSettled,
+    createdAt = createdAt,
 )
 
 fun LoanEventEntity.toDomain() = LoanEvent(

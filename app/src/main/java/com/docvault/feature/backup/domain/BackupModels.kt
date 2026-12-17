@@ -78,6 +78,8 @@ data class BackupResult(
     val commitments: Int = 0,
     /** Loans written or restored (section 17 part C). */
     val loans: Int = 0,
+    /** Card statements restored (section 17 part D). Not shown: they come with their cards. */
+    val cardStatements: Int = 0,
 )
 
 /** A backup or restore running in the background (or just finished). */

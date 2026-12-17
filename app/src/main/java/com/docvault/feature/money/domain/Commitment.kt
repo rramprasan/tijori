@@ -96,6 +96,8 @@ enum class DueStatus {
 /**
  * One due of a [commitment], or an EMI of a loan (part C): then [commitment] is the loan seen as a
  * bill, with the amount of this EMI and an id below 0 ([MoneyDues.loanBillId]), and [emi] is set.
+ * A credit card's bill (part D) is the same with [cardBill]: its amount is what is left to pay, or
+ * unknown until the user types it ([needsAmount]).
  * @property payment the transaction that settles it (the latest, if there are several); only when [DueStatus.PAID].
  */
 data class MoneyDue(
@@ -104,9 +106,16 @@ data class MoneyDue(
     val status: DueStatus,
     val payment: MoneyTransaction? = null,
     val emi: LoanInstallment? = null,
+    val cardBill: CardBill? = null,
 ) {
     /** The loan's document when this is an EMI, else null. */
     val loanDocumentId: Long? get() = commitment.documentId.takeIf { emi != null }
+
+    /** The card's document when this is its bill, else null. */
+    val cardDocumentId: Long? get() = cardBill?.card?.documentId
+
+    /** A card statement that is out, and the app doesn't know its amount. */
+    val needsAmount: Boolean get() = cardBill?.needsAmount == true
 
     /** Still waits for the user to pay it or skip it. */
     val isOpen: Boolean get() = status == DueStatus.DUE || status == DueStatus.OVERDUE
@@ -124,6 +133,9 @@ data class MoneyDue(
 /** The parts of the Money tab's Due list, in order (D172). */
 enum class DueGroup {
     OVERDUE,
+
+    /** Card statements that are out and whose amount isn't typed yet (part D). */
+    NEW_STATEMENT,
 
     /** Today and the six days after it, also into the next month. */
     THIS_WEEK,

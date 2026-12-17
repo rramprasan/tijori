@@ -51,6 +51,8 @@ import com.docvault.core.designsystem.ThemePreviews
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.designsystem.urgencyColors
 import com.docvault.feature.documents.domain.ExpiryUrgency
+import com.docvault.feature.money.domain.BilledCard
+import com.docvault.feature.money.domain.CardBill
 import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.money.domain.DueGroup
 import com.docvault.feature.money.domain.DueStatus
@@ -68,7 +70,10 @@ class DueActions(
     val onMarkPaid: (MoneyDue) -> Unit,
     val onSkip: (MoneyDue) -> Unit,
     val onEdit: (MoneyDue) -> Unit,
-    val onOpenLoan: (documentId: Long) -> Unit,
+    /** The page of the loan or card it is about. */
+    val onOpenDocument: (documentId: Long) -> Unit,
+    /** Types or changes the amount of a card's statement (part D). */
+    val onEditStatement: (CardBill) -> Unit,
     val onOpenBills: () -> Unit,
 )
 
@@ -113,7 +118,7 @@ fun LazyListScope.dueList(
             )
         }
         shown.forEachIndexed { index, due ->
-            item(key = "due_${due.commitment.id}_${due.dueDate}") {
+            item(key = "due_${due.commitment.id}_${due.cardBill?.statementDate ?: due.dueDate}") {
                 DueRow(due = due, today = today, divider = index > 0, actions = actions, modifier = modifier.animateItem())
             }
         }
@@ -131,6 +136,7 @@ fun LazyListScope.dueList(
 @StringRes
 private fun DueGroup.labelRes(): Int = when (this) {
     DueGroup.OVERDUE -> R.string.money_due_group_overdue
+    DueGroup.NEW_STATEMENT -> R.string.money_due_group_statement
     DueGroup.THIS_WEEK -> R.string.money_due_group_week
     DueGroup.LATER_THIS_MONTH -> R.string.money_due_group_month
     DueGroup.COMING_UP -> R.string.money_due_group_coming
@@ -161,14 +167,23 @@ fun billAmount(bill: Commitment): String =
 
 /**
  * One due: the bill or loan, amount · when · person, Mark paid, and a menu with Skip this time and Edit
- * bill. An auto-debit records itself, so it has only the menu.
+ * bill. An auto-debit records itself, so it has only the menu. A card statement that is new asks for
+ * its amount instead (part D).
  */
 @Composable
 private fun DueRow(due: MoneyDue, today: LocalDate, divider: Boolean, actions: DueActions, modifier: Modifier = Modifier) {
     val bill = due.commitment
     val overdueColor = urgencyColors(ExpiryUrgency.EXPIRED).accent
     val whenText = dueWhen(due, today)
-    val amount = billAmount(bill)
+    val cardBill = due.cardBill
+    val amount = when {
+        cardBill == null -> billAmount(bill)
+        // Under "New card statement" the date is enough; an overdue one is among other dues.
+        cardBill.needsAmount -> stringResource(R.string.card_bill_statement_of, MoneyText.day(cardBill.statementDate, today))
+            .takeIf { due.status == DueStatus.OVERDUE }
+        cardBill.paidMinor > 0 -> stringResource(R.string.card_bill_left, billAmount(bill))
+        else -> billAmount(bill)
+    }
     val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
     Column(modifier.fillMaxWidth()) {
         if (divider) HorizontalDivider(thickness = Dimens.hairline, color = MaterialTheme.colorScheme.outlineVariant)
@@ -182,8 +197,7 @@ private fun DueRow(due: MoneyDue, today: LocalDate, divider: Boolean, actions: D
                 Text(bill.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     text = buildAnnotatedString {
-                        append(amount)
-                        append(" · ")
+                        amount?.let { append("$it · ") }
                         if (due.status == DueStatus.OVERDUE) withStyle(SpanStyle(color = overdueColor)) { append(whenText) } else append(whenText)
                         bill.personName?.let { append(" · $it") }
                     },
@@ -191,15 +205,24 @@ private fun DueRow(due: MoneyDue, today: LocalDate, divider: Boolean, actions: D
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (due.isOpen && !stacked) MarkPaidButton(due, actions, Modifier.padding(start = Dimens.space8))
+            if (due.isOpen && !stacked) DueButton(due, actions, Modifier.padding(start = Dimens.space8))
             DueMenu(due, actions)
         }
-        if (due.isOpen && stacked) MarkPaidButton(due, actions, Modifier.padding(start = 52.dp, bottom = Dimens.space8))
+        if (due.isOpen && stacked) DueButton(due, actions, Modifier.padding(start = 52.dp, bottom = Dimens.space8))
     }
 }
 
+/** Mark paid, or Enter amount for a new card statement. */
 @Composable
-private fun MarkPaidButton(due: MoneyDue, actions: DueActions, modifier: Modifier = Modifier) {
+private fun DueButton(due: MoneyDue, actions: DueActions, modifier: Modifier = Modifier) {
+    due.cardBill?.takeIf { it.needsAmount }?.let { bill ->
+        val spoken = stringResource(R.string.card_bill_enter_spoken, due.commitment.title)
+        FilledTonalButton(
+            onClick = { actions.onEditStatement(bill) },
+            modifier = modifier.semantics { contentDescription = spoken },
+        ) { Text(stringResource(R.string.card_bill_enter)) }
+        return
+    }
     val spoken = stringResource(R.string.money_mark_paid_spoken, due.commitment.title)
     FilledTonalButton(
         onClick = { actions.onMarkPaid(due) },
@@ -221,18 +244,37 @@ private fun DueMenu(due: MoneyDue, actions: DueActions) {
                     text = { Text(stringResource(R.string.loan_open)) },
                     onClick = {
                         open = false
-                        actions.onOpenLoan(documentId)
+                        actions.onOpenDocument(documentId)
                     },
                 )
                 return@DropdownMenu
             }
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.money_skip_due)) },
+                text = { Text(stringResource(if (due.needsAmount) R.string.card_bill_nothing else R.string.money_skip_due)) },
                 onClick = {
                     open = false
                     actions.onSkip(due)
                 },
             )
+            due.cardBill?.let { bill ->
+                if (!bill.needsAmount) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.card_bill_change)) },
+                        onClick = {
+                            open = false
+                            actions.onEditStatement(bill)
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.card_open)) },
+                    onClick = {
+                        open = false
+                        actions.onOpenDocument(bill.card.documentId)
+                    },
+                )
+                return@DropdownMenu
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.bills_edit)) },
                 onClick = {
@@ -289,12 +331,15 @@ private fun DueRowsPreview() {
         id = id, title = title, amountMinor = amount, isVariable = amount == null, currencyCode = "INR", anchorDate = today,
         categoryIconKey = "bolt", categoryColorHex = "#F57C00", personName = person,
     )
-    val actions = DueActions({}, {}, {}, {}, {})
+    val actions = DueActions({}, {}, {}, {}, {}, {})
+    val card = BilledCard(documentId = 4, title = "HDFC Millennia", statementDay = 12, dueDay = 2)
+    val statement = CardBill(card, statementDate = today.minusDays(3), dueDate = today.plusDays(18))
     PreviewSurface {
         Column(Modifier.padding(Dimens.screenPadding)) {
             DueRow(MoneyDue(bill(1, "Electricity", null), today.minusDays(5), DueStatus.OVERDUE), today, false, actions)
             DueRow(MoneyDue(bill(2, "School fees", 1_200_000, "Riya"), today.plusDays(1), DueStatus.DUE), today, true, actions)
             DueRow(MoneyDue(bill(3, "SIP", 500_000), today.plusDays(5), DueStatus.AUTO_DEBIT), today, true, actions)
+            DueRow(MoneyDue(bill(-4, "HDFC Millennia", null), statement.dueDate, DueStatus.DUE, cardBill = statement), today, true, actions)
             BillsTile(next = null, hasBills = false, today = today, onClick = {}, modifier = Modifier.padding(top = Dimens.space16))
         }
     }

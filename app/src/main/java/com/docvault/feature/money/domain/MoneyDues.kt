@@ -157,6 +157,7 @@ object MoneyDues {
 
     private fun groupOf(due: MoneyDue, today: LocalDate, defaultDaysBefore: Int): DueGroup? = when {
         due.status == DueStatus.OVERDUE -> DueGroup.OVERDUE
+        due.needsAmount -> DueGroup.NEW_STATEMENT
         due.dueDate < today.plusDays(WEEK_DAYS) -> DueGroup.THIS_WEEK
         YearMonth.from(due.dueDate) == YearMonth.from(today) -> DueGroup.LATER_THIS_MONTH
         due.isOpen && due.remindFrom(defaultDaysBefore) <= today -> DueGroup.COMING_UP

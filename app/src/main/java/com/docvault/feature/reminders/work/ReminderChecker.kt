@@ -2,6 +2,7 @@ package com.docvault.feature.reminders.work
 
 import android.content.Context
 import com.docvault.R
+import com.docvault.core.datastore.SettingsRepository
 import com.docvault.core.notifications.NotificationHelper
 import com.docvault.core.notifications.ReminderNotification
 import com.docvault.core.util.DateFormatting
@@ -11,6 +12,8 @@ import com.docvault.feature.documents.domain.Document
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.ExpiryStatus
 import com.docvault.feature.documents.ui.components.expiryText
+import com.docvault.feature.money.domain.CardBillRepository
+import com.docvault.feature.money.domain.DueStatus
 import com.docvault.feature.people.domain.PersonRepository
 import com.docvault.feature.reminders.domain.Reminder
 import com.docvault.feature.reminders.domain.ReminderRepository
@@ -44,6 +47,8 @@ class ReminderChecker @Inject constructor(
     private val securitySettings: SecuritySettingsRepository,
     private val personRepository: PersonRepository,
     private val cardRepository: CardRepository,
+    private val settingsRepository: SettingsRepository,
+    private val cardBillRepository: CardBillRepository,
 ) {
     private val mutex = Mutex()
 
@@ -53,7 +58,9 @@ class ReminderChecker @Inject constructor(
         val due = reminderRepository.getDue(today)
         if (due.isEmpty()) return@withLock 0
 
-        val notifications = due.groupBy { it.documentId }.mapNotNull { (documentId, reminders) ->
+        val moneyOn = settingsRepository.settings.first().moneyEnabled
+        val toPost = due.filterNot { moneyOn && it.type == ReminderType.CARD_BILL && isBillDone(it, today) }
+        val notifications = toPost.groupBy { it.documentId }.mapNotNull { (documentId, reminders) ->
             documentRepository.getById(documentId)?.let { notificationFor(it, reminders, today) }
         }
         // With the app lock on, notifications name no documents (D41).
@@ -62,6 +69,15 @@ class ReminderChecker @Inject constructor(
         // Mark only what was really shown (posting fails if notifications were just turned off).
         if (posted > 0 || notifications.isEmpty()) reminderRepository.markFired(due, now, today)
         posted
+    }
+
+    /**
+     * Section 17 part D: the bill is paid already, or there was nothing to pay. Its reminder then
+     * moves on to the next month without a notification. Only known while Money is on.
+     */
+    private suspend fun isBillDone(reminder: Reminder, today: LocalDate): Boolean {
+        val bill = cardBillRepository.getBillDueOn(reminder.documentId, reminder.billDueDate, today) ?: return false
+        return bill.statusOn(today).let { it == DueStatus.PAID || it == DueStatus.SKIPPED }
     }
 
     private suspend fun notificationFor(document: Document, reminders: List<Reminder>, today: LocalDate): ReminderNotification {

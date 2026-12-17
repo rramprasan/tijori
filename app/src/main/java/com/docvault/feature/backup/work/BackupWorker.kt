@@ -94,7 +94,7 @@ class BackupWorker @AssistedInject constructor(
                         // Restored files come without their read text (not in backups): read them again.
                         textIndexScheduler.enqueue()
                         // Section 17: restoring money data turns the Money tab on (the switch isn't in backups).
-                        if (it.transactions > 0 || it.commitments > 0 || it.loans > 0) settingsRepository.setMoneyEnabled(true)
+                        if (it.transactions > 0 || it.commitments > 0 || it.loans > 0 || it.cardStatements > 0) settingsRepository.setMoneyEnabled(true)
                     }
                 }
                 reporter.cancel()

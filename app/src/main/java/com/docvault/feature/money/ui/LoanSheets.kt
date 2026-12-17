@@ -357,8 +357,9 @@ private fun ChoiceCard(title: String, body: String, selected: Boolean, onClick: 
 
 private fun isAmountChar(c: Char) = c.isDigit() || c == '.' || c == ','
 
+/** An amount in a sheet, with its [error] or a [hint] below. */
 @Composable
-private fun AmountField(
+internal fun AmountField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,

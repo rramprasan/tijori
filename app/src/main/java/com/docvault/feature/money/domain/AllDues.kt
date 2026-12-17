@@ -6,20 +6,28 @@ import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
 
-/** Everything that falls due: bills and subscriptions (section 17 part B) and EMIs (part C). */
+/** Everything that falls due: bills and subscriptions (section 17 part B), EMIs (part C) and card bills (part D). */
 class AllDues @Inject constructor(
     private val commitments: CommitmentRepository,
     private val loans: LoanRepository,
+    private val cardBills: CardBillRepository,
 ) {
     /** As [CommitmentRepository.observeDues], oldest first. */
     fun observe(today: LocalDate): Flow<List<MoneyDue>> =
-        combine(commitments.observeDues(today), loans.observeDues(today)) { bills, emis -> (bills + emis).sortedWith(MoneyDues.OLDEST_FIRST) }
+        combine(commitments.observeDues(today), loans.observeDues(today), cardBills.observeDues(today)) { bills, emis, cards ->
+            (bills + emis + cards).sortedWith(MoneyDues.OLDEST_FIRST)
+        }
 
-    suspend fun getUntil(to: LocalDate, today: LocalDate): List<MoneyDue> =
+    /** What Money reminds about: bills and EMIs. A card's bill has the reminder on its document (section 13). */
+    suspend fun getRemindable(to: LocalDate, today: LocalDate): List<MoneyDue> =
         (commitments.getDuesUntil(to, today) + loans.getDuesUntil(to, today)).sortedWith(MoneyDues.OLDEST_FIRST)
 
-    /** Records what the bank has taken by now. Returns how many payments were recorded. */
-    suspend fun recordAutoDebits(today: LocalDate, now: Instant): Int {
+    /**
+     * Brings the records up to [today]: what the bank has taken by now, and which cards are followed.
+     * Returns how many payments were recorded.
+     */
+    suspend fun catchUp(today: LocalDate, now: Instant): Int {
+        cardBills.startTracking(today)
         val bills = commitments.recordAutoDebits(today, now)
         // Every entry gets its own creation time: a merge tells them apart by it (D160).
         return bills + loans.recordAutoDebits(today, now.plusMillis(bills.toLong()))

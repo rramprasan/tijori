@@ -60,6 +60,7 @@ import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBeha
 import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.core.util.DateFormatting
+import com.docvault.feature.money.domain.CardBills
 import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.money.domain.MoneyTransaction
@@ -77,7 +78,7 @@ import javax.inject.Inject
 sealed interface TransactionDetailUiState {
     data object Loading : TransactionDetailUiState
     data object NotFound : TransactionDetailUiState
-    /** @property billTitle the bill it pays (part B), or null. */
+    /** @property billTitle the bill (part B) or card (part D) it pays, or null. */
     data class Content(val transaction: MoneyTransaction, val billTitle: String? = null) : TransactionDetailUiState
 }
 
@@ -99,7 +100,8 @@ class TransactionDetailViewModel @Inject constructor(
         if (transaction == null) {
             TransactionDetailUiState.NotFound
         } else {
-            TransactionDetailUiState.Content(transaction, bills.firstOrNull { it.id == transaction.commitmentId }?.title)
+            val billTitle = bills.firstOrNull { it.id == transaction.commitmentId }?.title
+            TransactionDetailUiState.Content(transaction, billTitle ?: transaction.documentTitle.takeIf { transaction.paysCard })
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionDetailUiState.Loading)
 
@@ -184,7 +186,9 @@ fun TransactionDetailScreen(
     QuickAddHost(quickAdd, onOpenDocument = onOpenDocument)
 }
 
-/** What deleting the entry does to the bill or loan it pays. */
+private val MoneyTransaction.paysCard: Boolean get() = documentId?.let { CardBills.isMarkedPayment(this, it) } == true
+
+/** What deleting the entry does to the bill, loan or card it pays. */
 @Composable
 private fun deleteText(transaction: MoneyTransaction): String {
     val due = transaction.dueDate?.let { DateFormatting.format(it) }
@@ -193,6 +197,7 @@ private fun deleteText(transaction: MoneyTransaction): String {
         transaction.commitmentId != null && due != null -> stringResource(R.string.money_delete_body_bill, due)
         paysLoan && due != null -> stringResource(R.string.money_delete_body_emi, due)
         paysLoan -> stringResource(R.string.money_delete_body_loan)
+        transaction.paysCard && due != null -> stringResource(R.string.money_delete_body_card, due)
         else -> stringResource(R.string.money_delete_body)
     }
 }
@@ -271,7 +276,7 @@ private fun TransactionDetails(
         }
         if (billTitle != null && transaction.dueDate != null) {
             LedgerRow(
-                title = stringResource(R.string.money_pays_bill),
+                title = stringResource(if (transaction.paysCard) R.string.card_pays_bill else R.string.money_pays_bill),
                 icon = painterResource(R.drawable.ic_money_repeat),
                 summary = stringResource(R.string.money_pays_bill_value, billTitle, DateFormatting.format(transaction.dueDate)),
                 divider = true,

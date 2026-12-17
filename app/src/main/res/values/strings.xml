@@ -60,6 +60,7 @@
     <string name="money_category_education">Education</string>
     <string name="money_category_insurance">Insurance</string>
     <string name="money_category_emi">EMI</string>
+    <string name="money_category_card_bills">Card bills</string>
     <string name="money_category_subscriptions">Subscriptions</string>
     <string name="money_category_travel">Travel</string>
     <string name="money_category_gifts">Gifts</string>
@@ -1017,6 +1018,7 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <!-- The Due list and Mark paid -->
     <string name="money_due_title">Due</string>
     <string name="money_due_group_overdue">Overdue</string>
+    <string name="money_due_group_statement">New card statement</string>
     <string name="money_due_group_week">This week</string>
     <string name="money_due_group_month">Later this month</string>
     <string name="money_due_group_coming">Coming up</string>
@@ -1252,4 +1254,36 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="loan_entry_extra">Paid towards a loan</string>
     <string name="money_delete_body_emi">The EMI due %1$s will count as unpaid again.</string>
     <string name="money_delete_body_loan">The loan’s schedule doesn’t change. To take back a prepayment or a closing, do it on the loan’s page.</string>
+    <!-- Section 17 part D: card bills -->
+    <string name="card_open">Open card</string>
+    <string name="card_unbilled">Unbilled</string>
+    <string name="card_unbilled_since">Spent with this card since the statement of %1$s</string>
+    <string name="card_add_statement_day">Add the statement day to see what isn’t billed yet and to get the bill in Due.</string>
+    <string name="card_add_due_day">Add the bill due day to get the bill in Due.</string>
+    <string name="card_add_days">Edit card</string>
+    <string name="card_bill_statement_of">Statement of %1$s</string>
+    <string name="card_bill_enter">Enter amount</string>
+    <string name="card_bill_enter_spoken">Enter the statement amount of %1$s</string>
+    <string name="card_bill_change">Change amount</string>
+    <string name="card_bill_nothing">Nothing to pay</string>
+    <string name="card_bill_nothing_done">%1$s: nothing to pay this time</string>
+    <string name="card_bill_skipped">Skipped</string>
+    <string name="card_bill_left">%1$s left</string>
+    <string name="card_bill_paid_on">Paid on %1$s</string>
+    <string name="card_bills_earlier">Earlier bills</string>
+    <string name="card_bill_sheet_title">Card statement</string>
+    <string name="card_bill_total_due">Total amount due</string>
+    <string name="card_bill_amount_hint">As printed on the statement</string>
+    <string name="card_bill_recorded">You recorded %1$s on this card for it</string>
+    <string name="card_bill_error_amount">Enter the amount, or 0 if there is nothing to pay</string>
+    <string name="card_bill_due_date">Due date</string>
+    <string name="card_bill_error_due">Pick a date from %1$s to %2$s</string>
+    <string name="card_payment_is_spending">Count the bill payment as spending</string>
+    <string name="card_payment_is_spending_hint">For a card whose purchases you don’t record. Off: the payment is a transfer, so nothing counts twice.</string>
+    <string name="card_pay_as_transfer">Recorded as a transfer to the card, not as spending</string>
+    <string name="card_pay_as_spending">Recorded as spending</string>
+    <string name="card_pay_part_hint">Pay less and the rest stays due</string>
+    <string name="card_pay_error_from">Pick what it was paid with</string>
+    <string name="card_pays_bill">Pays a card bill</string>
+    <string name="money_delete_body_card">The card bill due %1$s will count as unpaid again.</string>
 </resources>
