@@ -77,6 +77,7 @@ import com.docvault.feature.documents.ui.list.DocumentListScreen
 import com.docvault.feature.documents.ui.viewer.ViewerScreen
 import com.docvault.feature.home.ui.HomeScreen
 import com.docvault.feature.money.ui.BillsScreen
+import com.docvault.feature.money.ui.BudgetsScreen
 import com.docvault.feature.money.ui.MoneyAccountsScreen
 import com.docvault.feature.money.ui.MoneyAvailabilityViewModel
 import com.docvault.feature.money.ui.MoneyCategoriesScreen
@@ -359,6 +360,7 @@ fun DocVaultNavHost(
                                 },
                                 onOpenDocument = openDocument,
                                 onOpenBills = { navController.navigate(BillsRoute) { launchSingleTop = true } },
+                                onOpenBudgets = { navController.navigate(BudgetsRoute) { launchSingleTop = true } },
                                 onOpenReport = { month ->
                                     navController.navigate(MoneyReportRoute(month.year, month.monthValue)) { launchSingleTop = true }
                                 },
@@ -370,6 +372,9 @@ fun DocVaultNavHost(
                         Destination(screenBottom, statusBar, roundWhenLeaving = true) {
                             BillsScreen(onBack = { navController.popBackStack() }, onOpenDocument = openDocument)
                         }
+                    }
+                    composable<BudgetsRoute> {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) { BudgetsScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable<MoneyReportRoute> {
                         Destination(screenBottom, statusBar, roundWhenLeaving = true) {
@@ -415,6 +420,7 @@ fun DocVaultNavHost(
                                 onOpenPeople = { navController.navigate(PeopleRoute) { launchSingleTop = true } },
                                 onOpenMoneyAccounts = { navController.navigate(MoneyAccountsRoute) { launchSingleTop = true } },
                                 onOpenMoneyCategories = { navController.navigate(MoneyCategoriesRoute) { launchSingleTop = true } },
+                                onOpenBudgets = { navController.navigate(BudgetsRoute) { launchSingleTop = true } },
                             )
                         }
                     }

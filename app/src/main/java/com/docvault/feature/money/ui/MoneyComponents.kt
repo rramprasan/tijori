@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -107,6 +108,7 @@ fun PeriodSwitcher(
  * A name with its amount and a bar under them, [fraction] of the widest one long ("Where it went",
  * reports). With large text the amount goes below the name, so neither is cut off.
  * @param detail a line under the bar, such as the change from last month.
+ * @param detailColor for a [detail] that needs attention (a budget reached); it always says so in words too.
  */
 @Composable
 fun AmountBarRow(
@@ -117,6 +119,7 @@ fun AmountBarRow(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    detailColor: Color = Color.Unspecified,
     icon: @Composable () -> Unit,
 ) {
     val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
@@ -159,7 +162,11 @@ fun AmountBarRow(
                 )
             }
             if (detail != null) {
-                Text(detail, style = MaterialTheme.typography.bodySmall.tabularNumbers(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = detailColor.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
+                )
             }
         }
     }

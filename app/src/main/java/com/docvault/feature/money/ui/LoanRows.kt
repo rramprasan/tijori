@@ -28,10 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -153,6 +154,18 @@ internal fun OverdueEmis(count: Int, modifier: Modifier = Modifier) {
 /** "Loans & EMIs": opens Add document in the Loans category. */
 @Composable
 internal fun LoansTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    MoneyTile(
+        icon = ImageVector.vectorResource(R.drawable.ic_money_bank),
+        title = stringResource(R.string.loans_tile_title),
+        body = stringResource(R.string.loans_tile_body),
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/** A quiet tile under the Money tab that says what a part of Money is for (loans, budgets) and opens it. */
+@Composable
+internal fun MoneyTile(icon: ImageVector, title: String, body: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -164,16 +177,16 @@ internal fun LoansTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painterResource(R.drawable.ic_money_bank),
+                icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp),
             )
             Spacer(Modifier.width(Dimens.space16))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.loans_tile_title), style = MaterialTheme.typography.bodyLarge)
+                Text(title, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    stringResource(R.string.loans_tile_body),
+                    body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

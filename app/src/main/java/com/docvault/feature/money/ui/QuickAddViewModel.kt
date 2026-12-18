@@ -32,6 +32,7 @@ import com.docvault.feature.money.domain.MoneyDue
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.money.domain.MoneyTransaction
 import com.docvault.feature.money.domain.TransactionKind
+import com.docvault.feature.money.work.BudgetChecker
 import com.docvault.feature.money.work.MoneyDueChecker
 import com.docvault.feature.people.domain.Person
 import com.docvault.feature.people.domain.PersonRepository
@@ -192,6 +193,7 @@ class QuickAddViewModel @Inject constructor(
     private val loanRepository: LoanRepository,
     private val cardBillRepository: CardBillRepository,
     private val dueChecker: MoneyDueChecker,
+    private val budgetChecker: BudgetChecker,
     private val paidWith: PaidWithChoices,
     personRepository: PersonRepository,
 ) : ViewModel() {
@@ -597,8 +599,8 @@ class QuickAddViewModel @Inject constructor(
                         createdAt = form.createdAt,
                     ),
                 )
-                // The reminder of a bill just paid goes away.
-                if (form.due != null) dueChecker.refresh()
+                // The reminder of a bill just paid goes away; a budget this reaches is told now (D226).
+                if (form.due != null) dueChecker.refresh() else budgetChecker.check()
                 pendingFilesRepository.remove(files + listOfNotNull(scanPdf))
                 val again = addAnother && !state.isEdit
                 sheet.update {

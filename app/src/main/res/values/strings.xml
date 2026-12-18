@@ -590,7 +590,7 @@
     <string name="settings_currency_entries_title">Change your entries to %1$s too?</string>
     <plurals name="settings_currency_entries_body">
         <item quantity="one">%1$d money entry or bill is in %2$s. Changing it to %3$s keeps the number as it is; nothing is converted. If it stays in %2$s, it isn’t counted in your totals.</item>
-        <item quantity="other">%1$d money entries, bills and loans are in %2$s. Changing them to %3$s keeps the numbers as they are; nothing is converted. If they stay in %2$s, they aren’t counted in your totals.</item>
+        <item quantity="other">%1$d money entries, bills, loans and budgets are in %2$s. Changing them to %3$s keeps the numbers as they are; nothing is converted. If they stay in %2$s, they aren’t counted in your totals.</item>
     </plurals>
     <string name="settings_currency_entries_change">Change to %1$s</string>
     <string name="settings_currency_entries_keep">Keep %1$s</string>
@@ -1323,4 +1323,27 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="csv_moved_to">Moved to</string>
     <string name="csv_person">For</string>
     <string name="csv_note">Note</string>
+    <!-- Budgets (section 17 part D) -->
+    <string name="budgets_title">Budgets</string>
+    <string name="budgets_intro">A monthly limit for a spending category. When the category reaches it, Tijori tells you once that month.</string>
+    <string name="budgets_total">%1$s a month in all</string>
+    <string name="budgets_none">No budget</string>
+    <string name="budgets_spent">%1$s spent this month</string>
+    <string name="budgets_spent_nothing">Nothing spent this month</string>
+    <string name="budgets_notifications_off">Tijori can’t tell you when a budget is reached.</string>
+    <string name="budget_of">%1$s of %2$s</string>
+    <string name="budget_left">%1$s left</string>
+    <string name="budget_reached">Budget reached</string>
+    <string name="budget_over">%1$s over budget</string>
+    <string name="budget_dialog_label">Monthly budget</string>
+    <string name="budget_remove">Remove</string>
+    <string name="budget_tile_title">Budgets</string>
+    <string name="budget_tile_body">Set a monthly limit for a category and hear when it’s reached</string>
+    <string name="budget_notification_title">%1$s: budget reached</string>
+    <string name="budget_notification_text">%1$s spent of %2$s this month</string>
+    <string name="budget_notification_hidden">A monthly budget was reached</string>
+    <plurals name="settings_money_budgets">
+        <item quantity="one">%d budget</item>
+        <item quantity="other">%d budgets</item>
+    </plurals>
 </resources>

@@ -212,6 +212,13 @@ object DatabaseMigrations {
         }
     }
 
+    /** 8 → 9 (section 17 part D, D225): a monthly limit per expense category. Starts empty. */
+    val migration8To9 = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `budgets` (`categoryId` INTEGER NOT NULL, `limitMinor` INTEGER NOT NULL, `currencyCode` TEXT NOT NULL, `notifiedOn` INTEGER, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`categoryId`), FOREIGN KEY(`categoryId`) REFERENCES `money_categories`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        }
+    }
+
     private fun SupportSQLiteDatabase.exists(sql: String, arg: String): Boolean =
         query(sql, arrayOf<Any>(arg)).use { it.moveToFirst() }
 
@@ -223,5 +230,6 @@ object DatabaseMigrations {
         migration5To6,
         migration6To7(context),
         migration7To8,
+        migration8To9,
     )
 }

@@ -27,7 +27,8 @@ import javax.inject.Singleton
  * has the reminder on its document, see ReminderChecker):
  * 1. record the auto-debit payments whose date has come, also those of days the phone was off;
  * 2. post one notification per auto-debit that is taken tomorrow;
- * 3. post one summary of the bills to pay.
+ * 3. post one summary of the bills to pay;
+ * 4. tell about budgets reached ([BudgetChecker], part D).
  *
  * While Money is off nothing happens; turning it on again catches up (D168). Recording doesn't
  * need notifications. A bill is reminded about when its "remind before" day comes and again on its
@@ -41,11 +42,16 @@ class MoneyDueChecker @Inject constructor(
     private val allDues: AllDues,
     private val notificationHelper: NotificationHelper,
     private val securitySettings: SecuritySettingsRepository,
+    private val budgetChecker: BudgetChecker,
 ) {
     private val mutex = Mutex()
 
-    /** Returns the number of notifications posted. */
-    suspend fun check(today: LocalDate = LocalDate.now(), now: Instant = Instant.now()): Int = mutex.withLock {
+    /** Returns the number of notifications posted, budgets' (part D) included. */
+    suspend fun check(today: LocalDate = LocalDate.now(), now: Instant = Instant.now()): Int =
+        // Budgets after the dues: an auto-debit recorded just now may reach one.
+        checkDues(today, now) + budgetChecker.check(today)
+
+    private suspend fun checkDues(today: LocalDate, now: Instant): Int = mutex.withLock {
         val settings = settingsRepository.settings.first()
         if (!settings.moneyEnabled) {
             notificationHelper.cancelMoney()
@@ -76,7 +82,13 @@ class MoneyDueChecker @Inject constructor(
      * notices that are no longer true and updates the others without a sound. It never shows a new
      * notification: those come with the daily [check].
      */
-    suspend fun refresh(today: LocalDate = LocalDate.now(), now: Instant = Instant.now()) = mutex.withLock {
+    suspend fun refresh(today: LocalDate = LocalDate.now(), now: Instant = Instant.now()) {
+        refreshDues(today, now)
+        // A budget reached is news, so unlike a bill's reminder it is told right away (D226).
+        budgetChecker.check(today)
+    }
+
+    private suspend fun refreshDues(today: LocalDate, now: Instant) = mutex.withLock {
         val settings = settingsRepository.settings.first()
         if (!settings.moneyEnabled) return@withLock
         allDues.catchUp(today, now)

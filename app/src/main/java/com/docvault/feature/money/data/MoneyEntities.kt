@@ -281,6 +281,31 @@ data class CardStatementEntity(
 )
 
 /**
+ * The monthly limit of an expense category (section 17 part D, Room v9). Goes with its category.
+ * [notifiedOn]: the day "budget reached" was told; it counts for its month only.
+ */
+@Entity(
+    tableName = "budgets",
+    foreignKeys = [
+        ForeignKey(
+            entity = MoneyCategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class BudgetEntity(
+    @PrimaryKey val categoryId: Long,
+    /** Minor units (D6), more than 0. */
+    val limitMinor: Long,
+    /** ISO 4217, as for commitments (D166). */
+    val currencyCode: String,
+    val notifiedOn: LocalDate? = null,
+    val createdAt: Instant,
+)
+
+/**
  * One income, expense or transfer. Every link is `ON DELETE SET NULL`: deleting a category, a
  * label, a family member, a document or a commitment never deletes money records.
  */
@@ -394,6 +419,14 @@ data class LoanRow(
     val categoryName: String?,
     val categoryIconKey: String?,
     val categoryColorHex: String?,
+)
+
+/** Query result: a budget with its category's name and look. */
+data class BudgetRow(
+    @Embedded val budget: BudgetEntity,
+    val categoryName: String,
+    val categoryIconKey: String,
+    val categoryColorHex: String,
 )
 
 /** Query result: a credit card with what its document, its "Paid with" label and Money say. */

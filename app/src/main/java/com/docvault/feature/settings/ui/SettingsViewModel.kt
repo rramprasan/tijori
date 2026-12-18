@@ -8,6 +8,7 @@ import com.docvault.core.datastore.ThemeMode
 import com.docvault.core.notifications.NotificationHelper
 import com.docvault.core.util.Money
 import com.docvault.feature.backup.domain.BackupRepository
+import com.docvault.feature.money.domain.BudgetRepository
 import com.docvault.feature.money.domain.MoneyRepository
 import com.docvault.feature.money.work.MoneyDueChecker
 import com.docvault.feature.people.domain.PersonRepository
@@ -40,7 +41,7 @@ import javax.inject.Inject
 data class BackupSettingsState(val lastBackupAt: Instant?, val monthlyReminder: Boolean)
 
 /** Settings → Money counts (section 17). */
-data class MoneyCounts(val accounts: Int, val categories: Int)
+data class MoneyCounts(val accounts: Int, val categories: Int, val budgets: Int = 0)
 
 sealed interface SettingsEvent {
     data object ThumbnailsCleared : SettingsEvent
@@ -61,13 +62,18 @@ class SettingsViewModel @Inject constructor(
     personRepository: PersonRepository,
     private val cardRepository: CardRepository,
     private val moneyRepository: MoneyRepository,
+    budgetRepository: BudgetRepository,
     private val notificationHelper: NotificationHelper,
     private val moneyDueChecker: MoneyDueChecker,
 ) : ViewModel() {
 
-    /** Section 17: how many "Paid with" labels (in use) and money categories there are; null until loaded. */
-    val moneyCounts: StateFlow<MoneyCounts?> = combine(moneyRepository.observeAccounts(), moneyRepository.observeCategories()) { accounts, categories ->
-        MoneyCounts(accounts = accounts.count { it.isPickable }, categories = categories.size)
+    /** Section 17: how many "Paid with" labels (in use), money categories and budgets there are; null until loaded. */
+    val moneyCounts: StateFlow<MoneyCounts?> = combine(
+        moneyRepository.observeAccounts(),
+        moneyRepository.observeCategories(),
+        budgetRepository.observeBudgets(),
+    ) { accounts, categories, budgets ->
+        MoneyCounts(accounts = accounts.count { it.isPickable }, categories = categories.size, budgets = budgets.size)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** How many family members there are (section 14); null until loaded. */
@@ -164,6 +170,7 @@ class SettingsViewModel @Inject constructor(
                 moneyDueChecker.refresh()
             } else {
                 notificationHelper.cancelMoney()
+                notificationHelper.cancelBudgets()
             }
         }
     }

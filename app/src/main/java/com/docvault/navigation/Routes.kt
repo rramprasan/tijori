@@ -105,6 +105,10 @@ data class MoneyReportRoute(val year: Int, val month: Int)
 @Serializable
 data object BillsRoute
 
+/** Money → Budgets (section 17 part D), from the Money tab and Settings → Money. */
+@Serializable
+data object BudgetsRoute
+
 /** The whole schedule of a document's loan (section 17 part C). */
 @Serializable
 data class LoanScheduleRoute(val documentId: Long)

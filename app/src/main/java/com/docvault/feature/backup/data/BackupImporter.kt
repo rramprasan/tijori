@@ -26,6 +26,7 @@ import com.docvault.feature.documents.data.AttachmentDao
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentDao
 import com.docvault.feature.documents.data.DocumentEntity
+import com.docvault.feature.money.data.BudgetDao
 import com.docvault.feature.money.data.CardBillDao
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.CommitmentEntity
@@ -108,6 +109,7 @@ class BackupImporter @Inject constructor(
     private val commitmentDao: CommitmentDao,
     private val loanDao: LoanDao,
     private val cardBillDao: CardBillDao,
+    private val budgetDao: BudgetDao,
     private val cardRepository: CardRepository,
     private val cardCipher: CardNumberCipher,
     private val reminderScheduler: ReminderScheduler,
@@ -299,7 +301,7 @@ class BackupImporter @Inject constructor(
                     moneyTransactionDao.deleteAll()
                     commitmentDao.deleteAll() // Skipped dues go by cascade.
                     moneyAccountDao.deleteAll()
-                    moneyCategoryDao.deleteAll()
+                    moneyCategoryDao.deleteAll() // Budgets go by cascade.
                     documentDao.deleteAll() // Attachments, reminders, cards (with their statements) and loans go by cascade.
                     categoryDao.deleteCustom()
                     personDao.deleteAll()
@@ -415,6 +417,7 @@ class BackupImporter @Inject constructor(
                     commitments = money.commitments,
                     loans = money.loans,
                     cardStatements = cardBills,
+                    budgets = money.budgets,
                 )
             }
         } catch (e: Throwable) {
@@ -747,6 +750,7 @@ class BackupImporter @Inject constructor(
             kinds[id] = kind
         }
         if (replace) ensureSystemMoneyCategories()
+        val budgetsAdded = restoreBudgets(data.budgets, categoryIds.filterValues { kinds[it] == MoneyKind.EXPENSE })
 
         // Paid with
         if (replace && data.moneyAccounts.isEmpty()) moneyAccountDao.insert(MoneyDefaults.cashAccount(context))
@@ -821,10 +825,26 @@ class BackupImporter @Inject constructor(
             moneyTransactionDao.insert(entity)
             added++
         }
-        return RestoredMoney(transactions = added, commitments = commitments.added, loans = loansAdded)
+        return RestoredMoney(transactions = added, commitments = commitments.added, loans = loansAdded, budgets = budgetsAdded)
     }
 
-    private class RestoredMoney(val transactions: Int, val commitments: Int, val loans: Int)
+    private class RestoredMoney(val transactions: Int, val commitments: Int, val loans: Int, val budgets: Int)
+
+    /**
+     * Budgets (format 8) follow their expense category ([categories]: backup id → id here). A
+     * category that has a budget here keeps it (merge, D232). Returns how many were added.
+     */
+    private suspend fun restoreBudgets(backup: List<BackupBudget>, categories: Map<Long, Long>): Int {
+        var added = 0
+        for (budget in backup) {
+            val categoryId = categories[budget.categoryId] ?: continue
+            if (budgetDao.getByCategory(categoryId) != null) continue
+            val entity = parseOrDamaged { budget.toEntityOrNull(categoryId) } ?: continue
+            budgetDao.upsert(entity)
+            added++
+        }
+        return added
+    }
 
     private class CommitmentMapping(val ids: Map<Long, Long>, val added: Int)
 

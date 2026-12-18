@@ -8,6 +8,9 @@ import com.docvault.core.util.Money
 import com.docvault.feature.categories.domain.CategoryRepository
 import com.docvault.feature.money.domain.AllDues
 import com.docvault.feature.money.domain.BillTotal
+import com.docvault.feature.money.domain.BudgetProgress
+import com.docvault.feature.money.domain.BudgetRepository
+import com.docvault.feature.money.domain.Budgets
 import com.docvault.feature.money.domain.CardBillRepository
 import com.docvault.feature.money.domain.CategoryTotal
 import com.docvault.feature.money.domain.CommitmentRepository
@@ -76,6 +79,10 @@ data class MoneyUiState(
     val emiTotal: BillTotal = BillTotal(),
     /** Where "Add a loan" puts it. */
     val loansCategoryId: Long? = null,
+    /** The budgets in [currencyCode] with what was spent; only for the current month (D228). */
+    val budgets: List<BudgetProgress> = emptyList(),
+    /** Any budget at all, in any currency: without one, a tile offers them. */
+    val hasBudgets: Boolean = true,
 ) {
     val canGoForward: Boolean get() = month < YearMonth.from(today)
 }
@@ -107,6 +114,7 @@ class MoneyViewModel @Inject constructor(
     allDues: AllDues,
     loanRepository: LoanRepository,
     categoryRepository: CategoryRepository,
+    budgetRepository: BudgetRepository,
 ) : ViewModel() {
 
     private val month: StateFlow<YearMonth> = savedStateHandle.getStateFlow(KEY_MONTH, YearMonth.now().toString())
@@ -160,7 +168,12 @@ class MoneyViewModel @Inject constructor(
     private val _events = Channel<MoneyEvent>(Channel.BUFFERED)
     val events: Flow<MoneyEvent> = _events.receiveAsFlow()
 
-    val uiState: StateFlow<MoneyUiState> = combine(monthData, settingsRepository.settings, bills) { data, settings, bills ->
+    val uiState: StateFlow<MoneyUiState> = combine(
+        monthData,
+        settingsRepository.settings,
+        bills,
+        budgetRepository.observeBudgets(),
+    ) { data, settings, bills, budgets ->
         val dues = MoneyDues.dueList(bills.dues, bills.today, settings.moneyDueDaysBefore)
         MoneyUiState(
             isLoading = false,
@@ -178,6 +191,9 @@ class MoneyViewModel @Inject constructor(
             loans = bills.loans.map { summaryOf(it, bills.dues, bills.today) }.filter { it.overdue > 0 || !it.record.isOver(bills.today) },
             emiTotal = emiTotal(bills.loans, data.currencyCode, bills.today),
             loansCategoryId = bills.loansCategoryId,
+            // A limit has no history, so earlier months show none (D228).
+            budgets = if (data.month == YearMonth.from(bills.today)) Budgets.progress(budgets, data.categories, data.currencyCode) else emptyList(),
+            hasBudgets = budgets.isNotEmpty(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoneyUiState())
 

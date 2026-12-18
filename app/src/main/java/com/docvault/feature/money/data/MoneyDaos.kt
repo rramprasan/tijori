@@ -365,6 +365,49 @@ interface CardBillDao {
     suspend fun getUnfollowed(): List<Long>
 }
 
+@Dao
+interface BudgetDao {
+
+    @Query(
+        """
+        SELECT b.*, c.name AS categoryName, c.iconKey AS categoryIconKey, c.colorHex AS categoryColorHex
+        FROM budgets b JOIN money_categories c ON c.id = b.categoryId
+        ORDER BY c.sortOrder, c.id
+        """,
+    )
+    fun observeAll(): Flow<List<BudgetRow>>
+
+    @Query(
+        """
+        SELECT b.*, c.name AS categoryName, c.iconKey AS categoryIconKey, c.colorHex AS categoryColorHex
+        FROM budgets b JOIN money_categories c ON c.id = b.categoryId
+        ORDER BY c.sortOrder, c.id
+        """,
+    )
+    suspend fun getAllRows(): List<BudgetRow>
+
+    @Query("SELECT * FROM budgets ORDER BY categoryId")
+    suspend fun getAll(): List<BudgetEntity>
+
+    @Query("SELECT * FROM budgets WHERE categoryId = :categoryId")
+    suspend fun getByCategory(categoryId: Long): BudgetEntity?
+
+    @Query("SELECT COUNT(*) FROM budgets WHERE currencyCode = :currencyCode")
+    suspend fun countByCurrency(currencyCode: String): Int
+
+    @Query("SELECT * FROM budgets WHERE currencyCode = :currencyCode")
+    suspend fun getByCurrency(currencyCode: String): List<BudgetEntity>
+
+    @Upsert
+    suspend fun upsert(budget: BudgetEntity)
+
+    @Query("UPDATE budgets SET notifiedOn = :day WHERE categoryId IN (:categoryIds)")
+    suspend fun setNotifiedOn(categoryIds: Collection<Long>, day: LocalDate)
+
+    @Query("DELETE FROM budgets WHERE categoryId = :categoryId")
+    suspend fun deleteByCategory(categoryId: Long)
+}
+
 /** An EMI's payment has the loan's document, the due it settles and how it splits, but no commitment. */
 private const val IS_EMI_PAYMENT =
     "commitmentId IS NULL AND documentId IS NOT NULL AND dueDate IS NOT NULL AND principalMinor IS NOT NULL"

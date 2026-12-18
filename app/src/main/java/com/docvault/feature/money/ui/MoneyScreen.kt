@@ -72,8 +72,11 @@ import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBeha
 import com.docvault.core.designsystem.component.rememberRollDirection
 import com.docvault.core.designsystem.component.showSnackbar
 import com.docvault.core.designsystem.tabularNumbers
+import com.docvault.core.designsystem.urgencyColors
+import com.docvault.feature.documents.domain.ExpiryUrgency
 import com.docvault.feature.categories.ui.CategoryColors
 import com.docvault.feature.money.domain.BillTotal
+import com.docvault.feature.money.domain.BudgetProgress
 import com.docvault.feature.money.domain.MoneyTotals
 import com.docvault.feature.money.domain.TransactionFilter
 import com.docvault.feature.money.domain.TransactionKind
@@ -102,6 +105,7 @@ fun MoneyScreen(
     onOpenList: (month: YearMonth, kind: TransactionKind?, categoryId: Long?) -> Unit,
     onOpenDocument: (Long) -> Unit,
     onOpenBills: () -> Unit,
+    onOpenBudgets: () -> Unit,
     onOpenReport: (YearMonth) -> Unit,
     onAddLoan: (categoryId: Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -202,6 +206,7 @@ fun MoneyScreen(
                     onOpenReport = { onOpenReport(state.month) },
                     onOpenLoan = onOpenDocument,
                     onAddLoan = { state.loansCategoryId?.let(onAddLoan) },
+                    onOpenBudgets = onOpenBudgets,
                 )
             }
         }
@@ -223,6 +228,7 @@ private fun MoneyContent(
     onOpenReport: () -> Unit,
     onOpenLoan: (Long) -> Unit,
     onAddLoan: () -> Unit,
+    onOpenBudgets: () -> Unit,
 ) {
     val edge = Modifier.padding(horizontal = Dimens.screenPadding)
     var allDues by rememberSaveable { mutableStateOf(false) }
@@ -284,7 +290,22 @@ private fun MoneyContent(
                 )
             }
             loansTile(state, onAddLoan, edge)
+            budgetsTile(state, onOpenBudgets, edge)
             return@LazyColumn
+        }
+        if (state.budgets.isNotEmpty()) {
+            item(key = "budgets_header") {
+                MoneySectionHeader(stringResource(R.string.budgets_title), edge.padding(top = Dimens.space16)) {
+                    TextButton(onClick = onOpenBudgets) { Text(stringResource(R.string.action_edit)) }
+                }
+            }
+            item(key = "budgets_bars") {
+                BudgetBars(
+                    budgets = state.budgets,
+                    onOpen = { onOpenList(state.month, TransactionKind.EXPENSE, it.budget.categoryId) },
+                    modifier = edge,
+                )
+            }
         }
         if (state.whereItWent.isNotEmpty()) {
             item(key = "where_header") {
@@ -323,6 +344,54 @@ private fun MoneyContent(
             }
         }
         loansTile(state, onAddLoan, edge)
+        budgetsTile(state, onOpenBudgets, edge)
+    }
+}
+
+/** Without a budget: what budgets are for, at the bottom of the current month. */
+private fun LazyListScope.budgetsTile(state: MoneyUiState, onOpen: () -> Unit, modifier: Modifier) {
+    if (state.hasBudgets || state.canGoForward) return
+    item(key = "budgets_tile") {
+        MoneyTile(
+            icon = ImageVector.vectorResource(R.drawable.ic_money_budget),
+            title = stringResource(R.string.budget_tile_title),
+            body = stringResource(R.string.budget_tile_body),
+            onClick = onOpen,
+            modifier = modifier.padding(top = if (state.loans.isEmpty() && state.loansCategoryId != null) Dimens.space8 else Dimens.space24),
+        )
+    }
+}
+
+/**
+ * Each budget as "Food & dining ₹6,200 of ₹8,000" with its bar, and under it what is left, or
+ * that it is reached or by how much it is over, in words (the color only adds to it). Tap one for
+ * the category's entries.
+ */
+@Composable
+private fun BudgetBars(budgets: List<BudgetProgress>, onOpen: (BudgetProgress) -> Unit, modifier: Modifier = Modifier) {
+    val reachedColor = urgencyColors(ExpiryUrgency.EXPIRED).accent
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+        budgets.forEach { progress ->
+            val budget = progress.budget
+            val currency = budget.currencyCode
+            AmountBarRow(
+                name = budget.categoryName,
+                amount = stringResource(
+                    R.string.budget_of,
+                    MoneyText.amount(progress.spentMinor, currency),
+                    MoneyText.amount(budget.limitMinor, currency),
+                ),
+                fraction = progress.fraction,
+                color = if (progress.isReached) reachedColor else budget.categoryColorHex?.let(CategoryColors::parse) ?: MaterialTheme.colorScheme.outline,
+                onClick = { onOpen(progress) },
+                detail = when {
+                    progress.overMinor > 0 -> stringResource(R.string.budget_over, MoneyText.amount(progress.overMinor, currency))
+                    progress.isReached -> stringResource(R.string.budget_reached)
+                    else -> stringResource(R.string.budget_left, MoneyText.amount(progress.leftMinor, currency))
+                },
+                detailColor = if (progress.isReached) reachedColor else Color.Unspecified,
+            ) { MoneyCategoryIcon(budget.categoryIconKey, budget.categoryColorHex, size = 32.dp) }
+        }
     }
 }
 

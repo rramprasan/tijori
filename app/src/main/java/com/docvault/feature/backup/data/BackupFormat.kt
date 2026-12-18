@@ -10,6 +10,7 @@ import com.docvault.feature.cards.domain.CardType
 import com.docvault.feature.categories.data.CategoryEntity
 import com.docvault.feature.documents.data.AttachmentEntity
 import com.docvault.feature.documents.data.DocumentEntity
+import com.docvault.feature.money.data.BudgetEntity
 import com.docvault.feature.money.data.CardBillingEntity
 import com.docvault.feature.money.data.CardStatementEntity
 import com.docvault.feature.money.data.CommitmentEntity
@@ -59,9 +60,10 @@ internal object BackupFormat {
      * 6: loans (`loans`, the "loans" `BackupCategory.systemKey`, `BackupMoneyTransaction.principal`
      *    and `.interest`; section 17 part C).
      * 7: card bills (`BackupCard.statements`, `.billsTrackedFrom` and `.billPaymentIsSpending`; section 17 part D).
-     * Versions 1 to 6 still restore.
+     * 8: budgets (`budgets`; section 17 part D).
+     * Versions 1 to 7 still restore.
      */
-    const val FORMAT_VERSION = 7
+    const val FORMAT_VERSION = 8
 
     const val MANIFEST_ENTRY = "manifest.json"
     const val DATA_ENTRY = "data.json"
@@ -103,6 +105,8 @@ internal data class BackupManifest(
     val commitmentCount: Int = 0,
     /** Loans (format 6; 0 in older backups). */
     val loanCount: Int = 0,
+    /** Budgets (format 8; 0 in older backups). */
+    val budgetCount: Int = 0,
     /** Plaintext bytes of all files in the backup (restore checks free space with it). */
     val fileBytes: Long,
 )
@@ -125,6 +129,20 @@ internal data class BackupData(
     val commitments: List<BackupCommitment> = emptyList(),
     /** Format 6 (section 17 part C). Empty in older backups. */
     val loans: List<BackupLoan> = emptyList(),
+    /** Format 8 (section 17 part D). Empty in older backups. */
+    val budgets: List<BackupBudget> = emptyList(),
+)
+
+/** A monthly limit of an expense category (format 8). [categoryId] is the backup's money category id. */
+@Serializable
+internal data class BackupBudget(
+    val categoryId: Long,
+    /** Minor units (D6), more than 0. */
+    val limit: Long,
+    val currency: String,
+    /** The day "budget reached" was told (ISO date). */
+    val notifiedOn: String? = null,
+    val createdAt: String,
 )
 
 @Serializable
@@ -493,6 +511,29 @@ internal fun BackupCardStatement.toEntityOrNull(cardDocumentId: Long): CardState
     val dueDate = LocalDate.parse(dueDate)
     require(amount >= 0 && dueDate > date) { "Bad card statement" }
     return CardStatementEntity(cardDocumentId, date, dueDate, amount, currency, isSettled, Instant.parse(createdAt))
+}
+
+// --- Budgets (format 8, section 17 part D) ---
+
+internal fun BudgetEntity.toBackup() = BackupBudget(
+    categoryId = categoryId,
+    limit = limitMinor,
+    currency = currencyCode,
+    notifiedOn = notifiedOn?.toString(),
+    createdAt = createdAt.toString(),
+)
+
+/** Null for a currency this version doesn't know or a limit that isn't one (skipped rather than failing the restore). */
+internal fun BackupBudget.toEntityOrNull(categoryId: Long): BudgetEntity? {
+    val currency = Money.currencyOrNull(currency)?.currencyCode ?: return null
+    if (limit <= 0) return null
+    return BudgetEntity(
+        categoryId = categoryId,
+        limitMinor = limit,
+        currencyCode = currency,
+        notifiedOn = notifiedOn?.let(LocalDate::parse),
+        createdAt = Instant.parse(createdAt),
+    )
 }
 
 // --- Money (format 4, section 17) ---

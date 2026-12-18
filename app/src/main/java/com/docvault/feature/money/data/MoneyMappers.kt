@@ -1,6 +1,7 @@
 package com.docvault.feature.money.data
 
 import com.docvault.feature.money.domain.BilledCard
+import com.docvault.feature.money.domain.Budget
 import com.docvault.feature.money.domain.CardStatement
 import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.money.domain.Loan
@@ -236,4 +237,15 @@ fun LoanEvent.toEntity() = LoanEventEntity(
     mode = mode,
     newEmiMinor = newEmiMinor,
     createdAt = createdAt,
+)
+
+fun BudgetRow.toDomain() = Budget(
+    categoryId = budget.categoryId,
+    limitMinor = budget.limitMinor,
+    currencyCode = budget.currencyCode,
+    notifiedOn = budget.notifiedOn,
+    createdAt = budget.createdAt,
+    categoryName = categoryName,
+    categoryIconKey = categoryIconKey,
+    categoryColorHex = categoryColorHex,
 )

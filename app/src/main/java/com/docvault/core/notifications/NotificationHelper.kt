@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.service.notification.StatusBarNotification
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -32,7 +33,7 @@ data class ReminderNotification(
 
 /**
  * A money notification (section 17 part B): what is taken tomorrow for one bill or loan ([id]), or
- * the summary of bills to pay ([SUMMARY_ID]).
+ * the summary of bills to pay ([SUMMARY_ID]); or a budget that was reached ([id] = its category, part D).
  * @property lines one per bill for the opened notification; empty = just [text].
  * @property hiddenText shown instead of everything else with the app lock on (D41); names nothing.
  */
@@ -150,10 +151,20 @@ class NotificationHelper @Inject constructor(
      * Returns false when notifications can't be shown.
      * @param silent for updating one that is already shown: no sound and no pop-up.
      */
+    fun postMoney(items: List<MoneyNotification>, hideContent: Boolean, silent: Boolean = false): Boolean =
+        postMoney(TAG_MONEY, items, hideContent, silent)
+
+    /**
+     * Posts "budget reached" notifications (section 17 part D), one per category ([MoneyNotification.id]
+     * = the category's id), in the same group as the bills'. They open the Money tab.
+     */
+    fun postBudgets(items: List<MoneyNotification>, hideContent: Boolean): Boolean =
+        postMoney(TAG_BUDGET, items, hideContent, silent = false)
+
     @SuppressLint("MissingPermission") // Checked by canPostReminderNotifications() right below.
-    fun postMoney(items: List<MoneyNotification>, hideContent: Boolean, silent: Boolean = false): Boolean {
+    private fun postMoney(tag: String, items: List<MoneyNotification>, hideContent: Boolean, silent: Boolean): Boolean {
         if (items.isEmpty() || !context.canPostReminderNotifications()) return false
-        val shown = manager.activeNotifications.filter { it.tag == TAG_MONEY && it.id != MONEY_GROUP_ID }.mapTo(HashSet()) { it.id }
+        val shown = manager.activeNotifications.filter { it.isMoneyChild() }.mapTo(HashSet()) { it.tag to it.id }
         items.forEach { item ->
             val builder = moneyBuilder().setSilent(silent)
             if (hideContent) {
@@ -167,8 +178,8 @@ class NotificationHelper @Inject constructor(
                     },
                 )
             }
-            manager.notify(TAG_MONEY, notificationId(item.id), builder.build())
-            shown += notificationId(item.id)
+            manager.notify(tag, notificationId(item.id), builder.build())
+            shown += tag to notificationId(item.id)
         }
         if (shown.size > 1) {
             val header = moneyBuilder()
@@ -191,14 +202,28 @@ class NotificationHelper @Inject constructor(
     fun isMoneyShown(id: Long): Boolean =
         manager.activeNotifications.any { it.tag == TAG_MONEY && it.id == notificationId(id) }
 
-    /** Takes back the money notifications still shown, but those with the [keep] ids. */
-    fun cancelMoney(keep: Set<Long> = emptySet()) {
+    /** Takes back the bill notifications still shown, but those with the [keep] ids. Budgets' stay. */
+    fun cancelMoney(keep: Set<Long> = emptySet()) = cancelMoney(TAG_MONEY, keep)
+
+    /** Takes back the "budget reached" notifications still shown, but those of the [keep] categories. */
+    fun cancelBudgets(keep: Set<Long> = emptySet()) = cancelMoney(TAG_BUDGET, keep)
+
+    /** The ids (categories) of the "budget reached" notifications shown. */
+    fun shownBudgets(): Set<Long> =
+        manager.activeNotifications.filter { it.tag == TAG_BUDGET }.mapTo(HashSet()) { it.id.toLong() }
+
+    private fun cancelMoney(tag: String, keep: Set<Long>) {
         val keepIds = keep.mapTo(HashSet(), ::notificationId)
-        if (keepIds.isNotEmpty()) keepIds += MONEY_GROUP_ID
-        manager.activeNotifications
-            .filter { it.tag == TAG_MONEY && it.id !in keepIds }
-            .forEach { manager.cancel(it.tag, it.id) }
+        val active = manager.activeNotifications
+        val gone = active.filter { it.tag == tag && it.id != MONEY_GROUP_ID && it.id !in keepIds }
+        gone.forEach { manager.cancel(it.tag, it.id) }
+        // The group header goes last, with the last of either kind: taking it back takes its group with it.
+        val left = active.count { it.isMoneyChild() } - gone.size
+        if (left == 0) manager.cancel(TAG_MONEY, MONEY_GROUP_ID)
     }
+
+    private fun StatusBarNotification.isMoneyChild(): Boolean =
+        (tag == TAG_MONEY && id != MONEY_GROUP_ID) || tag == TAG_BUDGET
 
     private fun build(item: ReminderNotification, grouped: Boolean, hideContent: Boolean): android.app.Notification {
         val builder = baseBuilder()
@@ -290,6 +315,8 @@ class NotificationHelper @Inject constructor(
 
         /** Money notifications use the ids of bills and loans under this tag, so they never replace a document's. */
         private const val TAG_MONEY = "money"
+        /** "Budget reached" notifications, with the category's id (part D). */
+        private const val TAG_BUDGET = "money_budget"
         private const val GROUP_MONEY = "com.docvault.MONEY"
 
         /** No row id becomes this one: bills count up from 1 and loans down from -1. */

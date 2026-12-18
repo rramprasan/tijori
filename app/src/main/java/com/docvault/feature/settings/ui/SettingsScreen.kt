@@ -127,6 +127,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenMoneyAccounts: () -> Unit = {},
     onOpenMoneyCategories: () -> Unit = {},
+    onOpenBudgets: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val peopleCount by viewModel.peopleCount.collectAsStateWithLifecycle()
@@ -246,6 +247,7 @@ fun SettingsScreen(
                 onDueDaysClick = { dialog = SettingsDialog.MONEY_DUE_DAYS },
                 onOpenAccounts = onOpenMoneyAccounts,
                 onOpenCategories = onOpenMoneyCategories,
+                onOpenBudgets = onOpenBudgets,
             )
             backup?.let { state ->
                 BackupSection(
@@ -706,7 +708,7 @@ private fun DocumentsSection(
 
 /**
  * Section 17: "Track money" shows the Money tab (off by default, D138); while it is on, the
- * reminder before a bill, the "Paid with" labels and the money categories can be set. Turning it
+ * reminder before a bill, the "Paid with" labels, the money categories and budgets can be set. Turning it
  * off keeps the data.
  */
 @Composable
@@ -718,6 +720,7 @@ private fun MoneySection(
     onDueDaysClick: () -> Unit,
     onOpenAccounts: () -> Unit,
     onOpenCategories: () -> Unit,
+    onOpenBudgets: () -> Unit,
 ) {
     SectionLabel(stringResource(R.string.settings_section_money))
     LedgerSwitchRow(
@@ -748,6 +751,15 @@ private fun MoneySection(
                 icon = painterResource(R.drawable.ic_money_category),
                 value = counts?.let { pluralStringResource(R.plurals.settings_money_categories, it.categories, it.categories) },
                 onClick = onOpenCategories,
+                divider = true,
+            )
+            LedgerRow(
+                title = stringResource(R.string.budgets_title),
+                icon = painterResource(R.drawable.ic_money_budget),
+                value = counts?.let {
+                    if (it.budgets == 0) stringResource(R.string.budgets_none) else pluralStringResource(R.plurals.settings_money_budgets, it.budgets, it.budgets)
+                },
+                onClick = onOpenBudgets,
                 divider = true,
             )
         }

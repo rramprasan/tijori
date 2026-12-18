@@ -20,6 +20,8 @@ import com.docvault.feature.documents.data.DocumentRepositoryImpl
 import com.docvault.feature.documents.data.PendingFilesRepositoryImpl
 import com.docvault.feature.documents.domain.DocumentRepository
 import com.docvault.feature.documents.domain.PendingFilesRepository
+import com.docvault.feature.money.data.BudgetDao
+import com.docvault.feature.money.data.BudgetRepositoryImpl
 import com.docvault.feature.money.data.CardBillDao
 import com.docvault.feature.money.data.CardBillRepositoryImpl
 import com.docvault.feature.money.data.CommitmentDao
@@ -30,6 +32,7 @@ import com.docvault.feature.money.data.MoneyAccountDao
 import com.docvault.feature.money.data.MoneyCategoryDao
 import com.docvault.feature.money.data.MoneyRepositoryImpl
 import com.docvault.feature.money.data.MoneyTransactionDao
+import com.docvault.feature.money.domain.BudgetRepository
 import com.docvault.feature.money.domain.CardBillRepository
 import com.docvault.feature.money.domain.CommitmentRepository
 import com.docvault.feature.money.domain.LoanRepository
@@ -111,6 +114,9 @@ object DatabaseModule {
 
     @Provides
     fun provideCardBillDao(db: AppDatabase): CardBillDao = db.cardBillDao()
+
+    @Provides
+    fun provideBudgetDao(db: AppDatabase): BudgetDao = db.budgetDao()
 }
 
 /** Binds repository interfaces (domain) to their implementations (data: Room, DataStore). */
@@ -181,4 +187,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCardBillRepository(impl: CardBillRepositoryImpl): CardBillRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindBudgetRepository(impl: BudgetRepositoryImpl): BudgetRepository
 }

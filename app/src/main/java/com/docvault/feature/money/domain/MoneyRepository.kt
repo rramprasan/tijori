@@ -94,10 +94,10 @@ interface MoneyRepository {
 
     // --- Currency (D158) ---
 
-    /** How many entries, bills (D166), loans and card statements are in [currencyCode]. */
+    /** How many entries, bills (D166), loans, card statements and budgets are in [currencyCode]. */
     suspend fun countInCurrency(currencyCode: String): Int
 
-    /** Relabels every entry, bill, loan and card statement in [from] as [to]: ₹500 becomes $500, nothing is converted. */
+    /** Relabels every entry, bill, loan, card statement and budget in [from] as [to]: ₹500 becomes $500, nothing is converted. */
     suspend fun relabelCurrency(from: String, to: String)
 
     // --- Summaries (only entries in [currencyCode] add up, D158) ---
