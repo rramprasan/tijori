@@ -197,6 +197,9 @@ object MoneyText {
     fun month(month: YearMonth, locale: Locale = Locale.getDefault()): String =
         month.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale)).replaceFirstChar { it.titlecase(locale) }
 
+    /** "2026", in the language's digits. */
+    fun year(year: Int, locale: Locale = Locale.getDefault()): String = LocalDate.of(year, 1, 1).format(DateTimeFormatter.ofPattern("yyyy", locale))
+
     /** "Dec 2026". */
     fun shortMonth(date: LocalDate, locale: Locale = Locale.getDefault()): String = date.format(DateTimeFormatter.ofPattern("LLL yyyy", locale))
 

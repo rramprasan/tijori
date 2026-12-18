@@ -1,15 +1,12 @@
 package com.docvault.feature.money.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Add
@@ -51,12 +47,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -78,7 +71,6 @@ import com.docvault.core.designsystem.component.inkBand
 import com.docvault.core.designsystem.component.rememberDocVaultTopBarScrollBehavior
 import com.docvault.core.designsystem.component.rememberRollDirection
 import com.docvault.core.designsystem.component.showSnackbar
-import com.docvault.core.designsystem.numeralMedium
 import com.docvault.core.designsystem.tabularNumbers
 import com.docvault.feature.categories.ui.CategoryColors
 import com.docvault.feature.money.domain.BillTotal
@@ -110,6 +102,7 @@ fun MoneyScreen(
     onOpenList: (month: YearMonth, kind: TransactionKind?, categoryId: Long?) -> Unit,
     onOpenDocument: (Long) -> Unit,
     onOpenBills: () -> Unit,
+    onOpenReport: (YearMonth) -> Unit,
     onAddLoan: (categoryId: Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MoneyViewModel = hiltViewModel(),
@@ -153,6 +146,9 @@ fun MoneyScreen(
                     if (state.enabled) {
                         IconButton(onClick = onOpenBills) {
                             Icon(ImageVector.vectorResource(R.drawable.ic_money_repeat), contentDescription = stringResource(R.string.bills_title))
+                        }
+                        IconButton(onClick = { onOpenReport(state.month) }) {
+                            Icon(ImageVector.vectorResource(R.drawable.ic_money_chart), contentDescription = stringResource(R.string.report_title))
                         }
                         IconButton(onClick = { onOpenList(state.month, null, null) }) {
                             Icon(Icons.AutoMirrored.Outlined.List, contentDescription = stringResource(R.string.money_all_transactions))
@@ -203,6 +199,7 @@ fun MoneyScreen(
                         onEditStatement = statementSheet::open,
                         onOpenBills = onOpenBills,
                     ),
+                    onOpenReport = { onOpenReport(state.month) },
                     onOpenLoan = onOpenDocument,
                     onAddLoan = { state.loansCategoryId?.let(onAddLoan) },
                 )
@@ -223,6 +220,7 @@ private fun MoneyContent(
     onOpenList: (YearMonth, TransactionKind?, Long?) -> Unit,
     onAdd: () -> Unit,
     dueActions: DueActions,
+    onOpenReport: () -> Unit,
     onOpenLoan: (Long) -> Unit,
     onAddLoan: () -> Unit,
 ) {
@@ -290,7 +288,9 @@ private fun MoneyContent(
         }
         if (state.whereItWent.isNotEmpty()) {
             item(key = "where_header") {
-                MoneySectionHeader(stringResource(R.string.money_where_it_went), edge.padding(top = Dimens.space16))
+                MoneySectionHeader(stringResource(R.string.money_where_it_went), edge.padding(top = Dimens.space16)) {
+                    TextButton(onClick = onOpenReport) { Text(stringResource(R.string.report_open)) }
+                }
             }
             item(key = "where_bars") {
                 WhereItWent(
@@ -482,42 +482,13 @@ private fun WhereItWent(bars: List<CategoryBar>, currencyCode: String, onOpen: (
                 bar.isOther -> otherName
                 else -> bar.name ?: noCategory
             }
-            val amount = MoneyText.amount(bar.totalMinor, currencyCode)
-            val color = bar.colorHex?.let(CategoryColors::parse) ?: MaterialTheme.colorScheme.outline
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable(role = Role.Button, onClick = { onOpen(bar) })
-                    .heightIn(min = 48.dp)
-                    .padding(vertical = Dimens.space4)
-                    .semantics(mergeDescendants = true) {},
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MoneyCategoryIcon(if (bar.isOther) "more" else bar.iconKey, bar.colorHex, size = 32.dp)
-                Spacer(Modifier.width(Dimens.space12))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(amount, style = MaterialTheme.typography.bodyMedium.tabularNumbers())
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(bar.totalMinor.toFloat() / max)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(color),
-                        )
-                    }
-                }
-            }
+            AmountBarRow(
+                name = name,
+                amount = MoneyText.amount(bar.totalMinor, currencyCode),
+                fraction = bar.totalMinor.toFloat() / max,
+                color = bar.colorHex?.let(CategoryColors::parse) ?: MaterialTheme.colorScheme.outline,
+                onClick = { onOpen(bar) },
+            ) { MoneyCategoryIcon(if (bar.isOther) "more" else bar.iconKey, bar.colorHex, size = 32.dp) }
         }
     }
 }

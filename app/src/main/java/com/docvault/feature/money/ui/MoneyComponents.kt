@@ -1,14 +1,19 @@
 package com.docvault.feature.money.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -20,6 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,12 +60,34 @@ fun MonthSwitcher(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PeriodSwitcher(
+        title = MoneyText.month(month),
+        previousLabel = stringResource(R.string.money_month_previous),
+        nextLabel = stringResource(R.string.money_month_next),
+        canGoForward = canGoForward,
+        onPrevious = onPrevious,
+        onNext = onNext,
+        modifier = modifier,
+    )
+}
+
+/** `‹ title ›`: a month, or a year in a report. */
+@Composable
+fun PeriodSwitcher(
+    title: String,
+    previousLabel: String,
+    nextLabel: String,
+    canGoForward: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrevious) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.money_month_previous))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = previousLabel)
         }
         Text(
-            text = MoneyText.month(month),
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -68,7 +98,69 @@ fun MonthSwitcher(
                 },
         )
         IconButton(onClick = onNext, enabled = canGoForward) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.money_month_next))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = nextLabel)
+        }
+    }
+}
+
+/**
+ * A name with its amount and a bar under them, [fraction] of the widest one long ("Where it went",
+ * reports). With large text the amount goes below the name, so neither is cut off.
+ * @param detail a line under the bar, such as the change from last month.
+ */
+@Composable
+fun AmountBarRow(
+    name: String,
+    amount: String,
+    fraction: Float,
+    color: Color,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    icon: @Composable () -> Unit,
+) {
+    val stacked = LocalDensity.current.fontScale >= STACKED_FONT_SCALE
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .heightIn(min = 48.dp)
+            // With the amount below the name the row is full height: keep the bar clear of its rounded corner.
+            .padding(vertical = if (stacked) Dimens.space12 else Dimens.space4)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon()
+        Spacer(Modifier.width(Dimens.space12))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.space4)) {
+            if (stacked) {
+                Text(name, style = MaterialTheme.typography.bodyMedium)
+                Text(amount, style = MaterialTheme.typography.bodyMedium.tabularNumbers())
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(amount, style = MaterialTheme.typography.bodyMedium.tabularNumbers())
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(color),
+                )
+            }
+            if (detail != null) {
+                Text(detail, style = MaterialTheme.typography.bodySmall.tabularNumbers(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

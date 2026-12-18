@@ -80,6 +80,7 @@ import com.docvault.feature.money.ui.BillsScreen
 import com.docvault.feature.money.ui.MoneyAccountsScreen
 import com.docvault.feature.money.ui.MoneyAvailabilityViewModel
 import com.docvault.feature.money.ui.MoneyCategoriesScreen
+import com.docvault.feature.money.ui.MoneyReportScreen
 import com.docvault.feature.money.ui.MoneyScreen
 import com.docvault.feature.money.ui.TransactionDetailScreen
 import com.docvault.feature.money.ui.TransactionListScreen
@@ -358,6 +359,9 @@ fun DocVaultNavHost(
                                 },
                                 onOpenDocument = openDocument,
                                 onOpenBills = { navController.navigate(BillsRoute) { launchSingleTop = true } },
+                                onOpenReport = { month ->
+                                    navController.navigate(MoneyReportRoute(month.year, month.monthValue)) { launchSingleTop = true }
+                                },
                                 onAddLoan = { categoryId -> addDocument(categoryId, null) },
                             )
                         }
@@ -365,6 +369,16 @@ fun DocVaultNavHost(
                     composable<BillsRoute> {
                         Destination(screenBottom, statusBar, roundWhenLeaving = true) {
                             BillsScreen(onBack = { navController.popBackStack() }, onOpenDocument = openDocument)
+                        }
+                    }
+                    composable<MoneyReportRoute> {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) {
+                            MoneyReportScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenList = { month, kind, categoryId, personId ->
+                                    navController.navigate(TransactionListRoute(month.year, month.monthValue, kind?.name, categoryId, personId))
+                                },
+                            )
                         }
                     }
                     composable<LoanScheduleRoute> {

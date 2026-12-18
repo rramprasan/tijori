@@ -1286,4 +1286,41 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
     <string name="card_pay_error_from">Pick what it was paid with</string>
     <string name="card_pays_bill">Pays a card bill</string>
     <string name="money_delete_body_card">The card bill due %1$s will count as unpaid again.</string>
+    <!-- Section 17 part D: reports and CSV export -->
+    <string name="report_title">Reports</string>
+    <string name="report_open">Full report</string>
+    <string name="report_month">Month</string>
+    <string name="report_year">Year</string>
+    <string name="report_year_previous">Previous year</string>
+    <string name="report_year_next">Next year</string>
+    <string name="report_empty_body">Entries you add to Money show up here.</string>
+    <string name="report_none_before">Nothing in %1$s</string>
+    <string name="report_none_spent_before">Nothing spent in %1$s</string>
+    <string name="report_received">Where it came from</string>
+    <string name="report_people">By person</string>
+    <string name="report_person_received">Received %1$s</string>
+    <string name="report_by_month">By month</string>
+    <string name="report_month_spoken">%1$s, in %2$s, out %3$s</string>
+    <string name="report_month_amounts">In %1$s · Out %2$s</string>
+    <string name="report_open_month">Open %1$s</string>
+    <string name="report_export">Export CSV</string>
+    <plurals name="report_export_note">
+        <item quantity="one">%1$d entry of %2$s as a file for any spreadsheet. The file isn’t encrypted: anyone who gets it can read it.</item>
+        <item quantity="other">All %1$d entries of %2$s as a file for any spreadsheet, transfers too. The file isn’t encrypted: anyone who gets it can read it.</item>
+    </plurals>
+    <plurals name="report_exported">
+        <item quantity="one">%1$d entry exported</item>
+        <item quantity="other">%1$d entries exported</item>
+    </plurals>
+    <string name="report_export_failed">The file couldn’t be written. Check that there is enough space where you saved it, then try again.</string>
+    <string name="csv_date">Date</string>
+    <string name="csv_in">In</string>
+    <string name="csv_out">Out</string>
+    <string name="csv_moved">Moved</string>
+    <string name="csv_currency">Currency</string>
+    <string name="csv_category">Category</string>
+    <string name="csv_paid_with">Paid with</string>
+    <string name="csv_moved_to">Moved to</string>
+    <string name="csv_person">For</string>
+    <string name="csv_note">Note</string>
 </resources>

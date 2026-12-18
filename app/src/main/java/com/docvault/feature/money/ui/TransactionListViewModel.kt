@@ -93,6 +93,10 @@ class TransactionListViewModel @Inject constructor(
             month = YearMonth.of(route.year, route.month),
             kind = route.kind?.let { name -> TransactionKind.entries.firstOrNull { it.name == name } },
             categoryId = route.categoryId,
+            person = PersonFilter.of(
+                personId = route.personId?.takeIf { it != TransactionListRoute.NO_PERSON },
+                sharedOnly = route.personId == TransactionListRoute.NO_PERSON,
+            ),
         ),
     )
 

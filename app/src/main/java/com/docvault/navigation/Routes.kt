@@ -80,7 +80,8 @@ data class ViewerRoute(val attachmentId: Long)
 
 /**
  * Money → All transactions (section 17), opened at [year] / [month] with an optional first filter:
- * [kind] (a `TransactionKind` name) and [categoryId] ("Where it went").
+ * [kind] (a `TransactionKind` name), [categoryId] ("Where it went") and [personId] (a report's "By
+ * person"; [NO_PERSON] = entries for no one).
  */
 @Serializable
 data class TransactionListRoute(
@@ -88,7 +89,17 @@ data class TransactionListRoute(
     val month: Int,
     val kind: String? = null,
     val categoryId: Long? = null,
-)
+    val personId: Long? = null,
+) {
+    companion object {
+        /** Stands for "No one" in [personId] (row ids start at 1). */
+        const val NO_PERSON = 0L
+    }
+}
+
+/** Money → Reports (section 17 part D), opened at the month the Money tab shows. */
+@Serializable
+data class MoneyReportRoute(val year: Int, val month: Int)
 
 /** Money → Bills & subscriptions (section 17 part B). */
 @Serializable
