@@ -29,6 +29,8 @@ import com.docvault.feature.money.data.CardStatementEntity
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.CommitmentSkipEntity
+import com.docvault.feature.money.data.DebtDao
+import com.docvault.feature.money.data.DebtEntity
 import com.docvault.feature.money.data.LoanDao
 import com.docvault.feature.money.data.LoanDetailsEntity
 import com.docvault.feature.money.data.LoanEventEntity
@@ -83,6 +85,7 @@ class BackupExporter @Inject constructor(
     private val loanDao: LoanDao,
     private val cardBillDao: CardBillDao,
     private val budgetDao: BudgetDao,
+    private val debtDao: DebtDao,
     private val fileStore: FileStore,
     private val cipher: BackupCipher,
 ) {
@@ -146,6 +149,7 @@ class BackupExporter @Inject constructor(
                 cardBilling = cardBillDao.getAllBilling(),
                 cardStatements = cardBillDao.getAllStatements(),
                 budgets = budgetDao.getAll(),
+                debts = debtDao.getAll(),
             )
         }
         val databaseVersion = database.openHelper.readableDatabase.version
@@ -173,6 +177,7 @@ class BackupExporter @Inject constructor(
             commitmentCount = snapshot.commitments.size,
             loanCount = snapshot.loans.size,
             budgetCount = snapshot.budgets.size,
+            debtCount = snapshot.debts.size,
             fileBytes = totalBytes,
         )
         val skippedDues = snapshot.commitmentSkips.groupBy({ it.commitmentId }, { it.dueDate })
@@ -195,6 +200,8 @@ class BackupExporter @Inject constructor(
             commitments = snapshot.commitments.map { it.toBackup(skippedDues[it.id].orEmpty()) },
             loans = snapshot.loans.map { it.toBackup(loanEvents[it.documentId].orEmpty()) },
             budgets = snapshot.budgets.map { it.toBackup() },
+            // Oldest first, so a Replace gives them back in the order they were made.
+            debts = snapshot.debts.sortedBy { it.id }.map { it.toBackup() },
         )
 
         val skipped = mutableListOf<Long>()
@@ -305,6 +312,7 @@ class BackupExporter @Inject constructor(
         val cardBilling: List<CardBillingEntity>,
         val cardStatements: List<CardStatementEntity>,
         val budgets: List<BudgetEntity>,
+        val debts: List<DebtEntity>,
     )
 
     private companion object {

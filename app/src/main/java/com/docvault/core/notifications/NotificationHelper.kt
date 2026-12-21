@@ -33,7 +33,8 @@ data class ReminderNotification(
 
 /**
  * A money notification (section 17 part B): what is taken tomorrow for one bill or loan ([id]), or
- * the summary of bills to pay ([SUMMARY_ID]); or a budget that was reached ([id] = its category, part D).
+ * the summary of bills to pay ([SUMMARY_ID]); or a budget that was reached ([id] = its category, part D),
+ * or money lent or borrowed to be reminded about ([id] = the debt, part D).
  * @property lines one per bill for the opened notification; empty = just [text].
  * @property hiddenText shown instead of everything else with the app lock on (D41); names nothing.
  */
@@ -161,6 +162,14 @@ class NotificationHelper @Inject constructor(
     fun postBudgets(items: List<MoneyNotification>, hideContent: Boolean): Boolean =
         postMoney(TAG_BUDGET, items, hideContent, silent = false)
 
+    /**
+     * Posts lend & borrow reminders (section 17 part D), one per debt ([MoneyNotification.id] = the
+     * debt's id), in the same group. They open the Money tab.
+     * @param silent for updating one that is already shown.
+     */
+    fun postDebts(items: List<MoneyNotification>, hideContent: Boolean, silent: Boolean = false): Boolean =
+        postMoney(TAG_DEBT, items, hideContent, silent)
+
     @SuppressLint("MissingPermission") // Checked by canPostReminderNotifications() right below.
     private fun postMoney(tag: String, items: List<MoneyNotification>, hideContent: Boolean, silent: Boolean): Boolean {
         if (items.isEmpty() || !context.canPostReminderNotifications()) return false
@@ -208,6 +217,13 @@ class NotificationHelper @Inject constructor(
     /** Takes back the "budget reached" notifications still shown, but those of the [keep] categories. */
     fun cancelBudgets(keep: Set<Long> = emptySet()) = cancelMoney(TAG_BUDGET, keep)
 
+    /** Takes back the lend & borrow reminders still shown, but those of the [keep] debts. */
+    fun cancelDebts(keep: Set<Long> = emptySet()) = cancelMoney(TAG_DEBT, keep)
+
+    /** The ids (debts) of the lend & borrow reminders shown. */
+    fun shownDebts(): Set<Long> =
+        manager.activeNotifications.filter { it.tag == TAG_DEBT }.mapTo(HashSet()) { it.id.toLong() }
+
     /** The ids (categories) of the "budget reached" notifications shown. */
     fun shownBudgets(): Set<Long> =
         manager.activeNotifications.filter { it.tag == TAG_BUDGET }.mapTo(HashSet()) { it.id.toLong() }
@@ -223,7 +239,7 @@ class NotificationHelper @Inject constructor(
     }
 
     private fun StatusBarNotification.isMoneyChild(): Boolean =
-        (tag == TAG_MONEY && id != MONEY_GROUP_ID) || tag == TAG_BUDGET
+        (tag == TAG_MONEY && id != MONEY_GROUP_ID) || tag == TAG_BUDGET || tag == TAG_DEBT
 
     private fun build(item: ReminderNotification, grouped: Boolean, hideContent: Boolean): android.app.Notification {
         val builder = baseBuilder()
@@ -317,6 +333,8 @@ class NotificationHelper @Inject constructor(
         private const val TAG_MONEY = "money"
         /** "Budget reached" notifications, with the category's id (part D). */
         private const val TAG_BUDGET = "money_budget"
+        /** Lend & borrow reminders, with the debt's id (part D). */
+        private const val TAG_DEBT = "money_debt"
         private const val GROUP_MONEY = "com.docvault.MONEY"
 
         /** No row id becomes this one: bills count up from 1 and loans down from -1. */

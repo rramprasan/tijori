@@ -21,6 +21,8 @@ import com.docvault.feature.money.data.CardStatementEntity
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.CommitmentSkipEntity
+import com.docvault.feature.money.data.DebtDao
+import com.docvault.feature.money.data.DebtEntity
 import com.docvault.feature.money.data.LoanDao
 import com.docvault.feature.money.data.LoanDetailsEntity
 import com.docvault.feature.money.data.LoanEventEntity
@@ -63,6 +65,7 @@ import com.docvault.feature.reminders.data.ReminderEntity
         CardBillingEntity::class,
         CardStatementEntity::class,
         BudgetEntity::class,
+        DebtEntity::class,
     ],
     // 2: text read from files + its search index (section 12, D97), see DatabaseMigrations.
     // 3: family members (`people`, `documents.personId`; section 14).
@@ -74,7 +77,8 @@ import com.docvault.feature.reminders.data.ReminderEntity
     //    `interestMinor` on `money_transactions`; section 17 part C).
     // 8: card bills (`card_billing`, `card_statements`; section 17 part D).
     // 9: budgets (`budgets`; section 17 part D).
-    version = 9,
+    // 10: lend & borrow (`debts`; section 17 part D).
+    version = 10,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -92,6 +96,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun loanDao(): LoanDao
     abstract fun cardBillDao(): CardBillDao
     abstract fun budgetDao(): BudgetDao
+    abstract fun debtDao(): DebtDao
 
     companion object {
         const val NAME = "docvault.db"

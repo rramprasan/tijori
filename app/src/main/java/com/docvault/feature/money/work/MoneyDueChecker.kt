@@ -28,7 +28,8 @@ import javax.inject.Singleton
  * 1. record the auto-debit payments whose date has come, also those of days the phone was off;
  * 2. post one notification per auto-debit that is taken tomorrow;
  * 3. post one summary of the bills to pay;
- * 4. tell about budgets reached ([BudgetChecker], part D).
+ * 4. tell about budgets reached ([BudgetChecker], part D);
+ * 5. remind about money lent or borrowed whose day has come ([DebtChecker], part D).
  *
  * While Money is off nothing happens; turning it on again catches up (D168). Recording doesn't
  * need notifications. A bill is reminded about when its "remind before" day comes and again on its
@@ -43,13 +44,14 @@ class MoneyDueChecker @Inject constructor(
     private val notificationHelper: NotificationHelper,
     private val securitySettings: SecuritySettingsRepository,
     private val budgetChecker: BudgetChecker,
+    private val debtChecker: DebtChecker,
 ) {
     private val mutex = Mutex()
 
-    /** Returns the number of notifications posted, budgets' (part D) included. */
+    /** Returns the number of notifications posted, budgets' and lend & borrow's (part D) included. */
     suspend fun check(today: LocalDate = LocalDate.now(), now: Instant = Instant.now()): Int =
         // Budgets after the dues: an auto-debit recorded just now may reach one.
-        checkDues(today, now) + budgetChecker.check(today)
+        checkDues(today, now) + budgetChecker.check(today) + debtChecker.check(today)
 
     private suspend fun checkDues(today: LocalDate, now: Instant): Int = mutex.withLock {
         val settings = settingsRepository.settings.first()
@@ -86,6 +88,7 @@ class MoneyDueChecker @Inject constructor(
         refreshDues(today, now)
         // A budget reached is news, so unlike a bill's reminder it is told right away (D226).
         budgetChecker.check(today)
+        debtChecker.refresh(today)
     }
 
     private suspend fun refreshDues(today: LocalDate, now: Instant) = mutex.withLock {

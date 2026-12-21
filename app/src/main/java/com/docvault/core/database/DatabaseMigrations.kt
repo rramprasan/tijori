@@ -219,6 +219,13 @@ object DatabaseMigrations {
         }
     }
 
+    /** 9 → 10 (section 17 part D, D233): money lent and borrowed. Starts empty. */
+    val migration9To10 = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `debts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `direction` TEXT NOT NULL, `name` TEXT NOT NULL COLLATE NOCASE, `amountMinor` INTEGER NOT NULL, `repaidMinor` INTEGER NOT NULL, `currencyCode` TEXT NOT NULL, `date` INTEGER NOT NULL, `remindOn` INTEGER, `remindedOn` INTEGER, `note` TEXT, `settledOn` INTEGER, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)")
+        }
+    }
+
     private fun SupportSQLiteDatabase.exists(sql: String, arg: String): Boolean =
         query(sql, arrayOf<Any>(arg)).use { it.moveToFirst() }
 
@@ -231,5 +238,6 @@ object DatabaseMigrations {
         migration6To7(context),
         migration7To8,
         migration8To9,
+        migration9To10,
     )
 }

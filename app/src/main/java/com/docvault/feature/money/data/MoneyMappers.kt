@@ -4,6 +4,7 @@ import com.docvault.feature.money.domain.BilledCard
 import com.docvault.feature.money.domain.Budget
 import com.docvault.feature.money.domain.CardStatement
 import com.docvault.feature.money.domain.Commitment
+import com.docvault.feature.money.domain.Debt
 import com.docvault.feature.money.domain.Loan
 import com.docvault.feature.money.domain.LoanEvent
 import com.docvault.feature.money.domain.LoanRecord
@@ -248,4 +249,36 @@ fun BudgetRow.toDomain() = Budget(
     categoryName = categoryName,
     categoryIconKey = categoryIconKey,
     categoryColorHex = categoryColorHex,
+)
+
+fun DebtEntity.toDomain() = Debt(
+    id = id,
+    direction = direction,
+    name = name,
+    amountMinor = amountMinor,
+    repaidMinor = repaidMinor,
+    currencyCode = currencyCode,
+    date = date,
+    remindOn = remindOn,
+    remindedOn = remindedOn,
+    note = note,
+    settledOn = settledOn,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+fun Debt.toEntity() = DebtEntity(
+    id = id,
+    direction = direction,
+    name = name,
+    amountMinor = amountMinor,
+    repaidMinor = repaidMinor,
+    currencyCode = currencyCode,
+    date = date,
+    remindOn = remindOn,
+    remindedOn = remindedOn,
+    note = note,
+    settledOn = settledOn,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
 )

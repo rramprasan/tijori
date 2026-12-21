@@ -82,6 +82,8 @@ data class BackupResult(
     val cardStatements: Int = 0,
     /** Budgets restored (section 17 part D). Not shown: they come with their categories. */
     val budgets: Int = 0,
+    /** Money lent and borrowed, restored (section 17 part D). Not shown, like budgets (D238). */
+    val debts: Int = 0,
 )
 
 /** A backup or restore running in the background (or just finished). */

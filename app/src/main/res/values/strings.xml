@@ -590,7 +590,7 @@
     <string name="settings_currency_entries_title">Change your entries to %1$s too?</string>
     <plurals name="settings_currency_entries_body">
         <item quantity="one">%1$d money entry or bill is in %2$s. Changing it to %3$s keeps the number as it is; nothing is converted. If it stays in %2$s, it isn’t counted in your totals.</item>
-        <item quantity="other">%1$d money entries, bills, loans and budgets are in %2$s. Changing them to %3$s keeps the numbers as they are; nothing is converted. If they stay in %2$s, they aren’t counted in your totals.</item>
+        <item quantity="other">%1$d money entries, bills, loans, budgets and sums lent or borrowed are in %2$s. Changing them to %3$s keeps the numbers as they are; nothing is converted. If they stay in %2$s, they aren’t counted in your totals.</item>
     </plurals>
     <string name="settings_currency_entries_change">Change to %1$s</string>
     <string name="settings_currency_entries_keep">Keep %1$s</string>
@@ -1346,4 +1346,63 @@ Uninstalling Tijori deletes all of its data from this phone.</string>
         <item quantity="one">%d budget</item>
         <item quantity="other">%d budgets</item>
     </plurals>
+    <!-- Lend & borrow (section 17 part D) -->
+    <string name="debts_title">Lend &amp; borrow</string>
+    <string name="debts_add">Add</string>
+    <string name="debts_add_description">Add money lent or borrowed</string>
+    <string name="debts_empty_title">Nothing lent or borrowed</string>
+    <string name="debts_empty_body">Note money you lend to someone or borrow from them, and be reminded to ask for it or pay it back.</string>
+    <string name="debts_notifications_off">Tijori can’t remind you about money lent or borrowed.</string>
+    <string name="debts_owed_to_you">Owed to you</string>
+    <string name="debts_you_owe">You owe</string>
+    <string name="debts_settled">Settled</string>
+    <plurals name="debts_other_currency">
+        <item quantity="one">%1$d more isn’t in %2$s, so it isn’t counted</item>
+        <item quantity="other">%1$d more aren’t in %2$s, so they aren’t counted</item>
+    </plurals>
+    <string name="debt_lent_on">Lent %1$s</string>
+    <string name="debt_borrowed_on">Borrowed %1$s</string>
+    <string name="debt_reminder_on">Reminder %1$s</string>
+    <string name="debt_reminder_today">Reminder today</string>
+    <string name="debt_reminder_was">Reminder was for %1$s</string>
+    <string name="debt_got_back_part">%1$s back</string>
+    <string name="debt_paid_back_part">%1$s paid back</string>
+    <string name="debt_of">of %1$s</string>
+    <string name="debt_settled_on">Settled %1$s</string>
+    <string name="debt_not_back">%1$s not paid back</string>
+    <string name="debt_more">More options for %1$s</string>
+    <string name="debt_got_back">Got back…</string>
+    <string name="debt_paid_back">Paid back…</string>
+    <string name="debt_settle">Settle</string>
+    <string name="debt_reopen">Reopen</string>
+    <string name="debt_settled_message">%1$s settled</string>
+    <string name="debt_deleted_message">%1$s deleted</string>
+    <string name="debt_repay_title_lent">Got back from %1$s</string>
+    <string name="debt_repay_title_borrowed">Paid back to %1$s</string>
+    <string name="debt_left">%1$s left</string>
+    <string name="debt_repay_error_more">More than the %1$s left</string>
+    <string name="debt_add_title">Lend or borrow</string>
+    <string name="debt_edit_title">Edit lend or borrow</string>
+    <string name="debt_direction_lent">Lent</string>
+    <string name="debt_direction_borrowed">Borrowed</string>
+    <string name="debt_name_lent">Lent to</string>
+    <string name="debt_name_borrowed">Borrowed from</string>
+    <string name="debt_name_hint">Name</string>
+    <string name="debt_error_name">Enter a name</string>
+    <string name="debt_repaid_lent">Got back so far</string>
+    <string name="debt_repaid_borrowed">Paid back so far</string>
+    <string name="debt_error_repaid">Can’t be more than the amount</string>
+    <string name="debt_remind_field">Remind me on</string>
+    <string name="debt_remind_hint">Optional: a notification on this day</string>
+    <string name="debts_tab_owed">Owed to you %1$s</string>
+    <string name="debts_tab_owe">You owe %1$s</string>
+    <string name="debt_ask_title">Ask %1$s for %2$s</string>
+    <string name="debt_pay_title">Pay %1$s back %2$s</string>
+    <string name="debt_tile_title">Lend &amp; borrow</string>
+    <string name="debt_tile_body">Note money lent or borrowed and be reminded to settle it</string>
+    <string name="debt_notification_lent_title">%1$s owes you %2$s</string>
+    <string name="debt_notification_lent_text">Lent on %1$s</string>
+    <string name="debt_notification_borrowed_title">You owe %1$s %2$s</string>
+    <string name="debt_notification_borrowed_text">Borrowed on %1$s</string>
+    <string name="debt_notification_hidden">A reminder about money lent or borrowed</string>
 </resources>

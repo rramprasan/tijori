@@ -10,6 +10,7 @@ import com.docvault.feature.cards.data.CardDetailsEntity
 import com.docvault.feature.documents.data.DocumentEntity
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.CommitmentFrequency
+import com.docvault.feature.money.domain.DebtDirection
 import com.docvault.feature.money.domain.LoanEventKind
 import com.docvault.feature.money.domain.LoanType
 import com.docvault.feature.money.domain.MoneyKind
@@ -303,6 +304,31 @@ data class BudgetEntity(
     val currencyCode: String,
     val notifiedOn: LocalDate? = null,
     val createdAt: Instant,
+)
+
+/**
+ * Money lent to or borrowed from someone (section 17 part D, Room v10). [name] is free text, so
+ * the table links to nothing (D233). See [com.docvault.feature.money.domain.Debt].
+ */
+@Entity(tableName = "debts")
+data class DebtEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val direction: DebtDirection,
+    /** NOCASE, like other names: "Ravi" and "ravi" are one person in a merge. */
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
+    /** Minor units (D6), more than 0. */
+    val amountMinor: Long,
+    /** 0 up to [amountMinor]. */
+    val repaidMinor: Long,
+    /** ISO 4217, as for commitments (D166). */
+    val currencyCode: String,
+    val date: LocalDate,
+    val remindOn: LocalDate?,
+    val remindedOn: LocalDate?,
+    val note: String?,
+    val settledOn: LocalDate?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
 )
 
 /**

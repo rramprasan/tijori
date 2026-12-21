@@ -1,17 +1,20 @@
 package com.docvault.feature.money.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +51,12 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -77,9 +84,13 @@ import com.docvault.feature.documents.domain.ExpiryUrgency
 import com.docvault.feature.categories.ui.CategoryColors
 import com.docvault.feature.money.domain.BillTotal
 import com.docvault.feature.money.domain.BudgetProgress
+import com.docvault.feature.money.domain.Debt
+import com.docvault.feature.money.domain.DebtDirection
+import com.docvault.feature.money.domain.DebtTotals
 import com.docvault.feature.money.domain.MoneyTotals
 import com.docvault.feature.money.domain.TransactionFilter
 import com.docvault.feature.money.domain.TransactionKind
+import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
 
@@ -106,6 +117,7 @@ fun MoneyScreen(
     onOpenDocument: (Long) -> Unit,
     onOpenBills: () -> Unit,
     onOpenBudgets: () -> Unit,
+    onOpenDebts: () -> Unit,
     onOpenReport: (YearMonth) -> Unit,
     onAddLoan: (categoryId: Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -207,6 +219,7 @@ fun MoneyScreen(
                     onOpenLoan = onOpenDocument,
                     onAddLoan = { state.loansCategoryId?.let(onAddLoan) },
                     onOpenBudgets = onOpenBudgets,
+                    onOpenDebts = onOpenDebts,
                 )
             }
         }
@@ -229,6 +242,7 @@ private fun MoneyContent(
     onOpenLoan: (Long) -> Unit,
     onAddLoan: () -> Unit,
     onOpenBudgets: () -> Unit,
+    onOpenDebts: () -> Unit,
 ) {
     val edge = Modifier.padding(horizontal = Dimens.screenPadding)
     var allDues by rememberSaveable { mutableStateOf(false) }
@@ -256,6 +270,17 @@ private fun MoneyContent(
                 item(key = "loan_${loan.record.loan.documentId}") {
                     LoanRow(loan, onClick = { onOpenLoan(loan.record.loan.documentId) }, divider = index > 0, modifier = edge)
                 }
+            }
+        }
+        // Like loans, what is owed doesn't belong to a month (D236).
+        if (!state.debtTotals.isEmpty || state.dueDebts.isNotEmpty()) {
+            item(key = "debts_header") {
+                MoneySectionHeader(stringResource(R.string.debts_title), edge.padding(top = Dimens.space8)) {
+                    TextButton(onClick = onOpenDebts) { Text(stringResource(R.string.action_see_all)) }
+                }
+            }
+            item(key = "debts") {
+                DebtsSummary(state.debtTotals, state.dueDebts, state.currencyCode, state.today, onOpenDebts, edge)
             }
         }
         item(key = "month") {
@@ -291,6 +316,7 @@ private fun MoneyContent(
             }
             loansTile(state, onAddLoan, edge)
             budgetsTile(state, onOpenBudgets, edge)
+            debtsTile(state, onOpenDebts, edge)
             return@LazyColumn
         }
         if (state.budgets.isNotEmpty()) {
@@ -345,6 +371,93 @@ private fun MoneyContent(
         }
         loansTile(state, onAddLoan, edge)
         budgetsTile(state, onOpenBudgets, edge)
+        debtsTile(state, onOpenDebts, edge)
+    }
+}
+
+/** Without anything lent or borrowed still open: what lend & borrow is for, at the bottom of the current month. */
+private fun LazyListScope.debtsTile(state: MoneyUiState, onOpen: () -> Unit, modifier: Modifier) {
+    if (state.hasOpenDebts || state.canGoForward) return
+    val tileAbove = (state.loans.isEmpty() && state.loansCategoryId != null) || !state.hasBudgets
+    item(key = "debts_tile") {
+        MoneyTile(
+            icon = ImageVector.vectorResource(R.drawable.ic_money_wallet),
+            title = stringResource(R.string.debt_tile_title),
+            body = stringResource(R.string.debt_tile_body),
+            onClick = onOpen,
+            modifier = modifier.padding(top = if (tileAbove) Dimens.space8 else Dimens.space24),
+        )
+    }
+}
+
+/**
+ * "Owed to you ₹5,000" and "You owe ₹2,000", then each debt whose remind day has come ("Ask Ravi
+ * for ₹3,000", in words and the urgency color). Every row opens Lend & borrow.
+ */
+@Composable
+private fun DebtsSummary(
+    totals: DebtTotals,
+    due: List<Debt>,
+    currencyCode: String,
+    today: LocalDate,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val lines = listOfNotNull(
+        stringResource(R.string.debts_tab_owed, MoneyText.amount(totals.owedToYouMinor, currencyCode)).takeIf { totals.owedToYouCount > 0 },
+        stringResource(R.string.debts_tab_owe, MoneyText.amount(totals.youOweMinor, currencyCode)).takeIf { totals.youOweCount > 0 },
+    )
+    Column(modifier.fillMaxWidth()) {
+        if (lines.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(role = Role.Button, onClick = onOpen)
+                    .heightIn(min = 56.dp)
+                    .padding(vertical = Dimens.space8)
+                    .semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    ImageVector.vectorResource(R.drawable.ic_money_wallet),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(Dimens.space16))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    lines.forEach { Text(it, style = MaterialTheme.typography.bodyLarge.tabularNumbers()) }
+                }
+            }
+        }
+        val dueColor = urgencyColors(ExpiryUrgency.WITHIN_7_DAYS).accent
+        due.forEachIndexed { index, debt ->
+            if (index > 0 || lines.isNotEmpty()) HorizontalDivider(thickness = Dimens.hairline, color = MaterialTheme.colorScheme.outlineVariant)
+            val left = MoneyText.amount(debt.leftMinor, debt.currencyCode)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(role = Role.Button, onClick = onOpen)
+                    .heightIn(min = 56.dp)
+                    .padding(vertical = Dimens.space8)
+                    .semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    stringResource(
+                        if (debt.direction == DebtDirection.LENT) R.string.debt_ask_title else R.string.debt_pay_title,
+                        debt.name,
+                        left,
+                    ),
+                    style = MaterialTheme.typography.bodyLarge.tabularNumbers(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(debtStatus(debt, today), style = MaterialTheme.typography.bodyMedium, color = dueColor)
+            }
+        }
     }
 }
 

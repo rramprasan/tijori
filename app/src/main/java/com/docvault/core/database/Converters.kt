@@ -5,6 +5,7 @@ import com.docvault.feature.cards.domain.CardNetwork
 import com.docvault.feature.cards.domain.CardType
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.CommitmentFrequency
+import com.docvault.feature.money.domain.DebtDirection
 import com.docvault.feature.money.domain.LoanEventKind
 import com.docvault.feature.money.domain.LoanType
 import com.docvault.feature.money.domain.MoneyKind
@@ -113,4 +114,12 @@ class Converters {
     @TypeConverter
     fun nameToPrepayMode(value: String?): PrepayMode? =
         value?.let { name -> PrepayMode.entries.firstOrNull { it.name == name } ?: PrepayMode.REDUCE_TENURE }
+
+    @TypeConverter
+    fun debtDirectionToName(value: DebtDirection?): String? = value?.name
+
+    /** An unknown direction is read as lent: it then shows, and can be corrected. */
+    @TypeConverter
+    fun nameToDebtDirection(value: String?): DebtDirection? =
+        value?.let { name -> DebtDirection.entries.firstOrNull { it.name == name } ?: DebtDirection.LENT }
 }

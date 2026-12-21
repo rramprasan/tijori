@@ -14,6 +14,7 @@ import com.docvault.feature.money.data.BudgetEntity
 import com.docvault.feature.money.data.CardBillingEntity
 import com.docvault.feature.money.data.CardStatementEntity
 import com.docvault.feature.money.data.CommitmentEntity
+import com.docvault.feature.money.data.DebtEntity
 import com.docvault.feature.money.data.LoanDetailsEntity
 import com.docvault.feature.money.data.LoanEventEntity
 import com.docvault.feature.money.data.MoneyAccountEntity
@@ -22,6 +23,7 @@ import com.docvault.feature.money.data.MoneyTransactionEntity
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.Commitment
 import com.docvault.feature.money.domain.CommitmentFrequency
+import com.docvault.feature.money.domain.DebtDirection
 import com.docvault.feature.money.domain.Loan
 import com.docvault.feature.money.domain.LoanEventKind
 import com.docvault.feature.money.domain.LoanType
@@ -61,9 +63,10 @@ internal object BackupFormat {
      *    and `.interest`; section 17 part C).
      * 7: card bills (`BackupCard.statements`, `.billsTrackedFrom` and `.billPaymentIsSpending`; section 17 part D).
      * 8: budgets (`budgets`; section 17 part D).
-     * Versions 1 to 7 still restore.
+     * 9: lend & borrow (`debts`; section 17 part D).
+     * Versions 1 to 8 still restore.
      */
-    const val FORMAT_VERSION = 8
+    const val FORMAT_VERSION = 9
 
     const val MANIFEST_ENTRY = "manifest.json"
     const val DATA_ENTRY = "data.json"
@@ -107,6 +110,8 @@ internal data class BackupManifest(
     val loanCount: Int = 0,
     /** Budgets (format 8; 0 in older backups). */
     val budgetCount: Int = 0,
+    /** Money lent and borrowed (format 9; 0 in older backups). */
+    val debtCount: Int = 0,
     /** Plaintext bytes of all files in the backup (restore checks free space with it). */
     val fileBytes: Long,
 )
@@ -131,6 +136,28 @@ internal data class BackupData(
     val loans: List<BackupLoan> = emptyList(),
     /** Format 8 (section 17 part D). Empty in older backups. */
     val budgets: List<BackupBudget> = emptyList(),
+    /** Format 9 (section 17 part D). Empty in older backups. */
+    val debts: List<BackupDebt> = emptyList(),
+)
+
+/** Money lent or borrowed (format 9). Dates are ISO dates, times ISO instants. */
+@Serializable
+internal data class BackupDebt(
+    /** `LENT` or `BORROWED`. */
+    val direction: String,
+    val name: String,
+    /** Minor units (D6), more than 0. */
+    val amount: Long,
+    /** What came back so far, 0 up to [amount]. */
+    val repaid: Long = 0,
+    val currency: String,
+    val date: String,
+    val remindOn: String? = null,
+    val remindedOn: String? = null,
+    val note: String? = null,
+    val settledOn: String? = null,
+    val createdAt: String,
+    val updatedAt: String? = null,
 )
 
 /** A monthly limit of an expense category (format 8). [categoryId] is the backup's money category id. */
@@ -533,6 +560,49 @@ internal fun BackupBudget.toEntityOrNull(categoryId: Long): BudgetEntity? {
         currencyCode = currency,
         notifiedOn = notifiedOn?.let(LocalDate::parse),
         createdAt = Instant.parse(createdAt),
+    )
+}
+
+// --- Lend & borrow (format 9, section 17 part D) ---
+
+internal fun DebtEntity.toBackup() = BackupDebt(
+    direction = direction.name,
+    name = name,
+    amount = amountMinor,
+    repaid = repaidMinor,
+    currency = currencyCode,
+    date = date.toString(),
+    remindOn = remindOn?.toString(),
+    remindedOn = remindedOn?.toString(),
+    note = note,
+    settledOn = settledOn?.toString(),
+    createdAt = createdAt.toString(),
+    updatedAt = updatedAt.toString(),
+)
+
+/**
+ * Null for a direction or currency this version doesn't know, no name, or amounts that aren't
+ * ones (skipped rather than failing the restore). A repaid amount above the amount is cut to it.
+ */
+internal fun BackupDebt.toEntityOrNull(): DebtEntity? {
+    val direction = DebtDirection.entries.firstOrNull { it.name == direction } ?: return null
+    val currency = Money.currencyOrNull(currency)?.currencyCode ?: return null
+    val name = name.trim().takeIf { it.isNotEmpty() } ?: return null
+    if (amount <= 0 || repaid < 0) return null
+    val createdAt = Instant.parse(createdAt)
+    return DebtEntity(
+        direction = direction,
+        name = name,
+        amountMinor = amount,
+        repaidMinor = repaid.coerceAtMost(amount),
+        currencyCode = currency,
+        date = LocalDate.parse(date),
+        remindOn = remindOn?.let(LocalDate::parse),
+        remindedOn = remindedOn?.let(LocalDate::parse),
+        note = note?.trim()?.takeIf { it.isNotEmpty() },
+        settledOn = settledOn?.let(LocalDate::parse),
+        createdAt = createdAt,
+        updatedAt = updatedAt?.let(Instant::parse) ?: createdAt,
     )
 }
 

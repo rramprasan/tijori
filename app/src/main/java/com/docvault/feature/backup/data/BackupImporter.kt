@@ -31,6 +31,8 @@ import com.docvault.feature.money.data.CardBillDao
 import com.docvault.feature.money.data.CommitmentDao
 import com.docvault.feature.money.data.CommitmentEntity
 import com.docvault.feature.money.data.CommitmentSkipEntity
+import com.docvault.feature.money.data.DebtDao
+import com.docvault.feature.money.data.DebtEntity
 import com.docvault.feature.money.data.LoanDao
 import com.docvault.feature.money.data.LoanDetailsEntity
 import com.docvault.feature.money.data.LoanEventEntity
@@ -43,6 +45,7 @@ import com.docvault.feature.money.data.MoneyTransactionDao
 import com.docvault.feature.money.data.MoneyTransactionEntity
 import com.docvault.feature.money.domain.AccountType
 import com.docvault.feature.money.domain.CommitmentFrequency
+import com.docvault.feature.money.domain.DebtDirection
 import com.docvault.feature.money.domain.LoanEventKind
 import com.docvault.feature.money.domain.MoneyKind
 import com.docvault.feature.money.domain.TransactionKind
@@ -72,6 +75,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeParseException
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
@@ -110,6 +114,7 @@ class BackupImporter @Inject constructor(
     private val loanDao: LoanDao,
     private val cardBillDao: CardBillDao,
     private val budgetDao: BudgetDao,
+    private val debtDao: DebtDao,
     private val cardRepository: CardRepository,
     private val cardCipher: CardNumberCipher,
     private val reminderScheduler: ReminderScheduler,
@@ -302,6 +307,7 @@ class BackupImporter @Inject constructor(
                     commitmentDao.deleteAll() // Skipped dues go by cascade.
                     moneyAccountDao.deleteAll()
                     moneyCategoryDao.deleteAll() // Budgets go by cascade.
+                    debtDao.deleteAll()
                     documentDao.deleteAll() // Attachments, reminders, cards (with their statements) and loans go by cascade.
                     categoryDao.deleteCustom()
                     personDao.deleteAll()
@@ -418,6 +424,7 @@ class BackupImporter @Inject constructor(
                     loans = money.loans,
                     cardStatements = cardBills,
                     budgets = money.budgets,
+                    debts = money.debts,
                 )
             }
         } catch (e: Throwable) {
@@ -825,10 +832,48 @@ class BackupImporter @Inject constructor(
             moneyTransactionDao.insert(entity)
             added++
         }
-        return RestoredMoney(transactions = added, commitments = commitments.added, loans = loansAdded, budgets = budgetsAdded)
+        return RestoredMoney(
+            transactions = added,
+            commitments = commitments.added,
+            loans = loansAdded,
+            budgets = budgetsAdded,
+            debts = restoreDebts(data.debts, replace),
+        )
     }
 
-    private class RestoredMoney(val transactions: Int, val commitments: Int, val loans: Int, val budgets: Int)
+    private class RestoredMoney(val transactions: Int, val commitments: Int, val loans: Int, val budgets: Int, val debts: Int)
+
+    /**
+     * Money lent and borrowed (format 9). Replace: as they are. Merge (D238): one is already here
+     * when it has the same creation time, or else the same direction, name (any case), date and
+     * amount; the phone's version stays, and each one here stands for one of the backup's at most.
+     * Returns how many were added.
+     */
+    private suspend fun restoreDebts(backup: List<BackupDebt>, replace: Boolean): Int {
+        val existing = if (replace) emptyList() else debtDao.getAll()
+        val byCreatedAt = existing.associateByTo(HashMap()) { it.createdAt }
+        val byKey = existing.groupByTo(HashMap()) { DebtKey.of(it) }
+        val matched = HashSet<Long>()
+        var added = 0
+        for (debt in backup) {
+            val entity = parseOrDamaged { debt.toEntityOrNull() } ?: continue
+            val here = byCreatedAt[entity.createdAt]?.takeIf { it.id !in matched }
+                ?: byKey[DebtKey.of(entity)]?.firstOrNull { it.id !in matched }
+            if (here != null) {
+                matched += here.id
+                continue
+            }
+            debtDao.upsert(entity)
+            added++
+        }
+        return added
+    }
+
+    private data class DebtKey(val direction: DebtDirection, val name: String, val date: LocalDate, val amountMinor: Long) {
+        companion object {
+            fun of(entity: DebtEntity) = DebtKey(entity.direction, entity.name.lowercase(Locale.ROOT), entity.date, entity.amountMinor)
+        }
+    }
 
     /**
      * Budgets (format 8) follow their expense category ([categories]: backup id → id here). A

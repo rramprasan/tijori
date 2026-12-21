@@ -14,6 +14,10 @@ import com.docvault.feature.money.domain.Budgets
 import com.docvault.feature.money.domain.CardBillRepository
 import com.docvault.feature.money.domain.CategoryTotal
 import com.docvault.feature.money.domain.CommitmentRepository
+import com.docvault.feature.money.domain.Debt
+import com.docvault.feature.money.domain.DebtRepository
+import com.docvault.feature.money.domain.DebtTotals
+import com.docvault.feature.money.domain.Debts
 import com.docvault.feature.money.domain.DueGroup
 import com.docvault.feature.money.domain.DueStatus
 import com.docvault.feature.money.domain.LoanInstallment
@@ -83,6 +87,12 @@ data class MoneyUiState(
     val budgets: List<BudgetProgress> = emptyList(),
     /** Any budget at all, in any currency: without one, a tile offers them. */
     val hasBudgets: Boolean = true,
+    /** What the open debts add up to in [currencyCode] (part D); it doesn't follow [month] (D236). */
+    val debtTotals: DebtTotals = DebtTotals(),
+    /** Open debts whose remind day has come, the earliest first. */
+    val dueDebts: List<Debt> = emptyList(),
+    /** Any open debt, in any currency: without one, a tile offers lend & borrow. */
+    val hasOpenDebts: Boolean = true,
 ) {
     val canGoForward: Boolean get() = month < YearMonth.from(today)
 }
@@ -115,6 +125,7 @@ class MoneyViewModel @Inject constructor(
     loanRepository: LoanRepository,
     categoryRepository: CategoryRepository,
     budgetRepository: BudgetRepository,
+    debtRepository: DebtRepository,
 ) : ViewModel() {
 
     private val month: StateFlow<YearMonth> = savedStateHandle.getStateFlow(KEY_MONTH, YearMonth.now().toString())
@@ -173,7 +184,8 @@ class MoneyViewModel @Inject constructor(
         settingsRepository.settings,
         bills,
         budgetRepository.observeBudgets(),
-    ) { data, settings, bills, budgets ->
+        debtRepository.observeDebts(),
+    ) { data, settings, bills, budgets, debts ->
         val dues = MoneyDues.dueList(bills.dues, bills.today, settings.moneyDueDaysBefore)
         MoneyUiState(
             isLoading = false,
@@ -194,6 +206,9 @@ class MoneyViewModel @Inject constructor(
             // A limit has no history, so earlier months show none (D228).
             budgets = if (data.month == YearMonth.from(bills.today)) Budgets.progress(budgets, data.categories, data.currencyCode) else emptyList(),
             hasBudgets = budgets.isNotEmpty(),
+            debtTotals = Debts.totals(debts, data.currencyCode),
+            dueDebts = Debts.due(debts, bills.today),
+            hasOpenDebts = debts.any { !it.isSettled },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoneyUiState())
 

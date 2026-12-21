@@ -171,6 +171,7 @@ class SettingsViewModel @Inject constructor(
             } else {
                 notificationHelper.cancelMoney()
                 notificationHelper.cancelBudgets()
+                notificationHelper.cancelDebts()
             }
         }
     }

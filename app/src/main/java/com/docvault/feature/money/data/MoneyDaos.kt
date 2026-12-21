@@ -408,6 +408,37 @@ interface BudgetDao {
     suspend fun deleteByCategory(categoryId: Long)
 }
 
+@Dao
+interface DebtDao {
+
+    @Query("SELECT * FROM debts ORDER BY date DESC, id DESC")
+    fun observeAll(): Flow<List<DebtEntity>>
+
+    @Query("SELECT * FROM debts ORDER BY date DESC, id DESC")
+    suspend fun getAll(): List<DebtEntity>
+
+    @Query("SELECT * FROM debts WHERE id = :id")
+    suspend fun getById(id: Long): DebtEntity?
+
+    @Upsert
+    suspend fun upsert(debt: DebtEntity): Long
+
+    @Query("UPDATE debts SET remindedOn = :day WHERE id IN (:ids)")
+    suspend fun setRemindedOn(ids: Collection<Long>, day: LocalDate)
+
+    @Query("DELETE FROM debts WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM debts")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM debts WHERE currencyCode = :currencyCode")
+    suspend fun countByCurrency(currencyCode: String): Int
+
+    @Query("SELECT * FROM debts WHERE currencyCode = :currencyCode")
+    suspend fun getByCurrency(currencyCode: String): List<DebtEntity>
+}
+
 /** An EMI's payment has the loan's document, the due it settles and how it splits, but no commitment. */
 private const val IS_EMI_PAYMENT =
     "commitmentId IS NULL AND documentId IS NOT NULL AND dueDate IS NOT NULL AND principalMinor IS NOT NULL"

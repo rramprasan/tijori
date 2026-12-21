@@ -109,6 +109,10 @@ data object BillsRoute
 @Serializable
 data object BudgetsRoute
 
+/** Money → Lend & borrow (section 17 part D), from the Money tab. */
+@Serializable
+data object DebtsRoute
+
 /** The whole schedule of a document's loan (section 17 part C). */
 @Serializable
 data class LoanScheduleRoute(val documentId: Long)

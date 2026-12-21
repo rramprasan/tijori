@@ -78,6 +78,7 @@ import com.docvault.feature.documents.ui.viewer.ViewerScreen
 import com.docvault.feature.home.ui.HomeScreen
 import com.docvault.feature.money.ui.BillsScreen
 import com.docvault.feature.money.ui.BudgetsScreen
+import com.docvault.feature.money.ui.DebtsScreen
 import com.docvault.feature.money.ui.MoneyAccountsScreen
 import com.docvault.feature.money.ui.MoneyAvailabilityViewModel
 import com.docvault.feature.money.ui.MoneyCategoriesScreen
@@ -361,6 +362,7 @@ fun DocVaultNavHost(
                                 onOpenDocument = openDocument,
                                 onOpenBills = { navController.navigate(BillsRoute) { launchSingleTop = true } },
                                 onOpenBudgets = { navController.navigate(BudgetsRoute) { launchSingleTop = true } },
+                                onOpenDebts = { navController.navigate(DebtsRoute) { launchSingleTop = true } },
                                 onOpenReport = { month ->
                                     navController.navigate(MoneyReportRoute(month.year, month.monthValue)) { launchSingleTop = true }
                                 },
@@ -375,6 +377,9 @@ fun DocVaultNavHost(
                     }
                     composable<BudgetsRoute> {
                         Destination(screenBottom, statusBar, roundWhenLeaving = true) { BudgetsScreen(onBack = { navController.popBackStack() }) }
+                    }
+                    composable<DebtsRoute> {
+                        Destination(screenBottom, statusBar, roundWhenLeaving = true) { DebtsScreen(onBack = { navController.popBackStack() }) }
                     }
                     composable<MoneyReportRoute> {
                         Destination(screenBottom, statusBar, roundWhenLeaving = true) {
