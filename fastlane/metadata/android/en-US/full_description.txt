@@ -28,8 +28,9 @@ NEVER MISS A RENEWAL
 MONEY, IF YOU WANT IT
 • Off until you turn it on in Settings.
 • Note what you spend and receive in a few taps. Add a receipt and Tijori suggests the amount, date and shop.
-• See where each month's money went, by category.
-• Add bills, rent, subscriptions and EMIs once, see what's due this week, get a reminder and mark them paid.
+• Monthly and yearly reports by category, with CSV export.
+• Bills, subscriptions, loan EMIs and card bills: see what's due, get a reminder and mark them paid.
+• Category budgets, and money lent or borrowed.
 • You enter everything yourself: Tijori never reads your SMS or connects to your bank.
 
 CREDIT AND DEBIT CARDS

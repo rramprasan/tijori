@@ -89,17 +89,21 @@ Android itself also checks that every update is signed with the same key as the 
 - A **bill reminder** before each due date, and a "Card lost? Call the bank" button.
 - Find a card by typing its last 4 digits.
 
-### Money: spending, bills and subscriptions
+### Money: spending, bills, loans and budgets
 
-> **Coming in the next version.** Money isn't in the 1.0.0 download yet. To try it now, [build from source](#build-from-source).
+> **New in version 1.1.0.**
 
 - **Off until you turn it on** in Settings → Track money. Until then there's no Money tab and no money notifications.
 - **Note what you spend and receive** in a few taps: amount, category, how you paid, who it was for. You enter it yourself; Tijori never reads your SMS or connects to your bank.
 - **Add a receipt** and Tijori suggests the amount, date and shop, read on the phone itself. The receipt is kept as a document in your vault.
-- **See each month at a glance**: in, out and what's left, where it went by category, and how it compares with the month before.
-- **Bills & subscriptions**: add rent, electricity, subscriptions, SIPs or EMIs once, as monthly, quarterly, half-yearly or yearly bills. See what's overdue and due this week, and what your bills come to each month.
+- **See each month at a glance**: in, out and what's left, where it went by category, and how it compares with the month before. **Reports** also cover a whole year and each family member, and can be saved as a CSV file.
+- **Bills & subscriptions**: add rent, electricity, subscriptions or SIPs once, as monthly, quarterly, half-yearly or yearly bills. See what's overdue and due this week, and what your bills come to each month.
 - **Get reminded before a bill is due**, then tap **Mark paid** or skip it this time. Fixed auto-debits are noted by themselves on their date.
 - **Track a premium or monthly bill straight from its document**, with the details filled in.
+- **Loans & EMIs**: see what you still owe, the full schedule and the interest to come. Record a prepayment or a rate change to see what it saves or costs.
+- **Credit card bills**: enter the statement amount when it arrives, then see what's due, what's left after a part payment, and what you've spent since.
+- **Budgets**: set a monthly limit for a category and get one notification when you reach it.
+- **Lend & borrow**: note money you lent or borrowed, record what's been paid back, and get a reminder on the day you pick.
 
 ### For the whole family
 - Add family members, then mark who each document belongs to.
@@ -141,7 +145,7 @@ That's the whole list: no Internet, storage, contacts, camera or location permis
 
 ## Status
 
-Tijori is a personal project in active development. Everything above works; it's been tested on an emulator and a Galaxy S23, and is still being tried on more phones. Money is new and has only been tested on an emulator so far.
+Tijori is a personal project in active development. Everything above works; it's been tested on an emulator and a Galaxy S23, and is still being tried on more phones. Money is new in 1.1.0 and has had less testing than the rest.
 
 **Ideas for later:** a home-screen widget for documents expiring soon, and tags and custom fields.
 

@@ -1,15 +1,15 @@
 # Tijori — Privacy policy
 
-_Last updated: 2026-12-04. Applies to Tijori for Android, version 1.0 and later._
+_Last updated: 2026-12-22. Applies to Tijori for Android, version 1.0 and later._
 
 Tijori does not collect, share or sell any data.
 
-- **Everything stays on your phone.** The documents, files, dates, amounts and notes you add are stored only in the app's private storage on your device, encrypted (AES-256; the database with SQLCipher).
+- **Everything stays on your phone.** The documents, files, dates, amounts, money entries and notes you add are stored only in the app's private storage on your device, encrypted (AES-256; the database with SQLCipher).
 - **No internet.** The app does not request the Android `INTERNET` permission, so it cannot send anything anywhere. There are no accounts, ads, analytics or crash reporting. (The Google document scanner library includes Google's usage-logging code; without the internet permission it can't send anything from Tijori.)
 - **No cloud backup.** Android's automatic cloud backup and device-to-device transfer are switched off for Tijori.
-- **You decide what leaves the phone.** Data leaves the device only when you choose to: when you share a file with another app, or when you save a backup file to a place you pick (optionally protected with a password). Tijori never sees where that file goes afterwards.
+- **You decide what leaves the phone.** Data leaves the device only when you choose to: when you share a file with another app, when you save a money report as a CSV file (not encrypted), or when you save a backup file to a place you pick (optionally protected with a password). Tijori never sees where that file goes afterwards.
 - **Permissions:**
-  - Notifications — to remind you before documents expire or bills fall due.
+  - Notifications — to remind you before documents expire or bills fall due, and about budgets and money lent or borrowed if you use Money.
   - Biometrics — for the optional app lock; fingerprints and face data never reach the app.
   - Foreground service (data sync) — so a backup or restore can finish while the app is in the background. It only reads and writes local files.
   - The camera and the file picker open only when you tap them.

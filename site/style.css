@@ -176,7 +176,7 @@ section h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); }
 }
 
 .money { border-top: 1px solid var(--line); }
-.soon {
+.tag {
   display: inline-block;
   margin: 0 0 14px;
   padding: 4px 12px;

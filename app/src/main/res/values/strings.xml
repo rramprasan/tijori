@@ -627,9 +627,9 @@
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="privacy_policy_text">Tijori does not collect, share or sell any data.
 
-Everything you add — documents, files, dates, amounts and notes — is stored only on this phone, encrypted. The app has no internet permission, so it cannot send anything anywhere. There are no accounts, ads, analytics or crash reporting. (The Google document scanner library includes Google’s usage-logging code; without the internet permission it can’t send anything from Tijori.)
+Everything you add — documents, files, dates, amounts, money entries and notes — is stored only on this phone, encrypted. The app has no internet permission, so it cannot send anything anywhere. There are no accounts, ads, analytics or crash reporting. (The Google document scanner library includes Google’s usage-logging code; without the internet permission it can’t send anything from Tijori.)
 
-Android’s own cloud backup is switched off for Tijori. Your documents leave the phone only when you choose to: when you share a file with another app, or when you save a backup file to a place you pick (optionally protected with a password).
+Android’s own cloud backup is switched off for Tijori. Your data leaves the phone only when you choose to: when you share a file with another app, when you save a money report as a CSV file (not encrypted), or when you save a backup file to a place you pick (optionally protected with a password).
 
 Permissions: notifications (reminders), biometrics (app lock) and running in the foreground (backup and restore). The camera and file picker are opened only when you tap them. “Scan document” opens Google’s document scanner, which is part of Google Play services and works on this phone; Tijori receives only the scanned pages. Google Play services is covered by Google’s own privacy policy.
 

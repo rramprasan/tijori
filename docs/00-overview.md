@@ -41,7 +41,7 @@ Anyone who loses track of paper or PDF documents spread across WhatsApp, email, 
 - Credit & debit cards with a second lock on the card number (section 13, planned).
 - Family members: say whose document it is and filter by person (section 14, planned).
 
-### Money (section 17, planned)
+### Money (section 17, from 1.1.0)
 - Income and expenses in a few taps, with receipts read on the phone; a Money tab that stays hidden until turned on.
 - Monthly, quarterly and yearly bills and subscriptions with due notifications, Mark paid and auto-debit.
 - Loans and EMIs: repayment schedule, balance still owed, prepayment and rate changes.

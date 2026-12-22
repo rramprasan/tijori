@@ -13,7 +13,7 @@ plugins {
 // App version (section 8). versionName = MAJOR.MINOR.PATCH; versionCode = MAJOR*10000 + MINOR*100 + PATCH,
 // so every release has a higher code (1.0.0 -> 10000, 1.0.1 -> 10001, 1.2.0 -> 10200). Bump before each release.
 val appVersionMajor = 1
-val appVersionMinor = 0
+val appVersionMinor = 1
 val appVersionPatch = 0
 
 // Release signing (section 8): the keystore and its passwords live OUTSIDE the repository.

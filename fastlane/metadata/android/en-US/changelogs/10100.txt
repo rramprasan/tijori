@@ -1,0 +1,7 @@
+New: Money, an optional part of Tijori. Turn it on in Settings → Track money.
+• Note spending and income, with details read from receipts.
+• Bills, subscriptions, loan EMIs and card bills, with reminders.
+• Monthly and yearly reports, with CSV export.
+• Category budgets, and money lent or borrowed.
+• Still fully offline: you enter everything yourself.
+Also: Add / Edit document no longer loses letters when you type fast. Backups made in 1.1.0 can't be restored in 1.0.0.

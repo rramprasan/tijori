@@ -6,12 +6,12 @@ The store text lives in [`fastlane/metadata/android/en-US/`](../fastlane/metadat
 |---|---|---|
 | `title.txt` | 30 characters | 30 |
 | `short_description.txt` | 80 characters | 77 |
-| `full_description.txt` | 4000 characters | 3943 |
-| `changelogs/<versionCode>.txt` | 500 characters | `10000.txt` for 1.0.0 |
+| `full_description.txt` | 4000 characters | 3992 |
+| `changelogs/<versionCode>.txt` | 500 characters | `10100.txt` for 1.1.0 |
 | `images/icon.png` | 512 × 512 PNG, ≤ 1 MB | done (copied from `design-system/tijori/icon/tijori-play-store-512.png`) |
 | `images/featureGraphic.png` | 1024 × 500, no transparency | done (icon, "Tijori", "Your documents, locked on your phone.", Offline · Encrypted · Expiry reminders) |
 
-The description covers Money (spending, bills and subscriptions), which is **not in 1.0.0**: publish this text only together with a version that has it.
+The description covers Money, which is new in 1.1.0: publish this text only with 1.1.0 or later.
 
 Play accepts plain text; keep the `•` bullets and CAPITAL section headings, no emojis, no "best / #1" claims.
 

@@ -1,6 +1,6 @@
 # Google Play: Data safety answers
 
-Answers for **Play Console → App content → Data safety**, checked against the code of version 1.0.0 (`com.rramprasan.tijori`). Re-check them whenever a dependency or permission changes.
+Answers for **Play Console → App content → Data safety**, checked against the code of version 1.1.0 (`com.rramprasan.tijori`). Re-check them whenever a dependency or permission changes.
 
 Play's definitions that matter here:
 
@@ -16,7 +16,7 @@ Play's definitions that matter here:
 | Accounts, ads, analytics, crash reporting | None. Errors go to a local log only. | — |
 | Storage of user data | App-private storage only. Files: AES-256-GCM with a key in the Android Keystore. Database: SQLCipher. Card numbers: additionally sealed with an auth-bound Keystore key. | `core/security`, `core/database` |
 | Android backup / device transfer | Off: `allowBackup="false"`, plus `data_extraction_rules.xml` / `backup_rules.xml`. | Manifest |
-| Data leaving the phone | Only when the user does it: sharing a document through the Android share sheet, or saving a backup file to a place they pick (optionally password-protected, AES-256). | `feature/backup`, `core/files` |
+| Data leaving the phone | Only when the user does it: sharing a document through the Android share sheet, saving a money report as a CSV file (not encrypted), or saving a backup file to a place they pick (optionally password-protected, AES-256). | `feature/backup`, `feature/money`, `core/files` |
 | Text recognition | ML Kit Text Recognition with the model bundled in the APK; runs on the device. The text is stored in the encrypted database. | `com.google.mlkit:text-recognition` |
 | Document scanner | Google's ML Kit Document Scanner runs inside Google Play services (a separate app); Tijori only receives the scanned pages. | `play-services-mlkit-document-scanner` |
 | Permissions in the release APK | `POST_NOTIFICATIONS`, `USE_BIOMETRIC`, `USE_FINGERPRINT`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, plus from libraries: `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` (WorkManager) and `ACCESS_NETWORK_STATE` (ML Kit / WorkManager; it only reads whether a network exists and can't transmit anything). | merged manifest |
@@ -64,5 +64,5 @@ Answering **No** ends the data-types part of the form. Play then shows the listi
 - **App access:** All functionality is available without special access (no login). App lock is optional and set up by the user.
 - **Foreground service permissions** (required because the app targets Android 14+ and uses `FOREGROUND_SERVICE_DATA_SYNC`): type *Data sync*; use case: "Backing up and restoring the user's documents to and from a file they choose on the device, which can take minutes for large vaults; the user starts it and sees a progress notification." Play asks for a short video of the backup running with its notification.
 - **Target audience:** 18+ (or 13+); the app is general-purpose and not designed for children.
-- **Financial features:** The app stores card details for the user's reference only; it doesn't offer payments, loans or banking. Choose *"My app doesn't provide any financial features"* unless Play's current wording says otherwise.
+- **Financial features:** The app stores card details and, if the user turns Money on, spending, bills, loans and budgets they type in, for their own reference only; it doesn't offer payments, loans or banking. Choose *"My app doesn't provide any financial features"* unless Play's current wording says otherwise.
 - **Health apps:** Not a health app (medical records are just one document category).
