@@ -12,133 +12,142 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="home">
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="hero">
-    <div class="wrap hero-grid">
-      <div>
-        <div class="brand">
-          <img src="assets/icon-256.png" alt="" width="72" height="72">
-          <div>
-            <span class="brand-name">Tijori</span>
-            <span class="brand-meaning">तिजोरी, a home safe</span>
-          </div>
+    <div class="wrap">
+      <nav class="bar" aria-label="Main">
+        <span class="logo"><img src="assets/icon-256.png" alt="" width="44" height="44">Tijori</span>
+        <a href="https://github.com/rramprasan/tijori">GitHub</a>
+      </nav>
+
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <p class="hindi" lang="hi">तिजोरी</p>
+          <h1>Your papers.<br>Your money.<br><em>Your safe.</em></h1>
+          <p class="pitch">An offline, encrypted vault for Android.</p>
+          <a class="button" href="https://github.com/rramprasan/tijori/releases/latest">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M11 4h2v9.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V4zM5 18h14v2H5z"/></svg>
+            Download for Android
+          </a>
+          <p class="download-meta">Free · Android 8.0+ · About 20 MB</p>
         </div>
 
-        <h1>Every important document, locked on your phone.</h1>
-        <p class="pitch">A private, offline vault for bills, policies, warranties and IDs, with a reminder before anything expires.</p>
+        <div class="stage" aria-hidden="true">
+          <svg class="dial" viewBox="0 0 600 600" fill="none">
+            <circle cx="300" cy="300" r="292" stroke="#1e3a8a" stroke-width="2"/>
+            <circle cx="300" cy="300" r="268" stroke="#3b82f6" stroke-width="22" stroke-dasharray="2 12.03"/>
+            <circle cx="300" cy="300" r="260" stroke="#93c5fd" stroke-width="38" stroke-dasharray="4 132.14"/>
+            <circle cx="300" cy="300" r="222" stroke="#1e3a8a" stroke-width="2"/>
+          </svg>
 
-        <a class="button" href="https://github.com/rramprasan/tijori/releases/latest">
-          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M11 4h2v9.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V4zM5 18h14v2H5z"/></svg>
-          Download for Android
-        </a>
-        <p class="download-meta">Free · Android 8.0 or newer · About 20 MB · Not on Google Play yet</p>
+          <div class="phone">
+            <div class="screen">
+              <p class="app-name">Tijori</p>
+              <p class="app-pill">Encrypted · Offline</p>
+              <div class="app-stats"><p><b>24</b>documents</p><p><b>3</b>expiring soon</p></div>
+              <p class="app-label">Expiring soon</p>
+              <ul class="app-list">
+                <li><span class="when"><b>09</b>Jan</span><span class="what">Car insurance</span><span class="left">8 days</span></li>
+                <li><span class="when"><b>16</b>Jan</span><span class="what">Fridge warranty</span><span class="left">15 days</span></li>
+                <li><span class="when"><b>28</b>Jan</span><span class="what">Passport</span><span class="left">27 days</span></li>
+              </ul>
+              <div class="app-nav"><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+          </div>
+
+          <div class="float float-bill"><span class="tick"></span>Electricity<b>Paid</b></div>
+          <div class="float float-lock">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          </div>
+        </div>
       </div>
-
-      <figure class="qr-card">
-        <img src="assets/qr-latest-release.svg" alt="QR code linking to the latest Tijori release on GitHub" width="192" height="192">
-        <p>Scan with your phone to open the download page.</p>
-      </figure>
     </div>
   </header>
 
   <main id="main">
-    <section>
-      <div class="wrap">
-        <h2>What it does</h2>
-        <p class="lead">Bills, insurance policies, warranties, ID cards, medical records and vehicle papers end up scattered across chats, email and a drawer. Tijori keeps them in one place and tells you before a renewal date slips by.</p>
+    <section class="wrap">
+      <h2>Everything has its place.</h2>
+      <ul class="bento">
+        <li class="tile t-scan">
+          <div class="art" aria-hidden="true">
+            <div class="sheet"><i></i><i></i><i class="hit"></i><i></i><i class="hit short"></i><span class="beam"></span></div>
+          </div>
+          <h3>Scan it. It fills itself in.</h3>
+        </li>
 
-        <ul class="features">
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Scan, snap or import</h3>
-            <p>Scan with edge detection and cropping, take a photo, or pick PDFs and images. Several files per document, sorted into ready-made categories.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Less typing</h3>
-            <p>Reads the text in your photos and PDFs on the phone itself and suggests dates, numbers, amounts and the issuer.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Never miss a renewal</h3>
-            <p>Expiry and due dates become reminders automatically, with monthly or yearly repeats for recurring bills.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Find anything</h3>
-            <p>Search titles, numbers, notes, people, or any word inside your files. Filter by category, expiry or family member.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Locked and encrypted</h3>
-            <p>App lock with fingerprint, face or PIN. Every file is encrypted with AES-256-GCM and the database with SQLCipher.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Back up on your terms</h3>
-            <p>One password-protected backup file you save wherever you like, and restore by replacing or merging.</p>
-          </li>
-        </ul>
-      </div>
+        <li class="tile t-remind">
+          <div class="art week" aria-hidden="true">
+            <span>M<b>4</b></span><span>T<b>5</b></span><span>W<b>6</b></span><span>T<b>7</b></span><span>F<b>8</b></span><span class="on">S<b>9</b></span><span>S<b>10</b></span>
+          </div>
+          <h3>Reminded before it expires.</h3>
+        </li>
+
+        <li class="tile t-search">
+          <div class="art" aria-hidden="true">
+            <p class="field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>chassis<span class="caret"></span></p>
+            <p class="found">Engine and <mark>chassis</mark> no.</p>
+          </div>
+          <h3>Search inside every file.</h3>
+        </li>
+
+        <li class="tile t-money">
+          <div class="money-copy">
+            <p class="tag">New in 1.1.0</p>
+            <h3>Now it keeps your money straight, too.</h3>
+            <ul class="chips">
+              <li>Spending</li><li>Bills</li><li>Loans</li><li>Card bills</li><li>Budgets</li><li>Lend &amp; borrow</li><li>Reports</li>
+            </ul>
+            <p class="small">Off until you turn it on. Never reads your SMS or bank.</p>
+          </div>
+          <div class="ledger" aria-hidden="true">
+            <svg class="bars" viewBox="0 0 320 150">
+              <g fill="#60a5fa"><rect x="0" y="40" width="18" height="110" rx="5"/><rect x="56" y="40" width="18" height="110" rx="5"/><rect x="112" y="28" width="18" height="122" rx="5"/><rect x="168" y="40" width="18" height="110" rx="5"/><rect x="224" y="40" width="18" height="110" rx="5"/><rect x="280" y="8" width="18" height="142" rx="5"/></g>
+              <g fill="#1e40af"><rect x="22" y="78" width="18" height="72" rx="5"/><rect x="78" y="62" width="18" height="88" rx="5"/><rect x="134" y="84" width="18" height="66" rx="5"/><rect x="190" y="70" width="18" height="80" rx="5"/><rect x="246" y="96" width="18" height="54" rx="5"/><rect x="302" y="74" width="18" height="76" rx="5"/></g>
+            </svg>
+            <div class="budget"><p>Groceries<span>₹6,200 of ₹8,000</span></p><div class="track"><i class="w78"></i></div></div>
+            <div class="budget"><p>Dining<span>₹1,350 of ₹3,000</span></p><div class="track"><i class="w45"></i></div></div>
+          </div>
+        </li>
+
+        <li class="tile t-zero">
+          <p class="zero" aria-hidden="true">0</p>
+          <div>
+            <h3>Zero internet permission.</h3>
+            <p class="small">No account, cloud, ads or tracking. <a href="privacy.html">Privacy policy</a></p>
+          </div>
+        </li>
+
+        <li class="tile t-lock">
+          <p class="cipher" aria-hidden="true">9f2c a71e 04bd e8c3 5a90 d17f 3be6 c248 71da 0e5b f39c 862d b40a 6ce1 27f8 95d3 1ba7 e06f 4c92 d85e a3f1 780b 5de4 c619</p>
+          <h3>Encrypted. Opens with your fingerprint.</h3>
+        </li>
+      </ul>
     </section>
 
-    <section class="money">
-      <div class="wrap">
-        <p class="tag">New in version 1.1.0</p>
-        <h2>Your spending and bills, next to your documents</h2>
-        <p class="lead">Money is an extra part of Tijori that stays off until you turn it on. You enter everything yourself: Tijori never reads your SMS or connects to your bank.</p>
-
-        <ul class="features">
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Note it in a few taps</h3>
-            <p>Add what you spend and receive. Attach a receipt, and Tijori suggests the amount, date and shop, read on your phone.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>See where it went</h3>
-            <p>Reports for each month and year: money in, money out and what's left, by category and by person. Export them as a CSV file.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Bills and subscriptions</h3>
-            <p>Add rent, electricity and subscriptions once. See what's due this week, get a reminder and mark them paid.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Loans and EMIs</h3>
-            <p>See what you still owe, when the loan ends, and how much interest a prepayment saves.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Credit card bills</h3>
-            <p>Enter the statement amount when it arrives, then see what's due and what you've spent since.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Budgets</h3>
-            <p>Set a monthly limit for a category and hear about it when you reach it.</p>
-          </li>
-          <li>
-            <h3><span class="dot" aria-hidden="true"></span>Lend and borrow</h3>
-            <p>Note money you lent or borrowed, record what's been paid back, and get a reminder on the day you pick.</p>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="privacy-band">
-      <div class="wrap">
-        <h2>Fully offline, by design</h2>
-        <p class="lead">Tijori doesn't even have the Internet permission. Nothing you add leaves your phone unless you share or back it up yourself.</p>
-        <ul class="checks">
-          <li>No account, no cloud, no ads</li>
-          <li>No analytics, no tracking, no crash reporting</li>
-          <li>Encrypted on the device; Android cloud backup turned off</li>
-        </ul>
-        <p><a href="privacy.html">Read the privacy policy</a></p>
-      </div>
-    </section>
-
-    <section class="install">
-      <div class="wrap">
-        <h2>How to install</h2>
-        <ol>
-          <li>Open the <a href="https://github.com/rramprasan/tijori/releases/latest">latest release</a> on your phone and, under <strong>Assets</strong>, tap <code>Tijori-&lt;version&gt;-arm64.apk</code>. On an older 32-bit phone that says "App not installed", use the <code>armv7</code> file instead.</li>
-          <li>Open the downloaded file. When Android asks, allow installing apps from your browser or file manager.</li>
-          <li>Android may warn that the app is from an unknown developer, because it isn't from Google Play yet.</li>
-        </ol>
-        <p class="note">Each release lists SHA-256 checksums so you can <a href="https://github.com/rramprasan/tijori#verify-your-download">verify your download</a>. Document scanning needs Google Play services; without them you can still take photos or pick files.</p>
+    <section class="get">
+      <div class="wrap get-grid">
+        <div>
+          <h2>Put it on your phone.</h2>
+          <ol class="steps">
+            <li>Download the <a href="https://github.com/rramprasan/tijori/releases/latest"><code>arm64</code> APK</a></li>
+            <li>Open it and allow the install</li>
+            <li>Lock your papers away</li>
+          </ol>
+          <details>
+            <summary>Trouble installing?</summary>
+            <ul>
+              <li>"App not installed"? Your phone is an older 32-bit one: use the <code>armv7</code> file.</li>
+              <li>Android warns about an unknown developer because Tijori isn't on Google Play yet. You can <a href="https://github.com/rramprasan/tijori#verify-your-download">verify your download</a>.</li>
+              <li>Scanning needs Google Play services. Without them, take photos or pick files.</li>
+            </ul>
+          </details>
+        </div>
+        <figure class="qr-card">
+          <img src="assets/qr-latest-release.svg" alt="QR code linking to the latest Tijori release on GitHub" width="192" height="192">
+          <figcaption>Scan to download</figcaption>
+        </figure>
       </div>
     </section>
   </main>
@@ -146,12 +155,12 @@
   <footer>
     <div class="wrap">
       <nav aria-label="Footer">
-        <a href="privacy.html">Privacy policy</a>
-        <a href="https://github.com/rramprasan/tijori">Source on GitHub</a>
-        <a href="https://github.com/rramprasan/tijori/releases">All releases</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/rramprasan/tijori">Source</a>
+        <a href="https://github.com/rramprasan/tijori/releases">Releases</a>
         <a href="https://github.com/rramprasan/tijori/issues">Report a problem</a>
       </nav>
-      <p>This site uses no cookies, trackers or third-party content. Fonts: <a href="assets/fonts/OFL-Outfit.txt">Outfit</a> and <a href="assets/fonts/OFL-WorkSans.txt">Work Sans</a> (SIL Open Font License).</p>
+      <p>No cookies or trackers here either. Fonts: <a href="assets/fonts/OFL-Outfit.txt">Outfit</a>, <a href="assets/fonts/OFL-WorkSans.txt">Work Sans</a>.</p>
     </div>
   </footer>
 </body>
